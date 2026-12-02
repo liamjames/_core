@@ -269,6 +269,11 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
       Delay_process(delay, samples, buffer->max_sample_count, 0);
     }
 
+#ifdef OUTPUT_LIMITER
+    // reverb/delay tails are at the headroom-scaled level
+    output_limiter_process(samples, buffer->max_sample_count);
+#endif
+
     for (uint16_t i = 0; i < buffer->max_sample_count; i++) {
       samples16[i * 2 + 0] = (int16_t)(samples[i * 2 + 0] >> 16);
       samples16[i * 2 + 1] = (int16_t)(samples[i * 2 + 1] >> 16);
@@ -448,6 +453,10 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
   uint32_t values_to_read = values_len * 2;  // 16-bit = 2 x 1 byte reads
   int32_t vol_main =
       round((float)volume_vals[sf->vol] * retrig_vol * envelope_volume_val);
+#ifdef OUTPUT_LIMITER
+  // run the mix bus below full scale; output_limiter_process restores it
+  vol_main >>= OUTPUT_LIMITER_HEADROOM_SHIFT;
+#endif
 
   if (!phase_change && !realtime_stretch_is_active()) {
     const int32_t next_phase = phases[0] + ((samples_to_read) *
@@ -958,6 +967,11 @@ AUDIO_SOURCE_RENDERED:
     samples[i * 2 + 0] *= -1;
     samples[i * 2 + 1] *= -1;
   }
+#endif
+
+#ifdef OUTPUT_LIMITER
+  // restore level from the headroom-scaled mix bus and limit the output
+  output_limiter_process(samples, buffer->max_sample_count);
 #endif
 
   AP_START(ap_digital);

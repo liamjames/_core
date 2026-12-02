@@ -134,6 +134,7 @@ bool usb_midi_present = false;
 #include "knob_change.h"
 #include "sequencehandler.h"
 #include "tapedelay.h"
+#include "output_limiter.h"
 #include "taptempo.h"
 #ifdef INCLUDE_ECTOCORE
 #include "dazzle.h"
