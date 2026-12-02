@@ -127,6 +127,7 @@ ectocore_256: pico-sdk pico-extras lib/fuzz.h lib/transfer_saturate2.h lib/sinew
 	make -C build -j$(NPROCS)
 	cp build/_core.uf2 ectocore.uf2
 
+.PHONY: ectocore_beta_hardware
 ectocore_beta_hardware: pico-sdk pico-extras lib/fuzz.h lib/transfer_saturate2.h lib/sinewaves2.h lib/crossfade4_441.h lib/resonantfilter_data.h lib/cuedsounds.h build
 	cp lib/cmake/ectocore_compile_definitions_v0.3.cmake lib/cmake/target_compile_definitions.cmake
 	make -C build -j$(NPROCS)

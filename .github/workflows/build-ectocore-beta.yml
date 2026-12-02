@@ -1,0 +1,76 @@
+name: Build Ectocore Beta Firmware
+
+# Builds only ectocore_beta_hardware.uf2 (v0.3 hardware). Toolchain setup
+# mirrors build.yml; no other firmware, tests or releases are produced.
+on:
+  push:
+    branches: [ectocore-beta-8.1.0]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      FIRMWARE_VERSION: v8.1.0
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4.2.2
+      - name: Install sox
+        run: |
+          sudo apt update
+          sudo apt install sox libsox-fmt-mp3
+      - name: Set up Python
+        uses: actions/setup-python@v5.6.0
+        with:
+          python-version: "3.11"
+      - name: Setup Go
+        uses: actions/setup-go@v5.5.0
+      - name: Install Pico SDK dependencies
+        run: |
+          sudo apt update
+          sudo apt install cmake gcc-arm-none-eabi libnewlib-arm-none-eabi build-essential gcc clang wget tar
+      - name: Create and activate a Python virtual environment
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          uv venv .venv
+          echo "VIRTUAL_ENV=.venv" >> $GITHUB_ENV
+          echo "$PWD/.venv/bin" >> $GITHUB_PATH
+      - name: Install Python dependencies
+        run: uv pip install -r requirements.txt
+      - name: Checkout pico-sdk
+        uses: actions/checkout@v4.2.2
+        with:
+          repository: raspberrypi/pico-sdk
+          path: pico-sdk
+          submodules: recursive
+          ref: 2.3.1
+      - name: Checkout pico-extras
+        uses: actions/checkout@v4.2.2
+        with:
+          repository: raspberrypi/pico-extras
+          path: pico-extras
+          submodules: recursive
+          ref: sdk-2.3.1
+      - name: Patch tinyusb
+        run: |
+          cmake -DPICO_SDK_PATH="$GITHUB_WORKSPACE/pico-sdk" -P lib/cmake/patch_tinyusb.cmake
+      - name: Set PICO_SDK_PATH
+        run: echo "PICO_SDK_PATH=$GITHUB_WORKSPACE/pico-sdk" >> $GITHUB_ENV
+      - name: Build ectocore_beta_hardware.uf2
+        run: |
+          mkdir -p dist
+          make ectocore_beta_hardware
+          cp ectocore_beta_hardware.uf2 "dist/ectocore_beta_hardware_${FIRMWARE_VERSION}.uf2"
+      - name: Report flash usage and build flags
+        run: |
+          arm-none-eabi-size build/_core.elf
+          grep -o 'ECTOCORE_VERSION_[34]\|INCLUDE_CUEDSOUNDS' build/CMakeFiles/_core.dir/flags.make | sort -u
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: ectocore_beta_hardware_${{ env.FIRMWARE_VERSION }}
+          path: dist/ectocore_beta_hardware_${{ env.FIRMWARE_VERSION }}.uf2
+          if-no-files-found: error
