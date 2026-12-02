@@ -131,6 +131,10 @@ jobs:
         run: |
           make ectocore_noclock_256
           cp ectocore.uf2 ectocore_${{ github.ref_name }}_no_overclocking_low_latency.uf2
+      - name: Build ectocore_beta_hardware.uf2
+        run: |
+          make ectocore_beta_hardware
+          cp ectocore_beta_hardware.uf2 ectocore_beta_hardware_${{ github.ref_name }}.uf2
       - name: Build zeptoboard.uf2
         run: |
           make zeptoboard
@@ -163,6 +167,7 @@ jobs:
             ectocore_${{ github.ref_name }}_no_overclocking.uf2
             ectocore_${{ github.ref_name }}_no_overclocking_ultralow_latency.uf2
             ectocore_${{ github.ref_name }}_no_overclocking_low_latency.uf2
+            ectocore_beta_hardware_${{ github.ref_name }}.uf2
             _core_${{ github.ref_name }}_src.tar.gz
           if-no-files-found: ignore
 
@@ -204,5 +209,6 @@ jobs:
             dist/ectocore_${{ github.ref_name }}_no_overclocking.uf2
             dist/ectocore_${{ github.ref_name }}_no_overclocking_ultralow_latency.uf2
             dist/ectocore_${{ github.ref_name }}_no_overclocking_low_latency.uf2
+            dist/ectocore_beta_hardware_${{ github.ref_name }}.uf2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
