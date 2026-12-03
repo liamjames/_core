@@ -142,7 +142,7 @@ jobs:
       - name: Prepare source tarball (on tags only)
         if: startsWith(github.ref, 'refs/tags/')
         run: |
-          git clone -b ${{ github.ref_name }} --depth 1 https://github.com/schollz/_core _core-${{ github.ref_name }}
+          git clone -b ${{ github.ref_name }} --depth 1 https://github.com/${{ github.repository }} _core-${{ github.ref_name }}
           cd _core-${{ github.ref_name }}/core && go mod tidy && go mod vendor
           cd ../.. && tar -czvf _core_${{ github.ref_name }}_src.tar.gz _core-${{ github.ref_name }}
 
