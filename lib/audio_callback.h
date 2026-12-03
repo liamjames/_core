@@ -259,6 +259,11 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
     }
 #endif
 
+#ifdef INCLUDE_ECTOCORE
+    // triplet beat repeat (no reverb on this fork): fade out only
+    TripletRepeat_process_tail(tripletrepeat, samples,
+                               buffer->max_sample_count);
+#else
     // apply reverb
     if (sf->fx_active[FX_EXPAND]) {
       if (freeverb != NULL) {
@@ -268,6 +273,7 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
       // apply delay
       Delay_process(delay, samples, buffer->max_sample_count, 0);
     }
+#endif
 
 #ifdef OUTPUT_LIMITER
     // reverb/delay tails are at the headroom-scaled level
@@ -867,8 +873,14 @@ AUDIO_SOURCE_RENDERED:
     }
   }
 
-  // apply reverb
   AP_END(AP_PAN,ap_pan);
+#ifdef INCLUDE_ECTOCORE
+  // Ectocore fork: the delay slot is a clock-synced triplet beat repeat and
+  // the reverb slot is a slice tunnel (handled in the timer), so there is no
+  // reverb or delay processing here.
+  AP_MEASURE(AP_DELAY,TripletRepeat_process(tripletrepeat, samples, buffer->max_sample_count));
+#else
+  // apply reverb
   if (sf->fx_active[FX_EXPAND] || reverb_fade > 0 || reverb_activated) {
     if (freeverb != NULL) {
       if (first_loop_ever) {
@@ -907,19 +919,6 @@ AUDIO_SOURCE_RENDERED:
       }
     }
   } else {
-#ifdef INCLUDE_ECTOCORE
-    if (sf->fx_active[FX_DELAY]) {
-      AP_START(ap_delay_setup);
-      Delay_setFeedbackf(delay,
-                         Range(LFNoise2_period(noise_feedback, 1), 0.49, 0.99));
-      float v = Range(LFNoise2_period(noise_duration, 2), 100, 10000);
-      Delay_setDuration(delay, v);
-      AP_END(AP_DELAY_SETUP,ap_delay_setup);
-      // float v = Range(LFNoise2_period(noise_duration, 2), 6.64f, 13.28f);
-      // Delay_setDuration(delay, powf(2, v));
-    }
-    AP_MEASURE(AP_DELAY,Delay_process(delay, samples, buffer->max_sample_count, 0));
-#else
     if (sf->fx_active[FX_DELAY] && sf->fx_param[FX_DELAY][2] > 30) {
       AP_START(ap_delay_setup);
       Delay_setFeedbackf(delay,
@@ -932,8 +931,8 @@ AUDIO_SOURCE_RENDERED:
       AP_END(AP_DELAY_SETUP,ap_delay_setup);
     }
     AP_MEASURE(AP_DELAY,Delay_process(delay, samples, buffer->max_sample_count, 0));
-#endif
   }
+#endif
 
   // apply comb
   AP_MEASURE(AP_COMB,Comb_process(combfilter, samples, buffer->max_sample_count));
@@ -1392,7 +1391,11 @@ void __not_in_flash_func(i2s_callback_func)() {
   // Optional map work may use a stopped, already muted output with no effect
   // tails. A mute flag alone cannot establish this, or filesystem ownership.
   quiescent=owns_media&&playback_stopped&&audio_callback_in_mute&&
+#ifdef INCLUDE_ECTOCORE
+      !TripletRepeat_busy(tripletrepeat);
+#else
       !sf->fx_active[FX_EXPAND]&&delay&&!delay->on;
+#endif
 #ifdef INCLUDE_SINEBASS
   if(quiescent&&wavebass) {
     quiescent=wavebass->change_count>=2000;

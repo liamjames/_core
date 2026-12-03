@@ -81,6 +81,8 @@ Noise *noise_feedback;
 Noise *noise_duration;
 BeatRepeat *beatrepeat;
 Delay *delay;
+// Ectocore fork: clock-synced triplet beat repeat replaces the delay FX.
+TripletRepeat *tripletrepeat = NULL;
 Comb *combfilter;
 uint vols[2];
 
@@ -119,6 +121,18 @@ uint16_t probability_of_random_retrig = 0;
 uint16_t probability_of_random_tunnel = 0;
 uint8_t tunneling_original_sample = 0;
 uint8_t tunneling_is_on = 0;
+// Ectocore fork: the reverb FX slot plays one slice tunneled from a random
+// sample in the current bank, then returns.
+#define SLICE_TUNNEL_IDLE 0
+#define SLICE_TUNNEL_ARMED 1   // switch on the next slice boundary
+#define SLICE_TUNNEL_PLAYING 2 // tunneled slice is playing
+volatile uint8_t slice_tunnel_state = SLICE_TUNNEL_IDLE;
+uint8_t slice_tunnel_bank = 0;
+uint8_t slice_tunnel_original = 0;
+uint8_t slice_tunnel_target = 0;
+int16_t slice_tunnel_saved_beat = 0;
+uint16_t slice_tunnel_original_slices = 1;
+int16_t slice_tunnel_resume_beat = -1;
 uint8_t random_sequence_length = 0;
 uint8_t random_sequence_arr[64];
 void regenerate_random_sequence_arr() {

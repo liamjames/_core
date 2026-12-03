@@ -215,6 +215,11 @@ void break_fx_toggle(uint8_t effect, bool on) {
       update_fx(FX_TIMESTRETCH);
       break;
     case 5:
+#ifdef INCLUDE_ECTOCORE
+      // clock-synced triplet beat repeat (replaces the time-synced delay)
+      sf->fx_active[FX_DELAY] = on;
+      update_fx(FX_DELAY);
+#else
       // time-synced delay
       if (on) {
         uint8_t faster = 1;
@@ -242,6 +247,7 @@ void break_fx_toggle(uint8_t effect, bool on) {
         sf->fx_active[FX_DELAY] = false;
       }
       update_fx(FX_DELAY);
+#endif
       break;
     case 6:
       // combo

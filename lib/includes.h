@@ -105,6 +105,7 @@ bool usb_midi_present = false;
 #endif
 #include "ads7830.h"
 #include "beatrepeat.h"
+#include "tripletrepeat.h"
 #include "button_change.h"
 #include "buttonmatrix3.h"
 #include "charlieplex.h"

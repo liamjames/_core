@@ -1066,7 +1066,13 @@ void __not_in_flash_func(input_handling)() {
         if (sf->fx_active[FX_TIMESTRETCH]) {
           debounce_file_change = DEBOUNCE_FILE_SWITCH;
         }
+        // A slice tunnel briefly plays another sample; a knob/CV value that
+        // still names the original is not a request to switch back early.
+        bool tunnel_hold = slice_tunnel_state == SLICE_TUNNEL_PLAYING &&
+                           sel_bank_next_new == slice_tunnel_bank &&
+                           sel_sample_next_new == slice_tunnel_original;
         if (debounce_file_change == 0 && fil_current_change == false &&
+            !tunnel_hold &&
             (sel_sample_next_new != sel_sample_cur ||
              sel_bank_cur != sel_bank_next_new)) {
           sel_sample_next = sel_sample_next_new;

@@ -413,12 +413,25 @@ void update_fx(uint8_t fx_num) {
                            (float)random_integer_in_range(500, 900) / 1000.0f);
       }
 #endif
+#ifdef INCLUDE_ECTOCORE
+      // triplet beat repeat: 1/8-note triplets, sometimes 1/16-note triplets
+      TripletRepeat_set_active(tripletrepeat, sf->fx_active[fx_num],
+                               random_integer_in_range(0, 2) == 0 ? 32 : 64);
+#else
       Delay_setActive(delay, sf->fx_active[fx_num]);
+#endif
       break;
     case FX_EXPAND:
+#ifdef INCLUDE_ECTOCORE
+      // slice tunnel: one-shot on activation, taken at the next slice
+      if (sf->fx_active[fx_num] && slice_tunnel_state == SLICE_TUNNEL_IDLE) {
+        slice_tunnel_state = SLICE_TUNNEL_ARMED;
+      }
+#else
       if (sf->fx_active[fx_num]) {
         update_reverb();
       }
+#endif
       break;
     case FX_TIGHTEN:
       if (sf->fx_active[fx_num]) {
@@ -864,7 +877,12 @@ void sdcard_startup() {
 // Called after all device controls and required startup allocations exist.
 static void metadata_optional_reverb(void) {
   void *headroom=malloc(8192);
+#ifdef INCLUDE_ECTOCORE
+  // The reverb FX slot is a slice tunnel on this fork: keep the heap.
+  if(false) {
+#else
   if(headroom && metadata_status.arena_capacity) {
+#endif
     freeverb=FV_Reverb_malloc(FV_INITIALROOM,FV_INITIALDAMP,FV_INITIALWET,FV_INITIALDRY);
     update_reverb();
   }

@@ -34,6 +34,72 @@ static void ecto_emit_trigger(void) {
 }
 #endif
 
+#ifdef INCLUDE_ECTOCORE
+// Slice tunnel (the reverb FX slot on this fork). Runs on each slice
+// boundary. ARMED: jump to a random slice of a random other sample in the
+// current bank. PLAYING: one slice later, go back to the original sample at
+// the slice it would have reached. Returns true while it owns the selection.
+static bool slice_tunnel_step(bool stretching) {
+  slice_tunnel_resume_beat = -1;
+  if (slice_tunnel_state == SLICE_TUNNEL_ARMED) {
+    uint8_t bank = sel_bank_cur;
+    if (stretching || fil_current_change || fil_current_change_force ||
+        sel_bank_next != bank || bank_transition_busy() ||
+        !metadata_ready(bank) || banks[bank]->num_samples == 0) {
+      // a selection change is already in flight: skip this one
+      slice_tunnel_state = SLICE_TUNNEL_IDLE;
+      return false;
+    }
+    uint8_t n = banks[bank]->num_samples;
+    uint8_t cur = sel_sample_cur % n;
+    uint16_t slices = banks[bank]->sample[cur].snd[FILEZERO]->slice_num;
+    slice_tunnel_bank = bank;
+    slice_tunnel_original = cur;
+    slice_tunnel_saved_beat = beat_current;
+    slice_tunnel_original_slices = slices > 0 ? slices : 1;
+    uint8_t target = cur;
+    if (n > 1) {
+      target = random_integer_in_range(0, n - 2);
+      if (target >= cur) target++;
+    }
+    slice_tunnel_target = target;
+    if (target != cur) {
+      sel_sample_next = target;
+      fil_current_change = true;
+    }
+    do_random_jump = true;  // land on a random slice
+    slice_tunnel_state = SLICE_TUNNEL_PLAYING;
+    return true;
+  }
+  if (slice_tunnel_state == SLICE_TUNNEL_PLAYING) {
+    slice_tunnel_state = SLICE_TUNNEL_IDLE;
+    // Only undo our own selection: a bank/sample change made meanwhile wins.
+    if (sel_bank_next != slice_tunnel_bank ||
+        sel_sample_next != slice_tunnel_target) {
+      return false;
+    }
+    if (slice_tunnel_target != slice_tunnel_original) {
+      sel_sample_next = slice_tunnel_original;
+      fil_current_change = true;
+    }
+    // Resume on the slice the original would be on now (two slices on from
+    // the one before the tunnel), in units of the sample still playing; the
+    // audio worker rescales it when the original reopens.
+    int32_t total = slice_tunnel_original_slices;
+    int32_t resume = slice_tunnel_saved_beat + (phase_forward ? 2 : -2);
+    resume = ((resume % total) + total) % total;
+    uint16_t playing =
+        banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_num;
+    if (playing > 0 && playing != total) {
+      resume = resume * playing / total;
+    }
+    slice_tunnel_resume_beat = resume;
+    return true;
+  }
+  return false;
+}
+#endif
+
 bool __not_in_flash_func(timer_step)() {
   const bool clock_input_stopped = clock_input_should_stop(time_us_32());
 #ifdef INCLUDE_ECTOCORE
@@ -121,7 +187,11 @@ bool __not_in_flash_func(timer_step)() {
 #endif
 #ifdef INCLUDE_ECTOCORE
       // Save current bank and sample to flash when playback stops
-      PersistentState_save(sel_bank_cur, sel_sample_cur);
+      PersistentState_save(sel_bank_cur,
+                           slice_tunnel_state == SLICE_TUNNEL_PLAYING &&
+                                   sel_bank_cur == slice_tunnel_bank
+                               ? slice_tunnel_original
+                               : sel_sample_cur);
 #endif
     }
     return true;
@@ -134,6 +204,9 @@ bool __not_in_flash_func(timer_step)() {
   }
 
   bpm_timer_counter++;
+#ifdef INCLUDE_ECTOCORE
+  TripletRepeat_clock(tripletrepeat, bpm_timer_counter, sf->bpm_tempo);
+#endif
 
   bool do_splice_trigger = (bpm_timer_counter % (banks[sel_bank_cur]
                                                      ->sample[sel_sample_cur]
@@ -241,8 +314,12 @@ bool __not_in_flash_func(timer_step)() {
 #endif
 
     // check if need to do tunneling
+    bool slice_tunnel_owns = false;
+#ifdef INCLUDE_ECTOCORE
+    slice_tunnel_owns = slice_tunnel_step(realtime_stretch_is_active());
+#endif
     // Let granular stretching advance its own source position.
-    if (!realtime_stretch_is_active()) {
+    if (!realtime_stretch_is_active() && !slice_tunnel_owns) {
       if (tunneling_is_on > 0) {
         if (tunneling_is_on < 4 && probability_of_random_tunnel > 750) {
           tunneling_is_on++;
@@ -568,6 +645,13 @@ bool __not_in_flash_func(timer_step)() {
                                 .snd[FILEZERO]
                                 ->slice_num;
           }
+#ifdef INCLUDE_ECTOCORE
+          if (slice_tunnel_resume_beat >= 0) {
+            // back from a slice tunnel: rejoin where the original would be
+            beat_current = slice_tunnel_resume_beat;
+            slice_tunnel_resume_beat = -1;
+          }
+#endif
 
           if (only_play_kicks) {
             // check if beat_current is a kick, if not try to find one
@@ -883,10 +967,15 @@ int main() {
   // intialize beat repeater
   beatrepeat = BeatRepeat_malloc();
 
+#ifdef INCLUDE_ECTOCORE
+  // the delay FX slot is a clock-synced triplet beat repeat on this fork
+  tripletrepeat = TripletRepeat_malloc();
+#else
   // initialize delay
   delay = Delay_malloc();
   Delay_setActive(delay, false);
   Delay_setDuration(delay, 8018);
+#endif
 
   combfilter = Comb_malloc();
   Comb_setActive(combfilter, false, 10, 10);
