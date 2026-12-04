@@ -689,6 +689,10 @@ bool do_update_phase_from_beat_current() {
   mute_because_of_playback_type = false;
   CL_CALL(cl_phase(beat_current, phase_new));
   AR_CALL(audio_restart_publish_phase(phase_new));
+#ifdef INCLUDE_ECTOCORE
+  // before phase_change, so the audio side sees both together
+  TripletRepeat_published(tripletrepeat);
+#endif
   phase_change = true;
   Gate_reset(audio_gate);
 #ifdef INCLUDE_ECTOCORE

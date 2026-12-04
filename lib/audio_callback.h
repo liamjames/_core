@@ -547,6 +547,10 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
     phases[0] = phase_new;
     CL_CALL(cl_applied(phases[0]));
     phase_change = false;
+#ifdef INCLUDE_ECTOCORE
+    // a newly published slice starts at this block (triplet burst timing)
+    TripletRepeat_phase_applied(tripletrepeat);
+#endif
     AR_CALL(if (audio_restart_take(phases[0])) {
       clock_restart_block = true;
       do_crossfade = false;

@@ -29,9 +29,10 @@ uint8_t break_fx_beat_duration_min_max[32] = {
     4, 8,   // filter
     4, 32,  // time stretch
 #ifdef INCLUDE_ECTOCORE
-    // triplet beat repeat: short bursts like the beat repeat. The delay's
-    // 4-96 here kept a single triplet loop going for many bars.
-    2, 8,   // triplet beat repeat
+    // triplet beat repeat: the burst times itself (one or two slices); this
+    // only sets how long the FX stays flagged on. The delay's 4-96 here kept
+    // a single triplet loop going for many bars.
+    1, 2,   // triplet beat repeat
 #else
     4, 96,  // delay
 #endif

@@ -414,9 +414,17 @@ void update_fx(uint8_t fx_num) {
       }
 #endif
 #ifdef INCLUDE_ECTOCORE
-      // triplet beat repeat: 1/8-note triplets, sometimes 1/16-note triplets
-      TripletRepeat_set_active(tripletrepeat, sf->fx_active[fx_num],
-                               random_integer_in_range(0, 2) == 0 ? 32 : 64);
+      // triplet beat repeat: one burst of one or two slices from the next
+      // slice; it ends itself, so switching off needs nothing here
+      if (sf->fx_active[fx_num] && metadata_ready(sel_bank_cur)) {
+        SampleInfo *si = banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
+        int64_t slice_ticks =
+            si->splice_variable ? variable_splice_ticks(si) : si->splice_trigger;
+        if (slice_ticks < 8) slice_ticks = 8;
+        if (slice_ticks > 1536) slice_ticks = 1536;
+        TripletRepeat_trigger(tripletrepeat, random_integer_in_range(1, 2),
+                              (uint16_t)slice_ticks);
+      }
 #else
       Delay_setActive(delay, sf->fx_active[fx_num]);
 #endif

@@ -1,14 +1,19 @@
 // Clock-synced triplet beat repeat (Ectocore fork: replaces the delay FX).
 //
-// The timer (192 PPQN) calls TripletRepeat_clock() on every tick. When the
-// effect is switched on it waits for the next triplet grid line, records one
-// triplet-length window of the output, then loops that window. Every later
-// grid line re-aligns the loop start to the clock.
+// Each trigger plays one short burst lasting one or two slices:
 //
-// The window length comes from the measured beat length in output frames
-// (timer beats counted against audio frames), not from the nominal BPM, so
-// timer calibration or an external clock that does not land exactly on the
-// BPM value cannot make the loop drift against the grid.
+//   1. armed: waits for the next slice to start (the audio block in which a
+//      newly published slice phase is applied, so the burst starts exactly
+//      on the slice, which follows the external clock when there is one);
+//   2. capture: the first triplet window of that slice plays live and is
+//      recorded. The window is a triplet of the burst: (slice length x
+//      slices) / 3, so a burst is one live window plus two repeats;
+//   3. loop: the window repeats until the burst's last slice ends, then it
+//      fades out under the next slice and switches itself off.
+//
+// The window is sized from the measured beat length in output frames (timer
+// beats counted against audio frames), not the nominal BPM, so timer
+// calibration or a rounded external-clock tempo cannot make it miss the slice.
 //
 // The audio worker calls TripletRepeat_process() on the 32-bit stereo output.
 // Timer -> audio communication uses sequence counters only, so neither side
@@ -22,8 +27,7 @@
 #include <stdlib.h>
 
 // 10240 stereo int16 frames = 40 KB, the same footprint as the tape delay it
-// replaces. Fits an 1/8-note triplet down to ~88 BPM; slower tempos fall back
-// to 1/16 (and then 1/32) triplets.
+// replaces. Longer windows fall back to half (then quarter) length.
 #define TRIPLETREPEAT_MAX_FRAMES 10240
 #define TRIPLETREPEAT_PPQN 192
 #define TRIPLETREPEAT_SAMPLE_RATE 44100
@@ -33,7 +37,7 @@
 
 enum {
   TRIPLETREPEAT_OFF = 0,
-  TRIPLETREPEAT_ARMED,    // waiting for the next grid line
+  TRIPLETREPEAT_ARMED,    // waiting for the next slice
   TRIPLETREPEAT_CAPTURE,  // recording one window (output stays dry)
   TRIPLETREPEAT_LOOP,     // playing the window
 };
@@ -41,30 +45,32 @@ enum {
 typedef struct TripletRepeat {
   int16_t buffer[TRIPLETREPEAT_MAX_FRAMES * 2];
   // control side (timer / update_fx)
-  volatile bool active;
-  volatile uint8_t ticks;       // requested grid in timer ticks (64 = 1/8T)
-  volatile uint8_t grid_ticks;  // grid actually used (fits the buffer)
   volatile float bpm;
-  volatile uint32_t sync_seq;   // every grid line while active
-  volatile uint32_t beat_seq;   // every beat (192 ticks), always
-  volatile uint32_t arm_seq;    // every switch-on
+  volatile uint32_t beat_seq;     // every beat (192 ticks), always
+  volatile uint32_t arm_seq;      // every trigger
+  volatile uint8_t req_slices;    // burst length in slices (1 or 2)
+  volatile uint16_t req_ticks;    // window in timer ticks
+  volatile uint32_t publish_seq;  // every published slice phase
   // audio side
-  uint32_t seen_seq;
   uint32_t beat_seen;
   uint32_t arm_seen;
-  uint32_t frame_clock;         // output frames processed
-  uint32_t beat_frame_last;     // frame_clock at the last beat
-  uint32_t ref_frame;           // frame_clock at the first measured beat
-  uint32_t ref_beats;           // contiguous beats since ref_frame
+  uint32_t publish_seen;
+  bool onset_block;               // this block starts a newly published slice
+  uint32_t frame_clock;           // output frames processed
+  uint32_t beat_frame_last;       // frame_clock at the last beat
+  uint32_t ref_frame;             // frame_clock at the first measured beat
+  uint32_t ref_beats;             // contiguous beats since ref_frame
   float ref_bpm;
   uint8_t state;
-  bool rearm;         // re-capture at the next grid line
+  bool releasing;                 // burst over: fade out, then off
+  uint8_t slices_left;
+  uint16_t ticks;
+  uint32_t waited;                // frames spent armed
+  uint32_t burst_frames;          // frames since the burst started
   uint32_t length;
   uint32_t write;
   uint32_t read;
-  uint32_t since_wrap;
-  int32_t fade;       // >0 while fading the current repeat out before restart
-  int32_t mix;        // 0 = dry, TRIPLETREPEAT_MIX_STEPS = fully repeated
+  int32_t mix;  // 0 = dry, TRIPLETREPEAT_MIX_STEPS = fully repeated
 } TripletRepeat;
 
 TripletRepeat *TripletRepeat_malloc() {
@@ -73,28 +79,30 @@ TripletRepeat *TripletRepeat_malloc() {
   for (uint32_t i = 0; i < TRIPLETREPEAT_MAX_FRAMES * 2; i++) {
     self->buffer[i] = 0;
   }
-  self->active = false;
-  self->ticks = 64;
-  self->grid_ticks = 64;
   self->bpm = 120.0f;
-  self->sync_seq = 0;
   self->beat_seq = 0;
-  self->seen_seq = 0;
-  self->beat_seen = 0;
   self->arm_seq = 0;
+  self->req_slices = 1;
+  self->req_ticks = 32;
+  self->publish_seq = 0;
+  self->beat_seen = 0;
   self->arm_seen = 0;
+  self->publish_seen = 0;
+  self->onset_block = false;
   self->frame_clock = 0;
   self->beat_frame_last = 0;
   self->ref_frame = 0;
   self->ref_beats = 0;
   self->ref_bpm = 0.0f;
   self->state = TRIPLETREPEAT_OFF;
-  self->rearm = false;
+  self->releasing = false;
+  self->slices_left = 0;
+  self->ticks = 32;
+  self->waited = 0;
+  self->burst_frames = 0;
   self->length = 0;
   self->write = 0;
   self->read = 0;
-  self->since_wrap = 0;
-  self->fade = 0;
   self->mix = 0;
   return self;
 }
@@ -104,8 +112,8 @@ static inline float TripletRepeat_nominal_beat(float bpm) {
   return (float)TRIPLETREPEAT_SAMPLE_RATE * 60.0f / bpm;
 }
 
-// Largest triplet grid <= `ticks` whose window fits the buffer (2% margin).
-static uint8_t TripletRepeat_fit(float bpm, uint8_t ticks) {
+// Largest window <= `ticks` (halving) that fits the buffer (2% margin).
+static uint16_t TripletRepeat_fit(float bpm, uint16_t ticks) {
   float beat = TripletRepeat_nominal_beat(bpm);
   while (ticks > 8 && beat * (float)ticks * 1.02f /
                               (float)TRIPLETREPEAT_PPQN >
@@ -115,33 +123,47 @@ static uint8_t TripletRepeat_fit(float bpm, uint8_t ticks) {
   return ticks;
 }
 
-// Called from update_fx. `ticks` must divide 192: 64 = 1/8T, 32 = 1/16T.
-void TripletRepeat_set_active(TripletRepeat *self, bool on, uint8_t ticks) {
+// Called from update_fx: start one burst of `slices` slices (1 or 2), each
+// `slice_ticks` timer ticks long. The window is a triplet of the burst.
+void TripletRepeat_trigger(TripletRepeat *self, uint8_t slices,
+                           uint16_t slice_ticks) {
   if (self == NULL) return;
-  if (on) {
-    self->ticks = ticks;
-    if (!self->active) self->arm_seq++;
+  if (slices < 1) slices = 1;
+  uint32_t ticks = (uint32_t)slice_ticks * slices / 3;
+  if (ticks < 8) ticks = 8;
+  if (ticks > 1024) ticks = 1024;
+  self->req_slices = slices;
+  self->req_ticks = (uint16_t)ticks;
+  self->arm_seq++;
+}
+
+// Called from do_update_phase_from_beat_current, before phase_change is set.
+void TripletRepeat_published(TripletRepeat *self) {
+  if (self != NULL) self->publish_seq++;
+}
+
+// Called by the audio callback when it applies a phase change.
+void TripletRepeat_phase_applied(TripletRepeat *self) {
+  if (self == NULL) return;
+  uint32_t seq = self->publish_seq;
+  if (seq != self->publish_seen) {
+    self->publish_seen = seq;
+    self->onset_block = true;  // a new slice starts at this block
   }
-  self->active = on;
 }
 
 bool TripletRepeat_busy(TripletRepeat *self) {
-  return self != NULL && (self->active || self->state != TRIPLETREPEAT_OFF);
+  return self != NULL &&
+         (self->state != TRIPLETREPEAT_OFF || self->arm_seq != self->arm_seen);
 }
 
-// Called from the timer on every tick, after bpm_timer_counter advances.
-void TripletRepeat_clock(TripletRepeat *self, int32_t bpm_timer_counter,
-                         float bpm) {
-  if (self == NULL || bpm_timer_counter < 0) return;
+// Called from the timer whenever the effect clock position advances.
+void TripletRepeat_clock(TripletRepeat *self, int32_t pos, float bpm) {
+  if (self == NULL || pos < 0) return;
   self->bpm = bpm;
-  if (bpm_timer_counter % TRIPLETREPEAT_PPQN == 0) {
+  if (pos % TRIPLETREPEAT_PPQN == 0) {
     self->beat_seq++;
   }
-  if (!self->active) return;
-  uint8_t ticks = TripletRepeat_fit(bpm, self->ticks);
-  if (bpm_timer_counter % ticks != 0) return;
-  self->grid_ticks = ticks;
-  self->sync_seq++;
 }
 
 // Audio side: track the beat length in output frames.
@@ -170,14 +192,14 @@ static void TripletRepeat_measure(TripletRepeat *self) {
   self->beat_seen = bs;
 }
 
-// Window length for the grid now in use.
-static uint32_t TripletRepeat_window(TripletRepeat *self) {
+// Window length in frames for `ticks`.
+static uint32_t TripletRepeat_window(TripletRepeat *self, uint16_t ticks) {
   float beat = TripletRepeat_nominal_beat(self->bpm);
   if (self->ref_beats >= 2) {
     beat = (float)(self->beat_frame_last - self->ref_frame) /
            (float)self->ref_beats;
   }
-  float f = beat * (float)self->grid_ticks / (float)TRIPLETREPEAT_PPQN;
+  float f = beat * (float)ticks / (float)TRIPLETREPEAT_PPQN;
   if (f > (float)TRIPLETREPEAT_MAX_FRAMES) f = TRIPLETREPEAT_MAX_FRAMES;
   if (f < 4.0f * TRIPLETREPEAT_FADE) f = 4.0f * TRIPLETREPEAT_FADE;
   return (uint32_t)(f + 0.5f);
@@ -189,13 +211,6 @@ static inline int16_t TripletRepeat_clip16(int32_t v) {
   return (int16_t)v;
 }
 
-static inline void TripletRepeat_restart(TripletRepeat *self) {
-  self->read = 0;
-  self->since_wrap = 0;
-  self->fade = 0;
-  self->state = TRIPLETREPEAT_LOOP;
-}
-
 static void __not_in_flash_func(TripletRepeat_run)(TripletRepeat *self,
                                                    int32_t *samples,
                                                    unsigned int nr_samples,
@@ -203,65 +218,66 @@ static void __not_in_flash_func(TripletRepeat_run)(TripletRepeat *self,
   if (self == NULL) return;
   TripletRepeat_measure(self);
   self->frame_clock += nr_samples;
-  bool active = allow_active && self->active;
-  if (!active && self->state == TRIPLETREPEAT_OFF) {
-    self->seen_seq = self->sync_seq;
-    return;
+  bool onset = self->onset_block;
+  self->onset_block = false;
+
+  // new trigger: arm for the next slice (ignored while a burst is running)
+  uint32_t arm = self->arm_seq;
+  if (arm != self->arm_seen) {
+    self->arm_seen = arm;
+    if (self->state == TRIPLETREPEAT_OFF && allow_active) {
+      self->state = TRIPLETREPEAT_ARMED;
+      self->slices_left = self->req_slices;
+      self->ticks = TripletRepeat_fit(self->bpm, self->req_ticks);
+      self->waited = 0;
+      self->releasing = false;
+      // a slice starting in this very block is too late to catch whole
+      onset = false;
+    }
   }
+  if (self->state == TRIPLETREPEAT_OFF) return;
 
-  // Grid line(s) since the last block. Audio blocks are ~10 ms, so the clock
-  // is seen with block granularity: a grid line seen within one block of a
-  // natural wrap is the line that wrap already honoured.
-  uint32_t seq = self->sync_seq;
-  bool sync = seq != self->seen_seq;
-  self->seen_seq = seq;
-  const uint32_t ignore_window = nr_samples + TRIPLETREPEAT_FADE;
-
-  if (!active) {
-    if (self->state == TRIPLETREPEAT_ARMED ||
-        self->state == TRIPLETREPEAT_CAPTURE) {
+  if (!allow_active) {
+    // muted or stopped source: drop an unstarted burst, fade a playing one
+    if (self->state != TRIPLETREPEAT_LOOP) {
       self->state = TRIPLETREPEAT_OFF;
       self->mix = 0;
       return;
     }
-  } else if (self->state == TRIPLETREPEAT_OFF) {
-    self->state = TRIPLETREPEAT_ARMED;
+    self->releasing = true;
   }
-  // Switched on again while the last repeat was still fading out: capture
-  // fresh audio at the next grid line instead of reviving the old window.
-  if (active && self->arm_seq != self->arm_seen &&
-      self->state == TRIPLETREPEAT_LOOP) {
-    self->rearm = true;
-  }
-  self->arm_seen = self->arm_seq;
 
-  if (sync && active) {
-    switch (self->state) {
-      case TRIPLETREPEAT_ARMED:
-        self->length = TripletRepeat_window(self);
-        self->write = 0;
-        self->state = TRIPLETREPEAT_CAPTURE;
-        break;
-      case TRIPLETREPEAT_CAPTURE:
-        // The window is sized from the measured beat, so this is the grid
-        // line its end honours; seeing it a block early is only jitter.
-        break;
-      case TRIPLETREPEAT_LOOP:
-        if (self->rearm) {
-          self->rearm = false;
-          self->length = TripletRepeat_window(self);
-          self->write = 0;
-          self->state = TRIPLETREPEAT_CAPTURE;
-          break;
-        }
-        // Already wrapped just before this grid line: treat it as this one.
-        if (self->since_wrap > ignore_window && self->fade == 0) {
-          self->fade = TRIPLETREPEAT_FADE;  // fade out, then restart
-        }
-        break;
-      default:
-        break;
+  if (self->state == TRIPLETREPEAT_ARMED) {
+    if (onset) {
+      self->length = TripletRepeat_window(self, self->ticks);
+      self->write = 0;
+      self->burst_frames = 0;
+      self->state = TRIPLETREPEAT_CAPTURE;
+    } else {
+      self->waited += nr_samples;
+      // no slice within two beats (stretching, one-shot, stopped): give up
+      if ((float)self->waited > 2.0f * TripletRepeat_nominal_beat(self->bpm)) {
+        self->state = TRIPLETREPEAT_OFF;
+      }
+      return;
     }
+  } else if (onset && !self->releasing) {
+    // a slice of the burst has ended
+    if (self->slices_left > 0) self->slices_left--;
+    if (self->slices_left == 0) {
+      if (self->state == TRIPLETREPEAT_CAPTURE) {
+        // the slice ended before one window was recorded
+        self->state = TRIPLETREPEAT_OFF;
+        self->mix = 0;
+        return;
+      }
+      self->releasing = true;
+    }
+  }
+  // safety: never outlast the burst by much, even if no slice change comes
+  self->burst_frames += nr_samples;
+  if (self->burst_frames > 3 * self->length + 2 * nr_samples) {
+    self->releasing = true;
   }
 
   for (unsigned int i = 0; i < nr_samples; i++) {
@@ -276,8 +292,9 @@ static void __not_in_flash_func(TripletRepeat_run)(TripletRepeat *self,
       self->buffer[self->write * 2 + 1] = TripletRepeat_clip16(dry_r >> 16);
       self->write++;
       if (self->write >= self->length) {
-        TripletRepeat_restart(self);
-        // The live window just played; the first repeat begins now.
+        // the live window just played; the first repeat begins now
+        self->read = 0;
+        self->state = TRIPLETREPEAT_LOOP;
       }
     } else if (self->state == TRIPLETREPEAT_LOOP) {
       uint32_t r = self->read;
@@ -285,7 +302,6 @@ static void __not_in_flash_func(TripletRepeat_run)(TripletRepeat *self,
       if (r < TRIPLETREPEAT_FADE) gain = r;
       if (self->length - r <= TRIPLETREPEAT_FADE)
         gain = (int32_t)(self->length - r) - 1;
-      if (self->fade > 0 && self->fade - 1 < gain) gain = self->fade - 1;
       if (gain < 0) gain = 0;
       wet_l = ((int32_t)self->buffer[r * 2 + 0] << 16) / TRIPLETREPEAT_FADE *
               gain;
@@ -293,19 +309,11 @@ static void __not_in_flash_func(TripletRepeat_run)(TripletRepeat *self,
               gain;
       wet_valid = true;
       self->read++;
-      self->since_wrap++;
-      if (self->fade > 0) {
-        self->fade--;
-        if (self->fade == 0) {
-          TripletRepeat_restart(self);
-        }
-      } else if (self->read >= self->length) {
-        TripletRepeat_restart(self);
-      }
+      if (self->read >= self->length) self->read = 0;
     }
 
-    // Dry/wet ramp: in once looping, out when switched off.
-    bool want_wet = active && self->state == TRIPLETREPEAT_LOOP;
+    // Dry/wet ramp: in once looping, out when the burst is over.
+    bool want_wet = self->state == TRIPLETREPEAT_LOOP && !self->releasing;
     if (want_wet) {
       if (self->mix < TRIPLETREPEAT_MIX_STEPS) self->mix++;
     } else if (self->mix > 0) {
@@ -317,8 +325,10 @@ static void __not_in_flash_func(TripletRepeat_run)(TripletRepeat *self,
       samples[i * 2 + 0] = (dry_l >> 8) * d + (wet_l >> 8) * m;
       samples[i * 2 + 1] = (dry_r >> 8) * d + (wet_r >> 8) * m;
     }
-    if (!active && self->mix == 0 && self->state != TRIPLETREPEAT_OFF) {
+    if (self->releasing && self->mix == 0) {
       self->state = TRIPLETREPEAT_OFF;
+      self->releasing = false;
+      break;
     }
   }
 }
