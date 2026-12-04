@@ -130,6 +130,29 @@ static bool fx_clock_advance(void) {
   fx_clock_pos++;
   return true;
 }
+
+// BREAK time stretch hard limit. It ends one or two slices after the slice
+// it started in, on the effect clock (so on the external clock's grid when
+// there is one). It is switched off a little (~25 ms) before that slice
+// boundary, so the audio has left stretching when the timer publishes the
+// boundary's slice and playback rejoins the pattern on time.
+static void break_stretch_tick(SampleInfo *si, bool variable_splicing) {
+  if (break_stretch_slices == 0 || fx_clock_pos < 0) return;
+  int64_t slice = variable_splicing ? variable_splice_ticks(si)
+                                    : (int64_t)si->splice_trigger;
+  if (slice < 8) slice = 8;
+  if (break_stretch_end < 0) {
+    break_stretch_end = (fx_clock_pos / slice + break_stretch_slices) * slice;
+  }
+  int64_t lead = 1 + (int64_t)(sf->bpm_tempo * (192.0f * 0.025f / 60.0f));
+  if (lead > slice / 2) lead = slice / 2;
+  if (fx_clock_pos >= break_stretch_end - lead) {
+    sf->fx_active[FX_TIMESTRETCH] = false;
+    break_stretch_slices = 0;
+    break_stretch_end = -1;
+    break_stretch_done = true;
+  }
+}
 #endif
 
 bool __not_in_flash_func(timer_step)() {
@@ -240,6 +263,7 @@ bool __not_in_flash_func(timer_step)() {
   if (fx_clock_advance()) {
     TripletRepeat_clock(tripletrepeat, (int32_t)fx_clock_pos, sf->bpm_tempo);
     Ott_clock(ott, (int32_t)fx_clock_pos, break_knob_set_point);
+    break_stretch_tick(sample_info, variable_splicing);
   }
   // Under an external clock, slices change on the clock pulses (below), so
   // the slice tunnel steps there rather than on the timer's own slice grid.
@@ -354,6 +378,11 @@ bool __not_in_flash_func(timer_step)() {
     // check if need to do tunneling
     bool slice_tunnel_owns = false;
 #ifdef INCLUDE_ECTOCORE
+    // slices the pattern sits out under a BREAK time stretch
+    if (break_stretch_slices > 0 && realtime_stretch_is_active() &&
+        break_stretch_skipped < 255) {
+      break_stretch_skipped++;
+    }
     if (tunnel_on_clock) {
       // stepped on the clocked slices; keep random tunneling out meanwhile
       slice_tunnel_owns = slice_tunnel_state != SLICE_TUNNEL_IDLE;
@@ -638,6 +667,8 @@ bool __not_in_flash_func(timer_step)() {
             last_beat_current = beat_current;
             beat_did_activate = true;  // Set flag for LED display update
 #ifdef INCLUDE_ECTOCORE
+            // the clock's slice index already rejoins after a stretch
+            break_stretch_skipped = 0;
             if (tunnel_on_clock) {
               // one clocked slice in, one clocked slice back; the clock's
               // slice index already says where the original should be
@@ -697,6 +728,20 @@ bool __not_in_flash_func(timer_step)() {
                                 ->slice_num;
           }
 #ifdef INCLUDE_ECTOCORE
+          if (break_stretch_skipped > 0) {
+            // back from a BREAK time stretch: rejoin where the pattern
+            // would be had it kept going
+            int32_t n = banks[sel_bank_cur]
+                            ->sample[sel_sample_cur]
+                            .snd[FILEZERO]
+                            ->slice_num;
+            if (n > 0) {
+              int32_t b = beat_current + (phase_forward ? 1 : -1) *
+                                             (int32_t)break_stretch_skipped;
+              beat_current = ((b % n) + n) % n;
+            }
+            break_stretch_skipped = 0;
+          }
           if (slice_tunnel_resume_beat >= 0) {
             // back from a slice tunnel: rejoin where the original would be
             beat_current = slice_tunnel_resume_beat;

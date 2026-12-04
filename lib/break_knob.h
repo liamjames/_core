@@ -27,7 +27,13 @@ uint8_t break_fx_beat_duration_min_max[32] = {
     2, 4,   // loss
     2, 4,   // bitcrush
     4, 8,   // filter
+#ifdef INCLUDE_ECTOCORE
+    // time stretch: the timer ends it after 1-2 slices on the effect clock;
+    // this only needs to outlast that (4-32 here broke the flow for bars)
+    3, 4,   // time stretch
+#else
     4, 32,  // time stretch
+#endif
 #ifdef INCLUDE_ECTOCORE
     // triplet beat repeat: the burst times itself (one or two slices); this
     // only sets how long the FX stays flagged on. The delay's 4-96 here kept
@@ -223,8 +229,19 @@ void break_fx_toggle(uint8_t effect, bool on) {
     case 4:
       // time stretch
       if (on) {
+#ifdef INCLUDE_ECTOCORE
+        // hard limit: one or two slices, ended by the timer on the clock
+        if (!sf->fx_active[FX_TIMESTRETCH]) {
+          break_stretch_end = -1;
+          break_stretch_skipped = 0;
+          break_stretch_slices = random_integer_in_range(1, 2);
+        }
+#endif
         sf->fx_active[FX_TIMESTRETCH] = true;
       } else {
+#ifdef INCLUDE_ECTOCORE
+        break_stretch_slices = 0;
+#endif
         sf->fx_active[FX_TIMESTRETCH] = false;
       }
       update_fx(FX_TIMESTRETCH);
@@ -378,6 +395,18 @@ void break_fx_update() {
   if (grimoire_rune_timestretch_only_was_active) {
     grimoire_rune_timestretch_only_was_active = false;
     set_realtime_stretch_q8(REALTIME_STRETCH_Q8_ONE);
+  }
+#endif
+#ifdef INCLUDE_ECTOCORE
+  if (break_stretch_done) {
+    // the timer ended a BREAK time stretch: start its refractory period
+    break_stretch_done = false;
+    if (break_fx_beat_activated[4] > 0) {
+      break_fx_beat_activated[4] = 0;
+      break_fx_toggle(4, false);
+    } else {
+      update_fx(FX_TIMESTRETCH);
+    }
   }
 #endif
   if (!beat_did_activate) {

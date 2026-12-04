@@ -86,6 +86,11 @@ TripletRepeat *tripletrepeat = NULL;
 #ifdef INCLUDE_ECTOCORE
 // Ectocore fork: tempo-synced OTT before the output limiter (BREAK knob).
 Ott *ott = NULL;
+// Ectocore fork: BREAK time stretch is hard-limited on the effect clock.
+volatile uint8_t break_stretch_slices = 0;  // 1-2 while one is running
+volatile int64_t break_stretch_end = -1;    // effect-clock tick it ends by
+volatile bool break_stretch_done = false;   // timer ended it; main loop tidies
+volatile uint8_t break_stretch_skipped = 0; // slices the pattern sat out
 #endif
 Comb *combfilter;
 uint vols[2];
