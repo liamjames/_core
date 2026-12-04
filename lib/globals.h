@@ -656,6 +656,13 @@ bool do_update_phase_from_beat_current() {
   if (!jump_precedence) {
     if (random_sequence_length > 0) {
       slice = random_sequence_arr[beat_current % random_sequence_length];
+#ifdef INCLUDE_ECTOCORE
+    } else if (amen_turing_level > 0) {
+      // Amen knob: full-length Turing loop over the sample's slices
+      slice = AmenTuring_slice(
+          beat_current,
+          banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_num);
+#endif
     } else if (single_key_on >= 4 && mode_buttons16 == MODE_JUMP) {
       slice = (beat_current / 16) * 16 + (single_key_on - 4);
     }

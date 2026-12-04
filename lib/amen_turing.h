@@ -1,0 +1,155 @@
+// Turing-style slice loops for the Amen knob (Ectocore fork).
+//
+// The Amen knob no longer picks short random sequences. It keeps a
+// full-length loop (one step per slice of the sample, so the loop is as long
+// as the original) and replaces some of its steps:
+//
+//   - fully left: the original loop, and the variations are rerolled each
+//     time the knob arrives here;
+//   - from there to the right, 32 levels. Each step has its own threshold
+//     level, so turning right only ever adds changed steps (and turning back
+//     takes the same ones away again). Downbeats have high thresholds and
+//     change last, off-beats first, so the left half keeps most of the
+//     original groove;
+//   - a changed step first gets a local edit (the slice before it again, the
+//     same spot one beat or half a bar away, or two slices back); further
+//     right it becomes a jump to anywhere, read from a Turing-machine style
+//     16-bit shift register (one per 16 steps, each a few bit flips away
+//     from the one before, so the jumps have a repeating, self-similar
+//     shape);
+//   - in any position the loop repeats exactly; only rerolling (fully left)
+//     or moving the knob changes it.
+//
+// Rerolling only happens while the original loop is playing, so the timer
+// never reads tables that are being rewritten.
+
+#ifndef AMEN_TURING_LIB
+#define AMEN_TURING_LIB 1
+#ifdef INCLUDE_ECTOCORE
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define AMEN_TURING_LEVELS 32
+#define AMEN_TURING_STEPS 256
+#define AMEN_TURING_BLOCKS (AMEN_TURING_STEPS / 16)
+// knob (0..1023): below this the original loop plays
+#define AMEN_TURING_KNOB_ORIGINAL 57
+// leave the original zone only this far past its edge (no reroll chatter)
+#define AMEN_TURING_KNOB_HYST 10
+
+#define AMEN_TURING_SAME 0
+#define AMEN_TURING_NEAR 1
+#define AMEN_TURING_FAR 2
+
+typedef struct {
+  uint8_t thr[AMEN_TURING_STEPS];   // level from which the step changes
+  uint8_t far[AMEN_TURING_STEPS];   // level from which it jumps anywhere
+  uint8_t near[AMEN_TURING_STEPS];  // which local edit, 0..3
+  uint16_t reg[AMEN_TURING_BLOCKS]; // Turing register per 16 steps
+} AmenTuring;
+
+static AmenTuring amen_turing;
+volatile uint8_t amen_turing_level = 0;
+static int16_t amen_turing_knob_last = -1;
+
+void AmenTuring_reroll(void) {
+  AmenTuring *t = &amen_turing;
+  uint16_t r = (uint16_t)random_integer_in_range(1, 65535);
+  for (uint8_t b = 0; b < AMEN_TURING_BLOCKS; b++) {
+    t->reg[b] = r;
+    // the next 16 steps get a variation of this register, as a Turing
+    // machine's loop drifts when its bits are occasionally flipped
+    uint8_t flips = (uint8_t)random_integer_in_range(0, 2);
+    for (uint8_t f = 0; f < flips; f++) {
+      r ^= (uint16_t)(1u << random_integer_in_range(0, 15));
+    }
+  }
+  for (uint16_t i = 0; i < AMEN_TURING_STEPS; i++) {
+    uint8_t lo = (i % 4 == 0) ? 12 : (i % 2 == 0) ? 4 : 1;
+    t->thr[i] = (uint8_t)random_integer_in_range(lo, AMEN_TURING_LEVELS);
+    t->far[i] = t->thr[i] + (uint8_t)random_integer_in_range(2, 20);
+    t->near[i] = (uint8_t)random_integer_in_range(0, 3);
+  }
+}
+
+// what happens to loop step i at the current level
+static inline uint8_t AmenTuring_kind(uint16_t i) {
+  uint8_t level = amen_turing_level;
+  uint16_t k = i % AMEN_TURING_STEPS;
+  if (level == 0 || level < amen_turing.thr[k]) return AMEN_TURING_SAME;
+  if (level >= amen_turing.far[k]) return AMEN_TURING_FAR;
+  return AMEN_TURING_NEAR;
+}
+
+// slice index i offset by d within a loop of n, staying in range
+static inline uint16_t AmenTuring_wrap(int32_t v, uint16_t n) {
+  v %= (int32_t)n;
+  if (v < 0) v += n;
+  return (uint16_t)v;
+}
+
+// The slice to play for loop step `step` of a sample with n slices.
+uint16_t AmenTuring_slice(int32_t step, uint16_t n) {
+  if (n == 0) return 0;
+  uint16_t i = AmenTuring_wrap(step, n);
+  uint16_t k = i % AMEN_TURING_STEPS;
+  switch (AmenTuring_kind(i)) {
+    case AMEN_TURING_FAR: {
+      uint16_t r = amen_turing.reg[k / 16];
+      uint8_t s = k % 16;
+      if (s) r = (uint16_t)((r << s) | (r >> (16 - s)));
+      return (uint16_t)(((uint32_t)(r >> 8) * n) >> 8);
+    }
+    case AMEN_TURING_NEAR:
+      switch (amen_turing.near[k]) {
+        case 0:  // the slice before, again (a stutter)
+          return AmenTuring_wrap((int32_t)i - 1, n);
+        case 1:  // same spot one beat away
+          return AmenTuring_wrap((int32_t)(i ^ 4u) < n ? (int32_t)(i ^ 4u)
+                                                       : (int32_t)i - 4,
+                                 n);
+        case 2:  // same spot half a bar away
+          return AmenTuring_wrap((int32_t)(i ^ 8u) < n ? (int32_t)(i ^ 8u)
+                                                       : (int32_t)i - 8,
+                                 n);
+        default:  // two slices back
+          return AmenTuring_wrap((int32_t)i - 2, n);
+      }
+    default:
+      return i;
+  }
+}
+
+// Amen knob moved (0..1023). Returns 0 if nothing changed, 1 if the level
+// changed, 2 if the knob arrived fully left (original loop, rerolled).
+uint8_t AmenTuring_knob(int16_t val) {
+  bool original = val < AMEN_TURING_KNOB_ORIGINAL ||
+                  (amen_turing_level == 0 && amen_turing_knob_last >= 0 &&
+                   val < AMEN_TURING_KNOB_ORIGINAL + AMEN_TURING_KNOB_HYST);
+  if (original) {
+    bool arrived = amen_turing_level > 0 || amen_turing_knob_last < 0;
+    amen_turing_level = 0;
+    amen_turing_knob_last = val;
+    if (!arrived) return 0;
+    AmenTuring_reroll();
+    return 2;
+  }
+  int32_t level = 1 + (int32_t)(val - AMEN_TURING_KNOB_ORIGINAL) *
+                          AMEN_TURING_LEVELS /
+                          (1024 - AMEN_TURING_KNOB_ORIGINAL);
+  if (level > AMEN_TURING_LEVELS) level = AMEN_TURING_LEVELS;
+  if (level == amen_turing_level) return 0;
+  // hysteresis: a one-level change needs the knob to really move
+  int32_t moved = val - amen_turing_knob_last;
+  if (moved < 0) moved = -moved;
+  int32_t dl = level - amen_turing_level;
+  if (dl < 0) dl = -dl;
+  if (amen_turing_level > 0 && dl == 1 && moved < 12) return 0;
+  amen_turing_level = (uint8_t)level;
+  amen_turing_knob_last = val;
+  return 1;
+}
+
+#endif  // INCLUDE_ECTOCORE
+#endif  // AMEN_TURING_LIB

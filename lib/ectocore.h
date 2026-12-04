@@ -760,6 +760,7 @@ void __not_in_flash_func(input_handling)() {
 #endif
 
   regenerate_random_sequence_arr();
+  AmenTuring_reroll();
 
 #ifdef INCLUDE_CUEDSOUNDS
   mute_soft = true;
@@ -1388,55 +1389,40 @@ void __not_in_flash_func(input_handling)() {
         } else {
           if (!cv_plugged[CV_AMEN] ||
               (cv_plugged[CV_AMEN] && cv_reset_override == CV_AMEN)) {
-            if (val < 57) {
+            // fork: full-length Turing loops (lib/amen_turing.h) in place of
+            // short random sequences
+            random_sequence_length = 0;
+            do_retrig_at_end_of_phrase = false;
+            uint8_t turing_change = AmenTuring_knob(val);
+            if (turing_change == 2) {
+              // fully left: original loop, variations rerolled
               for (uint8_t i = 0; i < 16; i++) {
                 WS2812_fill(ws2812, i, 250, 0, 140);
               }
               WS2812_show(ws2812);
-              // disable random sequence mode
-              random_sequence_length = 0;
-              do_retrig_at_end_of_phrase = false;
-            } else if (val < 966) {
-              uint8_t sequence_lengths[15] = {
-                  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 24, 32,
-              };
-              uint8_t new_random_sequence_length =
-                  sequence_lengths[((int16_t)(val - 57) * 15 / (966 - 57)) %
-                                   15];
-              if (new_random_sequence_length != random_sequence_length) {
-                random_sequence_length = new_random_sequence_length;
-                if (random_sequence_length % 2 == 0) {
-                  ws2812_set_wheel_euclidean(ws2812, random_sequence_length,
-                                             255, 0, 140);
-                } else {
-                  ws2812_set_wheel_euclidean(ws2812, random_sequence_length,
-                                             255, 150, 30);
-                }
-                // printf("[ectocore] random_sequence_length %d\n",
-                //        random_sequence_length);
-                do_retrig_at_end_of_phrase = false;
-              }
-            } else {
-              // printf("[ectocore] regen sequence\n");
-              // generative mode + generate new sequence
-              regenerate_random_sequence_arr();
+            } else if (turing_change == 1) {
+              // show the first 16 steps: dim = original slice, orange =
+              // local edit, magenta = jump
               debounce_ws2812_set_wheel = debounce_ws2812_set_wheel_time;
               for (uint8_t i = 0; i < 16; i++) {
-                uint8_t r, g, b;
-                uint16_t i_ = i * 16;
-                if (i_ > 255) {
-                  i_ = 255;
+                switch (AmenTuring_kind(i)) {
+                  case AMEN_TURING_FAR:
+                    WS2812_fill(ws2812, i, 255, 0, 140);
+                    break;
+                  case AMEN_TURING_NEAR:
+                    WS2812_fill(ws2812, i, 255, 150, 30);
+                    break;
+                  default:
+                    WS2812_fill(ws2812, i, 20, 0, 12);
+                    break;
                 }
-                hue_to_rgb(i_, &r, &g, &b);
-                WS2812_fill(ws2812, i, r, g, b);
               }
               WS2812_show(ws2812);
-              random_sequence_length = 8;
-              do_retrig_at_end_of_phrase = true;
             }
           } else {
             random_sequence_length = 0;
             do_retrig_at_end_of_phrase = false;
+            amen_turing_level = 0;
             // show the current offset
             set_cv_start_stop(knob_val[KNOB_AMEN], knob_val[KNOB_AMEN_ATTEN]);
           }
