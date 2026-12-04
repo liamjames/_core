@@ -6,7 +6,11 @@ uint8_t break_fx_beat_refractory_min_max[32] = {
     4,  16,  // bitcrush
     4,  16,  // filter
     16, 32,  // time stretch
+#ifdef INCLUDE_ECTOCORE
+    8,  16,  // triplet beat repeat (replaces the delay)
+#else
     4,  16,  // delay
+#endif
     4,  16,  // comb
     4,  8,   // beat repeat
     8,  32,  // reverb
@@ -24,7 +28,13 @@ uint8_t break_fx_beat_duration_min_max[32] = {
     2, 4,   // bitcrush
     4, 8,   // filter
     4, 32,  // time stretch
+#ifdef INCLUDE_ECTOCORE
+    // triplet beat repeat: short bursts like the beat repeat. The delay's
+    // 4-96 here kept a single triplet loop going for many bars.
+    2, 8,   // triplet beat repeat
+#else
     4, 96,  // delay
+#endif
     2, 6,   // comb
     1, 4,   // beat repeat
     8, 36,  // reverb
@@ -42,7 +52,11 @@ uint8_t break_fx_probability_scaling[16] = {
     50,  // bitcrush
     50,  // filter
     50,  // time stretch
+#ifdef INCLUDE_ECTOCORE
+    40,  // triplet beat repeat
+#else
     80,  // delay
+#endif
     50,  // comb
     40,  // beat repeat
     40,  // reverb

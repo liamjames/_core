@@ -151,7 +151,12 @@ static void TripletRepeat_measure(TripletRepeat *self) {
   float bpm = self->bpm;
   float nominal = TripletRepeat_nominal_beat(bpm);
   uint32_t gap = self->frame_clock - self->beat_frame_last;
-  bool contiguous = bs - self->beat_seen == 1 && bpm == self->ref_bpm &&
+  // An external clock's tempo is rounded to a whole BPM and flips by one
+  // now and then; only a real tempo change (over 2 %) restarts the average.
+  float dbpm = bpm - self->ref_bpm;
+  if (dbpm < 0.0f) dbpm = -dbpm;
+  bool contiguous = bs - self->beat_seen == 1 &&
+                    dbpm <= self->ref_bpm * 0.02f &&
                     (float)gap > nominal * 0.5f && (float)gap < nominal * 1.5f;
   if (contiguous && self->ref_beats < 0xFFFF) {
     self->ref_beats++;

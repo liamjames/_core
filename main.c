@@ -100,6 +100,38 @@ static bool slice_tunnel_step(bool stretching) {
 }
 #endif
 
+#ifdef INCLUDE_ECTOCORE
+// Effect clock position in 192 PPQN ticks, for the triplet repeat and OTT.
+// On the internal clock it is the timer counter. Under an external clock the
+// timer only borrows the tempo (rounded to a whole BPM, restarted whenever
+// that changes) and is never lined up with the pulses, so the position is
+// re-anchored to every incoming pulse (2 PPQN = 96 ticks) and timer ticks
+// only interpolate between pulses, never running past the next one.
+static int64_t fx_clock_pos = -1;
+static int32_t fx_clock_pulse_seen = INT32_MIN;
+static int32_t fx_clock_offset = 0;
+
+static bool fx_clock_advance(void) {
+  if (!clock_in_do) {
+    fx_clock_pulse_seen = INT32_MIN;
+    if (fx_clock_pos == bpm_timer_counter) return false;
+    fx_clock_pos = bpm_timer_counter;
+    return true;
+  }
+  int32_t pulse = clock_in_beat_total;
+  if (pulse != fx_clock_pulse_seen) {
+    fx_clock_pulse_seen = pulse;
+    fx_clock_offset = 0;
+    fx_clock_pos = (int64_t)pulse * 96;
+    return true;
+  }
+  if (fx_clock_offset >= 95) return false;  // wait for the pulse
+  fx_clock_offset++;
+  fx_clock_pos++;
+  return true;
+}
+#endif
+
 bool __not_in_flash_func(timer_step)() {
   const bool clock_input_stopped = clock_input_should_stop(time_us_32());
 #ifdef INCLUDE_ECTOCORE
@@ -205,8 +237,13 @@ bool __not_in_flash_func(timer_step)() {
 
   bpm_timer_counter++;
 #ifdef INCLUDE_ECTOCORE
-  TripletRepeat_clock(tripletrepeat, bpm_timer_counter, sf->bpm_tempo);
-  Ott_clock(ott, bpm_timer_counter, break_knob_set_point);
+  if (fx_clock_advance()) {
+    TripletRepeat_clock(tripletrepeat, (int32_t)fx_clock_pos, sf->bpm_tempo);
+    Ott_clock(ott, (int32_t)fx_clock_pos, break_knob_set_point);
+  }
+  // Under an external clock, slices change on the clock pulses (below), so
+  // the slice tunnel steps there rather than on the timer's own slice grid.
+  const bool tunnel_on_clock = clock_in_do && !variable_splicing;
 #endif
 
   bool do_splice_trigger = (bpm_timer_counter % (banks[sel_bank_cur]
@@ -317,7 +354,12 @@ bool __not_in_flash_func(timer_step)() {
     // check if need to do tunneling
     bool slice_tunnel_owns = false;
 #ifdef INCLUDE_ECTOCORE
-    slice_tunnel_owns = slice_tunnel_step(realtime_stretch_is_active());
+    if (tunnel_on_clock) {
+      // stepped on the clocked slices; keep random tunneling out meanwhile
+      slice_tunnel_owns = slice_tunnel_state != SLICE_TUNNEL_IDLE;
+    } else {
+      slice_tunnel_owns = slice_tunnel_step(realtime_stretch_is_active());
+    }
 #endif
     // Let granular stretching advance its own source position.
     if (!realtime_stretch_is_active() && !slice_tunnel_owns) {
@@ -595,6 +637,14 @@ bool __not_in_flash_func(timer_step)() {
             beat_current = new_beat_current;
             last_beat_current = beat_current;
             beat_did_activate = true;  // Set flag for LED display update
+#ifdef INCLUDE_ECTOCORE
+            if (tunnel_on_clock) {
+              // one clocked slice in, one clocked slice back; the clock's
+              // slice index already says where the original should be
+              slice_tunnel_step(realtime_stretch_is_active());
+              slice_tunnel_resume_beat = -1;
+            }
+#endif
           } else {
             // Skip updating phase - same slice
             should_update_phase = false;
