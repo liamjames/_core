@@ -28,7 +28,16 @@
 //     is computed in the log2 domain (Q8, 1 unit = 6.02 dB / 256) every 16
 //     frames and interpolated per sample.
 //   - Quiet signals are lifted only down to a floor, so silence and gaps do
-//     not swell into hiss.
+//     not swell into hiss. The floor follows each band's recent peak (a
+//     rolled range below it, decaying ~20 dB/s), so the noise floor of a
+//     loud, hissy sample is not pulled up into its decay tails.
+//   - Each band's envelope has a release floor long enough not to follow the
+//     waveform (bass at fast settings was turning to grit).
+//   - A transient shaper per band, at control rate in the log domain: a slow
+//     envelope of the band level is compared with the fast one. Above it
+//     (an onset) the band gets an attack boost; below it (a decay) the band
+//     is tightened. This puts back the punch that compression squashes and
+//     keeps lifted tails short. It adds no per-sample work.
 //   - Optional drive into a soft clipper on the wet signal for the most
 //     distorted settings.
 //   - Settings glide over ~10 ms and bypass fades over ~20 ms, so there are
@@ -68,6 +77,17 @@ extern uint16_t break_knob_set_point;
 #define OTT_MIX_STEP (OTT_MIX_ONE / 55)
 // log2 Q8 conversion: 1 dB = 256 / 6.0206
 #define OTT_DB(x) ((int16_t)((x) * 42.52f))
+// peak hold for the hiss floor: Q16 log2 per control step (~20 dB/s)
+#define OTT_HOLD_DECAY 80
+// transient shaper: ignore level wobble within +/-1.5 dB, limit its gain
+#define OTT_TS_DEAD OTT_DB(1.5f)
+#define OTT_TS_MAX OTT_DB(9.0f)
+#define OTT_TS_MIN OTT_DB(-18.0f)
+
+// per-band envelope floors (low, mid, high): the release must be long
+// against the band's waveform period, or the gain follows the wave
+static const uint8_t ott_atk_min[3] = {4, 2, 2};
+static const uint8_t ott_rel_min[3] = {13, 11, 7};
 
 typedef struct {
   bool on;
@@ -78,6 +98,9 @@ typedef struct {
   int16_t up_k;      // Q8, 1 - 1/ratio
   int16_t lift_max;  // log2 Q8
   int16_t floor;     // log2 Q8
+  int16_t range;     // log2 Q8: lift backs off below (recent peak - range)
+  int16_t ts_att[3]; // Q8 transient boost per dB of onset, per band
+  int16_t ts_sus[3]; // Q8 cut per dB of decay, per band
   int16_t trim[3];   // log2 Q8 per band
   int16_t makeup;    // log2 Q8
   int16_t drive;     // log2 Q8, 0 = no drive stage
@@ -101,6 +124,9 @@ typedef struct {
   bool gains_valid;
   int32_t a1[2], a2[2], b1[2], b2[2];
   uint32_t env[3];
+  uint8_t atk[3], rel[3];  // per-band envelope shifts (rolled, floored)
+  int32_t slow[3];  // Q16 log2: transient shaper's slow envelope
+  int32_t hold[3];  // Q16 log2: recent peak for the hiss floor
   int32_t g[3], dg[3];  // Q16 linear band gain and per-sample step
   int32_t drive_g, drive_dg;
   int32_t mix, mix_step;  // Q16
@@ -182,6 +208,9 @@ static void Ott_roll(OttParams *p, float k) {
   float v_tilt = Ott_pick(s * rs, s);     // s^1.5
   float v_speed = Ott_pick(s * s, s);     // late
   float v_drive = Ott_pick(s * s * s, s); // only near full right
+  float v_punch = Ott_pick(rs, s);        // opens early
+  float v_tight = Ott_pick(s, s);         // linear
+  float v_range = Ott_pick(s * s, s);     // late
 
   memset(p, 0, sizeof(OttParams));
   p->on = true;
@@ -197,6 +226,20 @@ static void Ott_roll(OttParams *p, float k) {
   p->up_k = (int16_t)(256.0f * (0.3f + 0.62f * v_lift));  // ~1.4:1 .. 12:1
   p->lift_max = OTT_DB(4.0f + 32.0f * v_lift);            // +4 .. +36 dB
   p->floor = OTT_DB(-60.0f);
+  // how far below a band's recent peak quiet material still gets lifted
+  p->range = OTT_DB(18.0f + 12.0f * v_range);  // 18 .. 30 dB
+
+  // transient shaper: attack boost grows with punch (less on the low band,
+  // which clips first), decay tightening with tight; bands vary a little
+  // more from each other as strength rises
+  static const float att_band[3] = {0.6f, 0.85f, 1.0f};
+  float att = 0.3f + 1.2f * v_punch;
+  float sus = 0.2f + 1.0f * v_tight;
+  for (int b = 0; b < 3; b++) {
+    float j = 1.0f + 0.4f * s * (Ott_rand() + Ott_rand() - 1.0f);
+    p->ts_att[b] = (int16_t)(256.0f * att * att_band[b] * j);
+    p->ts_sus[b] = (int16_t)(256.0f * sus * j);
+  }
 
   float tilt_db = 9.0f * v_tilt;
   for (int b = 0; b < 3; b++) {
@@ -274,7 +317,12 @@ static void Ott_reset_state(Ott *self) {
   // start the envelopes at the downward threshold (neutral-ish)
   // Ott_exp2 is 2^(q/256 + 16); shift up to 2^(down_th/256 + 28)
   uint32_t e = (uint32_t)Ott_exp2(self->tgt.down_th) << (OTT_FS_LOG2 - 16);
-  for (int b = 0; b < 3; b++) self->env[b] = e;
+  int32_t l16 = (Ott_log2(e) - OTT_FS_LOG2 * 256) * 256;
+  for (int b = 0; b < 3; b++) {
+    self->env[b] = e;
+    self->slow[b] = l16;
+    self->hold[b] = l16;
+  }
   self->gains_valid = false;
   self->ctl_count = 0;
 }
@@ -293,7 +341,12 @@ static void Ott_control(Ott *self) {
     c->up_k = Ott_glide(c->up_k, t->up_k);
     c->lift_max = Ott_glide(c->lift_max, t->lift_max);
     c->floor = t->floor;
-    for (int b = 0; b < 3; b++) c->trim[b] = Ott_glide(c->trim[b], t->trim[b]);
+    c->range = Ott_glide(c->range, t->range);
+    for (int b = 0; b < 3; b++) {
+      c->trim[b] = Ott_glide(c->trim[b], t->trim[b]);
+      c->ts_att[b] = Ott_glide(c->ts_att[b], t->ts_att[b]);
+      c->ts_sus[b] = Ott_glide(c->ts_sus[b], t->ts_sus[b]);
+    }
     c->makeup = Ott_glide(c->makeup, t->makeup);
     c->drive = Ott_glide(c->drive, t->drive);
     c->atk_shift = t->atk_shift;
@@ -302,8 +355,30 @@ static void Ott_control(Ott *self) {
 
   int32_t L_max = -32 * 256;
   for (int b = 0; b < 3; b++) {
+    uint8_t atk = c->atk_shift > ott_atk_min[b] ? c->atk_shift : ott_atk_min[b];
+    uint8_t rel = c->rel_shift > ott_rel_min[b] ? c->rel_shift : ott_rel_min[b];
+    self->atk[b] = atk;
+    self->rel[b] = rel;
+
     int32_t L = Ott_log2(self->env[b]) - OTT_FS_LOG2 * 256;
+    int32_t L16 = L * 256;
     if (L > L_max) L_max = L;
+
+    // recent peak: jumps up, falls ~20 dB/s
+    if (L16 > self->hold[b]) {
+      self->hold[b] = L16;
+    } else {
+      self->hold[b] -= OTT_HOLD_DECAY;
+    }
+    // slow envelope for the transient shaper: attack ~2x the fast one's
+    // (in control steps of 16 frames), release ~4x
+    {
+      int32_t s = self->slow[b];
+      uint8_t k = L16 > s ? (uint8_t)(atk + 1) : (uint8_t)(rel - 2);
+      s += (L16 - s) >> k;
+      self->slow[b] = s;
+    }
+
     int32_t gd = 0;
     if (L > c->down_th) {
       gd -= ((L - c->down_th) * c->down_k) >> 8;
@@ -315,10 +390,28 @@ static void Ott_control(Ott *self) {
     }
     gd += c->trim[b] + c->makeup;
     // below the floor, back any boost off (lift, trim and makeup alike) so
-    // silence and gaps do not swell into hiss
-    if (L < c->floor && gd > 0) {
-      gd -= (c->floor - L) * 2;
+    // silence, gaps and the noise under a decaying hit do not swell into
+    // hiss. The floor is the higher of an absolute one and the band's
+    // recent peak minus the rolled range.
+    int32_t fl = c->floor;
+    int32_t rel_fl = (self->hold[b] >> 8) - c->range;
+    if (rel_fl > fl) fl = rel_fl;
+    if (L < fl && gd > 0) {
+      gd -= (fl - L) * 3;
       if (gd < 0) gd = 0;
+    }
+    // transient shaper
+    {
+      int32_t D = L - (self->slow[b] >> 8);
+      int32_t ts = 0;
+      if (D > OTT_TS_DEAD) {
+        ts = ((D - OTT_TS_DEAD) * c->ts_att[b]) >> 8;
+      } else if (D < -OTT_TS_DEAD) {
+        ts = ((D + OTT_TS_DEAD) * c->ts_sus[b]) >> 8;
+      }
+      if (ts > OTT_TS_MAX) ts = OTT_TS_MAX;
+      if (ts < OTT_TS_MIN) ts = OTT_TS_MIN;
+      gd += ts;
     }
     int32_t gt = Ott_exp2(gd);
     if (!self->gains_valid) self->g[b] = gt;
@@ -402,8 +495,6 @@ void Ott_process(Ott *self, int32_t *samples, uint16_t num_samples) {
     if (self->ctl_count == 0) Ott_control(self);
     self->ctl_count = (self->ctl_count + 1) & (OTT_CTL_FRAMES - 1);
 
-    uint8_t atk = self->cur.atk_shift;
-    uint8_t rel = self->cur.rel_shift;
     int32_t band[3][2];
     int32_t dry[2];
     for (int c = 0; c < 2; c++) {
@@ -425,9 +516,9 @@ void Ott_process(Ott *self, int32_t *samples, uint16_t num_samples) {
       uint32_t a = al > ar ? al : ar;
       uint32_t e = self->env[b];
       if (a > e) {
-        e += (a - e) >> atk;
+        e += (a - e) >> self->atk[b];
       } else {
-        e -= (e - a) >> rel;
+        e -= (e - a) >> self->rel[b];
       }
       self->env[b] = e;
       self->g[b] += self->dg[b];
