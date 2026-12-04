@@ -275,6 +275,11 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
     }
 #endif
 
+#ifdef INCLUDE_ECTOCORE
+    // no OTT on the muted path; fade it back in from dry afterwards
+    Ott_mute(ott);
+#endif
+
 #ifdef OUTPUT_LIMITER
     // reverb/delay tails are at the headroom-scaled level
     output_limiter_process(samples, buffer->max_sample_count);
@@ -966,6 +971,12 @@ AUDIO_SOURCE_RENDERED:
     samples[i * 2 + 0] *= -1;
     samples[i * 2 + 1] *= -1;
   }
+#endif
+
+#ifdef INCLUDE_ECTOCORE
+  // tempo-synced OTT, last before the limiter (timed under the reverb
+  // profiler slot, which the reverb no longer uses on this fork)
+  AP_MEASURE(AP_REVERB, Ott_process(ott, samples, buffer->max_sample_count));
 #endif
 
 #ifdef OUTPUT_LIMITER

@@ -83,6 +83,10 @@ BeatRepeat *beatrepeat;
 Delay *delay;
 // Ectocore fork: clock-synced triplet beat repeat replaces the delay FX.
 TripletRepeat *tripletrepeat = NULL;
+#ifdef INCLUDE_ECTOCORE
+// Ectocore fork: tempo-synced OTT before the output limiter (BREAK knob).
+Ott *ott = NULL;
+#endif
 Comb *combfilter;
 uint vols[2];
 

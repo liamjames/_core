@@ -206,6 +206,7 @@ bool __not_in_flash_func(timer_step)() {
   bpm_timer_counter++;
 #ifdef INCLUDE_ECTOCORE
   TripletRepeat_clock(tripletrepeat, bpm_timer_counter, sf->bpm_tempo);
+  Ott_clock(ott, bpm_timer_counter, break_knob_set_point);
 #endif
 
   bool do_splice_trigger = (bpm_timer_counter % (banks[sel_bank_cur]
@@ -970,6 +971,8 @@ int main() {
 #ifdef INCLUDE_ECTOCORE
   // the delay FX slot is a clock-synced triplet beat repeat on this fork
   tripletrepeat = TripletRepeat_malloc();
+  // tempo-synced OTT at the end of the chain
+  ott = Ott_malloc();
 #else
   // initialize delay
   delay = Delay_malloc();
