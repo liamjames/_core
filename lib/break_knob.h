@@ -152,16 +152,27 @@ bool grimoire_rune_timestretch_only_was_active = false;
 
 const uint8_t retrig_timer_dividers[15] = {8, 6, 4, 4, 4, 3, 2, 2,
                                            2, 2, 2, 2, 2, 1, 1};
+#ifdef INCLUDE_ECTOCORE
+// retrigger rates (divider of an 1/8 note), mild to extreme: 1/8, 1/16,
+// 1/16, 1/16T, 1/32, 1/32, 1/32T, 1/64, 1/96, 1/128
+static const uint8_t retrig_dividers_by_intensity[10] = {1, 2, 2, 3,  4,
+                                                         4, 6, 8, 12, 16};
+#endif
+
 void do_do_retrigger(uint8_t effect, bool on, bool pitch_changes) {
 #ifdef INCLUDE_ECTOCORE
+  // on a slice whose hit is right at its start, an extreme burst: about one
+  // in three at 10 o'clock, nearly always fully right
   if (on && retrig_beat_num == 0 && break_slice_tight_now &&
-      random_integer_in_range(1, 100) <= RETRIG_X_CHANCE) {
-    // the hit is right at the slice start: an extreme burst
+      break_chance(RETRIG_X_CHANCE_JUNGLE, RETRIG_X_CHANCE_FULL)) {
+    // two slices more often further right, never over a kick
     uint8_t slices = (break_slice_type_next & BREAK_SLICE_KICK)
                          ? 1
-                         : (uint8_t)random_integer_in_range(1, 2);
+                         : (break_chance(64, 192) ? 2 : 1);
     if (RetrigExtreme_start(pitch_changes, slices)) return;
   }
+  // pitched retriggers bend further per step further right
+  retrig_pitch_step_max = (uint16_t)break_lerp(300, 900);
 #endif
   // retrigger no pitch
   if (on && retrig_beat_num == 0) {
@@ -169,7 +180,12 @@ void do_do_retrigger(uint8_t effect, bool on, bool pitch_changes) {
     debounce_quantize = 0;
     retrig_first = true;
     retrig_beat_num = break_fx_beat_activated[effect];
+#ifdef INCLUDE_ECTOCORE
+    // 1/8-1/32 rolls at 10 o'clock, 1/32-1/128 fully right
+    uint8_t divider = retrig_dividers_by_intensity[break_pick(10, 5)];
+#else
     uint8_t divider = retrig_timer_dividers[random_integer_in_range(0, 14)];
+#endif
     retrig_timer_reset = 96 / divider;
     retrig_beat_num = retrig_beat_num * divider;
     if (retrig_beat_num == 0) {
@@ -203,6 +219,17 @@ void break_fx_toggle(uint8_t effect, bool on) {
     break_fx_beat_activated[effect] =
         random_integer_in_range(break_fx_beat_duration_min_max[effect * 2],
                                 break_fx_beat_duration_min_max[effect * 2 + 1]);
+#ifdef INCLUDE_ECTOCORE
+    // beat repeat and retriggers: short edits at 10 o'clock, long rolls
+    // fully right (in slices)
+    if (effect == 7) {
+      break_fx_beat_activated[effect] = (uint8_t)random_integer_in_range(
+          break_lerp(1, 2), break_lerp(2, 8));
+    } else if (effect == 13 || effect == 14) {
+      break_fx_beat_activated[effect] = (uint8_t)random_integer_in_range(
+          break_lerp(2, 4), break_lerp(4, 12));
+    }
+#endif
     // char fx_string[16];
     // for (uint8_t i = 0; i < 16; i++) {
     //   if (sf->fx_active[i]) {

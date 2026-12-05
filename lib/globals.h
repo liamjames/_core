@@ -115,6 +115,11 @@ volatile uint8_t retrig_pitch = 48;
 int8_t retrig_pitch_change = 0;
 int16_t retrig_filter_change = 0;
 int16_t retrig_filter_original = 0;
+#ifdef INCLUDE_ECTOCORE
+// pitched retrigger: largest pitch step per retrigger, in 100ths of a
+// half-semitone (set by the BREAK knob's intensity)
+uint16_t retrig_pitch_step_max = 500;
+#endif
 int32_t scratch_lfo_inc = 0;
 int32_t scratch_lfo_val = 0;
 float scratch_lfo_hz = 0.7;

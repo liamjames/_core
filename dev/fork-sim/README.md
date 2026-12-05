@@ -1,0 +1,17 @@
+# Fork simulation models
+
+Python models of fork DSP and pattern logic, used to check a change before it
+is written in C (see `AGENTS.md`). Plain Python 3, no dependencies. Run from
+this folder, for example `python tg.py`.
+
+| File | Models |
+|---|---|
+| `ottlib.py` | Fixed-point helpers shared by the OTT models (log2/exp2 tables, clips, roll picks) |
+| `ott4.py` | `lib/ott.h`: lookahead, soft floor, loudness compensation, transient guard |
+| `brk.py` | A synthetic 170 BPM break over hiss, plus measurement helpers |
+| `tr.py` | Transient preservation under retriggers, beat repeats and compression tails |
+| `tg.py` | The OTT transient guard against the break: hit level against dry |
+| `amen.py`, `amen2.py` | `lib/amen_turing.h`: nested Turing loops, kick protection, snare snapping |
+| `burst.py` | `lib/tripletrepeat.h`: the burst control path, block by block |
+
+Keep a model in step with its C header when either changes.

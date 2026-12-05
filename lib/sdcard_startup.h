@@ -369,17 +369,18 @@ void update_fx(uint8_t fx_num) {
     case FX_BEATREPEAT:
       if (sf->fx_active[fx_num]) {
 #ifdef INCLUDE_ECTOCORE
-        uint16_t samples = 30 * 44100 / sf->bpm_tempo;
-        if (random_integer_in_range(1, 100) < 50) {
-          samples = samples * 3 / 2;
-        }
-        if (random_integer_in_range(1, 100) < 50) {
-          samples = samples * 3 / 4;
-        }
-        if (random_integer_in_range(1, 100) < 50) {
-          samples = samples * 2;
-        }
-        BeatRepeat_repeat(beatrepeat, samples);
+        // repeat length, mild to extreme: 1/4, dotted 1/8, 1/8, 1/8T, 1/16,
+        // 1/16T, 1/32, 1/32T, 1/64. 1/4 to 1/16 at 10 o'clock on the BREAK
+        // knob, 1/16 to 1/64 fully right
+        static const uint8_t br_num[9] = {2, 3, 1, 2, 1, 1, 1, 1, 1};
+        static const uint8_t br_den[9] = {1, 2, 1, 3, 2, 3, 4, 6, 8};
+        uint8_t k = break_pick(9, 5);
+        uint32_t samples =
+            (uint32_t)(30 * 44100 / sf->bpm_tempo) * br_num[k] / br_den[k];
+        // the ring buffer holds 22050 frames, and the length is int16
+        if (samples > 20000) samples = 20000;
+        if (samples < 256) samples = 256;
+        BeatRepeat_repeat(beatrepeat, (int16_t)samples);
 #else
         BeatRepeat_repeat(beatrepeat,
                           sf->fx_param[FX_BEATREPEAT][0] * 19000 / 255 + 100);
@@ -422,8 +423,12 @@ void update_fx(uint8_t fx_num) {
             si->splice_variable ? variable_splice_ticks(si) : si->splice_trigger;
         if (slice_ticks < 8) slice_ticks = 8;
         if (slice_ticks > 1536) slice_ticks = 1536;
-        TripletRepeat_trigger(tripletrepeat, random_integer_in_range(1, 2),
-                              (uint16_t)slice_ticks);
+        // further right on the BREAK knob: two-slice bursts more often, and
+        // smaller triplets (each step of `shift` halves the window)
+        static const uint8_t tr_shift[4] = {0, 0, 1, 2};
+        uint8_t slices = break_chance(110, 200) ? 2 : 1;
+        TripletRepeat_trigger(tripletrepeat, slices, (uint16_t)slice_ticks,
+                              tr_shift[break_pick(4, 2)]);
       }
 #else
       Delay_setActive(delay, sf->fx_active[fx_num]);

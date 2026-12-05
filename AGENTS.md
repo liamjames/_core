@@ -1,0 +1,45 @@
+# Agent instructions (Ectocore fork)
+
+This is a fork of the upstream `_core` firmware. Fork work lives on branch
+`ectocore-fx-triplet-tunnel` and targets the Ectocore BETA hardware.
+
+## Read first
+
+- [docs/fork/DESIGN.md](docs/fork/DESIGN.md): the design philosophy. Each
+  knob has one job:
+  - BREAK runs from jungle at 10 o'clock to breakcore at 2 o'clock and
+    beyond;
+  - AMEN evolves the groove from the original loop.
+
+  Every change has to fit it.
+- [docs/fork/REVIEW.md](docs/fork/REVIEW.md): where each effect stands
+  against the philosophy.
+- [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md): what comes next.
+- [docs/fork/VERSIONING.md](docs/fork/VERSIONING.md): version and changelog
+  rules.
+
+## Rules
+
+- **Fork code** goes behind `#ifdef INCLUDE_ECTOCORE`. Zeptocore builds must
+  stay unchanged.
+- **Audio path:** integer DSP only (the RP2040 has no FPU). Work runs at
+  control rate where possible. Note the RAM cost of any new buffer in its
+  header.
+- **Transients and loudness:** never leave a hit quieter than dry, and keep
+  any setting within about 1 dB of bypass loudness.
+- **Simulate DSP and pattern logic** in Python before writing C. The models
+  are in `dev/fork-sim/`.
+- **Building:** there is no local pico-sdk or cmake. Firmware builds run in
+  GitHub CI:
+  `gh workflow run build-ectocore-beta.yml --repo liamjames/_core --ref <branch>`.
+  Where `arm-none-eabi-gcc` is installed it is useful for compile-checking
+  single headers against stubs.
+- **Versioning:** every behaviour change bumps `FORK_VERSION` and adds an
+  entry to `docs/fork/CHANGELOG.md` in the same commit. Never create `fx-v*`
+  tags: a tag means the owner has tested that version on hardware.
+- **Sysex version:** do not change `version=v8.1.0` in `lib/midi_comm.h`. The
+  web tool checks it.
+- **Standing decisions:**
+  - voice clips stay off in the BETA build;
+  - when an OTT roll fails, the current settings stay;
+  - the OTT ignores the grimoire runes.

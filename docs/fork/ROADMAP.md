@@ -1,0 +1,82 @@
+# Roadmap
+
+Ordered by priority. Each release follows [VERSIONING.md](VERSIONING.md).
+Each item traces back to a verdict in [REVIEW.md](REVIEW.md) or a principle in
+[DESIGN.md](DESIGN.md).
+
+## 0.7.0: BREAK intensity (this release)
+
+- [x] `break_intensity()`: 0 at 10 o'clock (jungle), 146 at 2 o'clock
+      (breakcore), 256 fully right, with mild-to-extreme picking.
+- [x] Retriggers: rates (1/8–1/32 at 10 o'clock, up to 1/128 fully right),
+      roll length, pitch-step size, chance of an extreme burst, two-slice
+      bursts and burst speed and bend all scale with intensity.
+- [x] Beat repeat: loop length (1/4 to 1/64) and duration scale.
+- [x] Triplet repeat: smaller triplets and two-slice bursts scale. The safety
+      limit now works from the burst length.
+- [x] Design philosophy, effects review, roadmap, versioning, changelog,
+      agent instructions.
+- [x] Fork version in CI artifact names.
+
+## 0.8.0: AMEN groove evolution
+
+- [ ] **Kick insertion.** From about 12 o'clock, changed steps next to
+      existing kicks become kick slices: first double kicks on the off-16th
+      after a kick, then rolls of two or three kicks into the snare. Nested
+      thresholds, as for the other changes; the backbeat is protected.
+- [ ] **Attenuverter as Turing mutation rate.** Replace the non-repeating
+      `probability_of_random_jump` with a per-loop mutation chance. Each pass
+      of the loop may flip a register bit or redraw a step, so the loop
+      drifts slowly but each pass repeats. 12 o'clock means locked.
+- [ ] **Shuffle moves.** Swap pairs of 16ths within a beat, and displace by
+      one 16th, keeping the 8th-note feel.
+- [ ] Balance snare snapping against kick insertion fully right. Simulate
+      with `dev/fork-sim/amen2.py`.
+
+## 0.9.0: BREAK tone effects scale with intensity
+
+- [ ] Distortion (0) and loss (1): amount from `break_lerp`, nothing harsh
+      at 10 o'clock.
+- [ ] Bitcrush (2): 12-bit sampler grit at 10 o'clock, heavy crush fully
+      right.
+- [ ] Filter (3): sweeps over one or two slices, not static settings;
+      resonance rises with intensity.
+- [ ] Pitch down and up (10, 11): depth from intensity. Remove the 120–180
+      BPM dead zone. Make pitch up mostly a breakcore-zone effect.
+- [ ] Tape stop (15): stops faster at high intensity.
+
+## 0.10.0: replace effects that do not serve the BREAK knob
+
+- [ ] **Autopan (9) becomes dropout/gate.** At 10 o'clock it mutes the break
+      for a slice or a beat, then brings it back on the grid (a jungle
+      drop). At breakcore settings it gates in 1/32 to 1/64 chops.
+- [ ] **Comb (6).** Confine it to the breakcore zone, or replace it with a
+      rhythmic effect (for example half-time for a slice or two). Decide by
+      ear on hardware.
+
+## 0.11.0: tooling
+
+- [ ] Show the fork version on the LEDs at boot. Leave the sysex version
+      untouched, because the web tool checks it.
+- [ ] Release workflow: on a hardware-verified `fx-v*` tag, attach the .uf2
+      to a GitHub Release.
+- [ ] A CPU headroom report from the audio profiler (`AP_MEASURE`) in a
+      debug build, to keep a budget per effect.
+
+## 1.0.0: hardware-verified
+
+- [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock
+      and fully right, with a list of breaks (Amen, Think, Apache, a long
+      sample without transient data).
+- [ ] No audio dropouts with every effect active at once, at 180 BPM.
+- [ ] Amen positions repeat exactly over 64 bars. Fully left rerolls.
+- [ ] Owner sign-off, then tag `fx-v1.0.0`.
+
+## Later
+
+- Grimoire rune presets for the zones ("jungle", "breakcore") in the web
+  tool.
+- A rebase procedure for a new upstream core version: carry the fork patches
+  and record the new core in the build name.
+- Find transients at load time when a sample has no transient data, so that
+  more slices can count as tight.

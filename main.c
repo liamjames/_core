@@ -442,8 +442,14 @@ bool __not_in_flash_func(timer_step)() {
           retrig_pitch = PITCH_VAL_MID;
           if (sf->do_retrig_pitch_changes &&
               random_integer_in_range(1, 100) < 70) {
+#ifdef INCLUDE_ECTOCORE
+            retrig_pitch_change = round(
+                (float)random_integer_in_range(100, retrig_pitch_step_max) /
+                100);
+#else
             retrig_pitch_change =
                 round((float)random_integer_in_range(100, 500) / 100);
+#endif
             if (random_integer_in_range(1, 10) < 5) {
               retrig_pitch_change = -1 * retrig_pitch_change;
             }

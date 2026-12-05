@@ -5,6 +5,7 @@ name: Build Ectocore Beta Firmware
 on:
   push:
     branches: [ectocore-beta-8.1.0]
+    tags: ["fx-v*"]
   workflow_dispatch:
 
 permissions:
@@ -13,11 +14,26 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    env:
-      FIRMWARE_VERSION: v8.1.0
     steps:
       - name: Checkout project
         uses: actions/checkout@v4.2.2
+      # Build name: fx-v<FORK_VERSION>[-dev.<sha7>]_core-<VERSION>.
+      # See docs/fork/VERSIONING.md. A tag build must match FORK_VERSION.
+      - name: Compute firmware version
+        run: |
+          fork="$(tr -d '[:space:]' < FORK_VERSION)"
+          core="$(tr -d '[:space:]' < VERSION)"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            if [ "${GITHUB_REF_NAME}" != "fx-v${fork}" ]; then
+              echo "::error::Tag ${GITHUB_REF_NAME} does not match FORK_VERSION ${fork}"
+              exit 1
+            fi
+            v="fx-v${fork}_core-${core}"
+          else
+            v="fx-v${fork}-dev.${GITHUB_SHA::7}_core-${core}"
+          fi
+          echo "FIRMWARE_VERSION=${v}" >> "$GITHUB_ENV"
+          echo "Firmware version: ${v}"
       - name: Install sox
         run: |
           sudo apt update

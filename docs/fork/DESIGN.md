@@ -1,0 +1,129 @@
+# Ectocore fork: design philosophy
+
+The fork turns the Ectocore into a break-mangling instrument for jungle and
+breakcore. Each control has one job, and every effect has to serve the job of
+the control it belongs to. If a change does not fit the job of any control, it
+does not belong in the fork.
+
+Agents and contributors: read this before changing how any control or effect
+behaves. [REVIEW.md](REVIEW.md) checks the current effects against this
+document. [ROADMAP.md](ROADMAP.md) lists the planned work, and
+[VERSIONING.md](VERSIONING.md) explains how releases are numbered.
+
+## Principles (apply to everything)
+
+1. **Groove first.** The original break's kicks and snares are the reference.
+   Every edit stays on the clock grid. It is bounded in slices or clock ticks,
+   and the pattern rejoins where it would have been had the edit not happened.
+   An effect that drifts off the grid or loses the downbeat is a bug.
+2. **Transients are always kept.** No processing may leave a hit quieter than
+   its dry level, apart from what the effect itself deliberately does, such as
+   a filter. No gating, no clicks, no compression tail that squashes the next
+   hit. The OTT's transient guard enforces this.
+3. **Loudness neutral.** Any setting stays within about 1 dB of bypass on
+   average. Turning a knob up makes things more extreme, not louder.
+4. **One direction per knob.** Turning a knob further right only ever adds
+   more of its one quality. A position always has the same character: it may
+   be random, but the position sets the odds.
+5. **Predictable where it should be.** The Amen knob is deterministic: a
+   position repeats exactly until you reroll. The BREAK knob is stochastic,
+   and its position sets the odds.
+6. **Upstream untouched.** All fork behaviour sits behind `INCLUDE_ECTOCORE`.
+   Zeptocore builds are unchanged, so fork patches can be carried to new
+   upstream versions.
+7. **RP2040 budget.** The audio path uses integer DSP, with no per-sample
+   floats. Work runs at control rate (every 16 frames) where possible. Each
+   new buffer's RAM cost is noted in its header.
+
+## Knob positions
+
+The pots turn through about 300 degrees, from 7 o'clock to 5 o'clock. Knob
+values run from 0 to 1024.
+
+| Clock | Travel | Value |
+|---|---|---|
+| 7:00 | 0 % | 0 |
+| 9:30 | 25 % | 251 |
+| 10:00 | 30 % | 307 |
+| 12:00 | 50 % | 512 |
+| 2:00 | 70 % | 717 |
+| 5:00 | 100 % | 1024 |
+
+## BREAK knob: from jungle to breakcore
+
+**Its job:** momentary events that mangle the break as it plays, then hand
+back to it. It never changes the loop itself; that is the Amen knob's job.
+
+**Zones:**
+
+- **Off (below 9:30).** No effects. The OTT bypasses at its next boundary.
+- **10 o'clock: jungle.** What a 1994–97 jungle producer does to a break in a
+  sampler:
+  - 1/16 and 1/32 rolls, and short beat repeats (1/8 to 1/16);
+  - reverses, pitch-downs, filter moves and tape stops;
+  - a time-stretched slice or a triplet fill now and then.
+
+  Expect about one or two edits per bar. The tone runs from clean to sampler
+  grit, with no harsh distortion. The OTT glues rather than crushes.
+- **10 to 2 o'clock.** Effects get more frequent and more extreme together.
+- **2 o'clock and beyond: breakcore.** Constant edits:
+  - retrigger buzzes from 1/64 to 1/128;
+  - rolls that bend in pitch, speed up or slow down;
+  - long stutters, smaller triplets, heavy distortion and bitcrush;
+  - a crushed OTT.
+- **Fully right.** Maximum chaos, still locked to the grid.
+
+**How it is built:**
+
+- **Frequency** comes from the cubic curve in `break_fx_update`, times each
+  effect's `break_fx_probability_scaling`.
+- **Extremeness** comes from `break_intensity()` in `lib/break_intensity.h`.
+  It is 0 at 10 o'clock, 146 at 2 o'clock and 256 fully right. Each effect
+  keeps its choices in a table ordered from mild to extreme. It picks with
+  `break_pick()`, whose window slides from the jungle end to the breakcore end.
+  It sizes continuous parameters with `break_lerp()` and odds with
+  `break_chance()`. A new effect must have a mild version and an extreme
+  version.
+- **Drum awareness** comes from the slice tags (`slice_type`: 1 kick,
+  2 snare):
+  - time stretch and tape stop avoid kicks;
+  - repeats and retriggers favour snares;
+  - extreme retrigger bursts only play on slices whose hit is right at the
+    start ("tight" slices, from the transient data).
+- **Bounds.** Every edit is one or two slices, or a clock-quantised length,
+  and rejoins the pattern.
+- **OTT** is the BREAK knob's production layer: glue at jungle settings,
+  crushed at breakcore settings. Principles 2 and 3 apply in full.
+
+## AMEN knob: evolving the groove
+
+**Its job:** the loop itself. Fully left plays the original sample loop and
+rerolls the variations. Turning right evolves it cleanly towards three things:
+
+1. **faster kick patterns:** double kicks, then kick rolls into the snare;
+2. **more shuffled loops:** local rearrangements of nearby slices;
+3. **more random slices:** jumps anywhere, from a Turing-style register.
+
+**Rules:**
+
+- **Nested.** A step that has changed at one position stays changed at every
+  position further right, and turning back removes the same changes.
+  Thresholds are drawn once per reroll.
+- **Full length, exact repeats.** Every position plays a full-length loop that
+  repeats exactly. Randomness lives only in the reroll, never in playback.
+- **Downbeats and backbeat change last.** The kick on the one and the snares
+  on 2 and 4 are the skeleton. Existing kicks are protected (shifted 16
+  levels), and added kicks build on them rather than replacing them.
+- **Not its job:** tone, momentary effects, anything that does not repeat.
+
+## Changing or adding an effect: checklist
+
+1. Which control's job does it serve, and in which zone? What are its mild
+   and its extreme versions?
+2. Is it bounded (slices or clock) and does it rejoin the pattern?
+3. Does it keep transients and loudness (principles 2 and 3)?
+4. Is it under `INCLUDE_ECTOCORE`? What does it cost in CPU and RAM?
+5. Has the DSP been simulated in Python first? There is no host C compiler or
+   pico-sdk locally, so firmware builds run in GitHub CI.
+6. Have you bumped `FORK_VERSION`, added a `docs/fork/CHANGELOG.md` entry, and
+   updated REVIEW and ROADMAP if the verdict or plan changed?

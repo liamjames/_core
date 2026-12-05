@@ -6,8 +6,10 @@
 //      newly published slice phase is applied, so the burst starts exactly
 //      on the slice, which follows the external clock when there is one);
 //   2. capture: the first triplet window of that slice plays live and is
-//      recorded. The window is a triplet of the burst: (slice length x
-//      slices) / 3, so a burst is one live window plus two repeats;
+//      recorded. The window is a triplet of the burst, (slice length x
+//      slices) / 3, halved `shift` times (smaller triplets further right on
+//      the BREAK knob), so a burst is one live window plus 2, 5 or 11
+//      repeats;
 //   3. loop: the window repeats until the burst's last slice ends, then it
 //      fades out under the next slice and switches itself off.
 //
@@ -50,6 +52,7 @@ typedef struct TripletRepeat {
   volatile uint32_t arm_seq;      // every trigger
   volatile uint8_t req_slices;    // burst length in slices (1 or 2)
   volatile uint16_t req_ticks;    // window in timer ticks
+  volatile uint32_t req_burst;    // whole burst in timer ticks
   volatile uint32_t publish_seq;  // every published slice phase
   // audio side
   uint32_t beat_seen;
@@ -67,6 +70,7 @@ typedef struct TripletRepeat {
   uint16_t ticks;
   uint32_t waited;                // frames spent armed
   uint32_t burst_frames;          // frames since the burst started
+  uint32_t burst_max;             // safety limit for burst_frames
   uint32_t length;
   uint32_t write;
   uint32_t read;
@@ -100,6 +104,8 @@ TripletRepeat *TripletRepeat_malloc() {
   self->ticks = 32;
   self->waited = 0;
   self->burst_frames = 0;
+  self->burst_max = 0;
+  self->req_burst = 0;
   self->length = 0;
   self->write = 0;
   self->read = 0;
@@ -124,12 +130,15 @@ static uint16_t TripletRepeat_fit(float bpm, uint16_t ticks) {
 }
 
 // Called from update_fx: start one burst of `slices` slices (1 or 2), each
-// `slice_ticks` timer ticks long. The window is a triplet of the burst.
+// `slice_ticks` timer ticks long. The window is a triplet of the burst,
+// halved `shift` times.
 void TripletRepeat_trigger(TripletRepeat *self, uint8_t slices,
-                           uint16_t slice_ticks) {
+                           uint16_t slice_ticks, uint8_t shift) {
   if (self == NULL) return;
   if (slices < 1) slices = 1;
-  uint32_t ticks = (uint32_t)slice_ticks * slices / 3;
+  if (shift > 3) shift = 3;
+  self->req_burst = (uint32_t)slice_ticks * slices;
+  uint32_t ticks = ((uint32_t)slice_ticks * slices / 3) >> shift;
   if (ticks < 8) ticks = 8;
   if (ticks > 1024) ticks = 1024;
   self->req_slices = slices;
@@ -192,13 +201,19 @@ static void TripletRepeat_measure(TripletRepeat *self) {
   self->beat_seen = bs;
 }
 
-// Window length in frames for `ticks`.
-static uint32_t TripletRepeat_window(TripletRepeat *self, uint16_t ticks) {
+// Beat length in frames: measured, or nominal until there is a measurement.
+static float TripletRepeat_beat(TripletRepeat *self) {
   float beat = TripletRepeat_nominal_beat(self->bpm);
   if (self->ref_beats >= 2) {
     beat = (float)(self->beat_frame_last - self->ref_frame) /
            (float)self->ref_beats;
   }
+  return beat;
+}
+
+// Window length in frames for `ticks`.
+static uint32_t TripletRepeat_window(TripletRepeat *self, uint16_t ticks) {
+  float beat = TripletRepeat_beat(self);
   float f = beat * (float)ticks / (float)TRIPLETREPEAT_PPQN;
   if (f > (float)TRIPLETREPEAT_MAX_FRAMES) f = TRIPLETREPEAT_MAX_FRAMES;
   if (f < 4.0f * TRIPLETREPEAT_FADE) f = 4.0f * TRIPLETREPEAT_FADE;
@@ -252,6 +267,10 @@ static void __not_in_flash_func(TripletRepeat_run)(TripletRepeat *self,
       self->length = TripletRepeat_window(self, self->ticks);
       self->write = 0;
       self->burst_frames = 0;
+      // the burst's own length, plus a quarter, however small the window
+      self->burst_max = (uint32_t)(TripletRepeat_beat(self) *
+                                   (float)self->req_burst * 1.25f /
+                                   (float)TRIPLETREPEAT_PPQN);
       self->state = TRIPLETREPEAT_CAPTURE;
     } else {
       self->waited += nr_samples;
@@ -276,7 +295,7 @@ static void __not_in_flash_func(TripletRepeat_run)(TripletRepeat *self,
   }
   // safety: never outlast the burst by much, even if no slice change comes
   self->burst_frames += nr_samples;
-  if (self->burst_frames > 3 * self->length + 2 * nr_samples) {
+  if (self->burst_frames > self->burst_max + 2 * nr_samples) {
     self->releasing = true;
   }
 

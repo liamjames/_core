@@ -33,8 +33,10 @@
 // a transient this close to the slice start (ms) makes the slice tight
 #define RETRIG_X_TIGHT_MS 6
 #define RETRIG_X_TIGHT_BEFORE_MS 2
-// on a tight slice, this many in 100 retriggers are extreme
-#define RETRIG_X_CHANCE 67
+// on a tight slice, the chance (in 256ths) that a retrigger is extreme, at
+// 10 o'clock and fully right on the BREAK knob
+#define RETRIG_X_CHANCE_JUNGLE 85
+#define RETRIG_X_CHANCE_FULL 243
 
 typedef struct {
   bool on;
@@ -122,13 +124,16 @@ bool RetrigExtreme_start(bool pitched, uint8_t slices) {
 
   RetrigExtreme x = {0};
   x.kind = (uint8_t)random_integer_in_range(0, 2);
+  // further right on the BREAK knob: the constant roll runs at the fastest
+  // rate more often, and pitched bursts bend further
   x.slices = slices;
   x.start = start;
   x.end = end;
   x.pitch_to = PITCH_VAL_MID;
   x.vol_from = 100;
   x.vol_to = 100;
-  int16_t bend = (int16_t)random_integer_in_range(6, 18);  // half-semitones
+  int16_t bend = (int16_t)random_integer_in_range(
+      6, break_lerp(12, 24));  // half-semitones
   switch (x.kind) {
     case RETRIG_X_SPEED_UP:
       x.from_q8 = slow;
@@ -143,9 +148,9 @@ bool RetrigExtreme_start(bool pitched, uint8_t slices) {
       if (sf->do_retrig_volume_ramps) x.vol_to = 35;
       break;
     default: {
-      // 1/64, 1/96 or the fastest
+      // 1/64 or 1/96 at 10 o'clock, 1/96 or the fastest fully right
       int32_t pick[3] = {12 * 256, 8 * 256, fast};
-      int32_t iv = pick[random_integer_in_range(0, 2)];
+      int32_t iv = pick[break_pick(3, 2)];
       if (iv < fast) iv = fast;
       x.from_q8 = iv;
       x.to_q8 = iv;

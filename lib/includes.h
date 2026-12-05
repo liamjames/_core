@@ -159,6 +159,7 @@ bool usb_midi_present = false;
 #include "savefile.h"
 //
 #include "globals.h"
+#include "break_intensity.h"
 #include "retrig_extreme.h"
 #include "audio_media.h"
 #include "sdcard.h"
