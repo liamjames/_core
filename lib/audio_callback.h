@@ -275,7 +275,7 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
     }
 #endif
 
-#ifdef INCLUDE_ECTOCORE
+#ifdef ECTOCORE_OTT
     // no OTT on the muted path (only its lookahead delay, so the latency
     // stays the same); fade it back in from dry afterwards
     Ott_mute(ott, samples, buffer->max_sample_count);
@@ -978,7 +978,7 @@ AUDIO_SOURCE_RENDERED:
   }
 #endif
 
-#ifdef INCLUDE_ECTOCORE
+#ifdef ECTOCORE_OTT
   // tempo-synced OTT, last before the limiter (timed under the reverb
   // profiler slot, which the reverb no longer uses on this fork)
   AP_MEASURE(AP_REVERB, Ott_process(ott, samples, buffer->max_sample_count));

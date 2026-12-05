@@ -262,7 +262,9 @@ bool __not_in_flash_func(timer_step)() {
 #ifdef INCLUDE_ECTOCORE
   if (fx_clock_advance()) {
     TripletRepeat_clock(tripletrepeat, (int32_t)fx_clock_pos, sf->bpm_tempo);
+#ifdef ECTOCORE_OTT
     Ott_clock(ott, (int32_t)fx_clock_pos, break_knob_set_point);
+#endif
     break_stretch_tick(sample_info, variable_splicing);
   }
   // Under an external clock, slices change on the clock pulses (below), so
@@ -1077,8 +1079,10 @@ int main() {
 #ifdef INCLUDE_ECTOCORE
   // the delay FX slot is a clock-synced triplet beat repeat on this fork
   tripletrepeat = TripletRepeat_malloc();
+#ifdef ECTOCORE_OTT
   // tempo-synced OTT at the end of the chain
   ott = Ott_malloc();
+#endif
 #else
   // initialize delay
   delay = Delay_malloc();

@@ -4,7 +4,7 @@ Ordered by priority. Each release follows [VERSIONING.md](VERSIONING.md).
 Each item traces back to a verdict in [REVIEW.md](REVIEW.md) or a principle in
 [DESIGN.md](DESIGN.md).
 
-## 0.7.0: BREAK intensity (this release)
+## 0.7.0: BREAK intensity
 
 - [x] `break_intensity()`: 0 at 10 o'clock (jungle), 146 at 2 o'clock
       (breakcore), 256 fully right, with mild-to-extreme picking.
@@ -17,6 +17,11 @@ Each item traces back to a verdict in [REVIEW.md](REVIEW.md) or a principle in
 - [x] Design philosophy, effects review, roadmap, versioning, changelog,
       agent instructions.
 - [x] Fork version in CI artifact names.
+
+## 0.7.1: OTT switched off
+
+- [x] Compile the OTT out (`ECTOCORE_OTT` in `lib/ott.h`). It made the
+      output choppy during some effects.
 
 ## 0.8.0: AMEN groove evolution
 
@@ -54,7 +59,29 @@ Each item traces back to a verdict in [REVIEW.md](REVIEW.md) or a principle in
       rhythmic effect (for example half-time for a slice or two). Decide by
       ear on hardware.
 
-## 0.11.0: tooling
+## 0.11.0: OTT rework
+
+Bring the OTT back only once it passes a listening test on the module.
+
+- [ ] **Find the choppiness first.** Record the output with the OTT on and
+      off, under each effect (retriggers and extreme bursts, beat repeat,
+      triplet repeat, tape stop, reverse, time stretch, slice tunnel), and
+      note which ones chop. Likely causes to check:
+  - gain changing at each new roll boundary (settings glide or bypass
+    fades landing mid-effect);
+  - the transient guard switching on and off on retriggered onsets;
+  - the loudness compensation pumping on bursts;
+  - the lookahead delay interacting with the mute path;
+  - CPU overruns (`AP_MEASURE`) when it runs with the busiest effects.
+- [ ] **Simpler design.** Consider a fixed, slow two-band glue compressor
+      with no per-roll changes, or hold the settings still while a BREAK
+      effect is running.
+- [ ] **Model the effects too.** Run the model on rendered effect output,
+      not only on the dry break.
+- [ ] **Hardware sign-off** under every effect at 10, 12, 2 o'clock and
+      fully right before `ECTOCORE_OTT` is defined again.
+
+## 0.12.0: tooling
 
 - [ ] Show the fork version on the LEDs at boot. Leave the sysex version
       untouched, because the web tool checks it.

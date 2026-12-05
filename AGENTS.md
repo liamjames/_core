@@ -41,5 +41,7 @@ This is a fork of the upstream `_core` firmware. Fork work lives on branch
   web tool checks it.
 - **Standing decisions:**
   - voice clips stay off in the BETA build;
-  - when an OTT roll fails, the current settings stay;
-  - the OTT ignores the grimoire runes.
+  - the OTT is switched off (`ECTOCORE_OTT` undefined in `lib/ott.h`)
+    until it passes the roadmap's listening test. Do not turn it back on
+    without the owner's go-ahead. If it returns: a failed roll keeps the
+    current settings, and it ignores the grimoire runes.

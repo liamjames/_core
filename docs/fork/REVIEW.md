@@ -47,7 +47,7 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 | 13 | Retrigger | Edit | 1/8 to 1/32 rolls of 2–4 slices; extreme bursts on 33 % of tight slices | 1/32 to 1/128 rolls of up to 12 slices; extreme bursts on 94 % | **Keep** (scaled in 0.7.0) |
 | 14 | Retrigger with pitch | Edit, breakcore | As 13, gentle bends | As 13, steps up to 9 per retrigger | **Keep** (scaled in 0.7.0) |
 | 15 | Tape stop | Jungle/DnB staple | Rare (scaling 10). Lets go when a kick starts | Same | **Keep.** Rarity is right. Could stop faster at high intensity |
-| – | OTT | Production layer | Glue | Crushed | **Keep** (0.6.2: transient guard, loudness neutral). Needs a hardware listen |
+| – | OTT | Production layer | Glue | Crushed | **Removed in 0.7.1.** On hardware it still made the output choppy during some effects. Compiled out (`ECTOCORE_OTT`); see the roadmap |
 
 ## AMEN knob
 
@@ -71,6 +71,8 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 - **Transient data.** It is limited to 16 per lane (kick, snare, other).
   Slices in long samples may have none recorded, so they never count as
   tight.
-- **Dense rolls.** The OTT compresses a dense roll of one slice as a whole,
-  3–6 dB below dry in the model, but with steady gain.
+- **OTT models were not enough.** The Python models passed the OTT, but
+  the module still sounded choppy. Effects that change level or timing
+  (retriggers, beat repeats, tape stop) need a listening test, not just a
+  model.
 - **Untested.** Nothing since 0.1.0 has been checked on hardware.

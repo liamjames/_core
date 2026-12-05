@@ -74,7 +74,13 @@
 
 #ifndef OTT_LIB
 #define OTT_LIB 1
-#ifdef INCLUDE_ECTOCORE
+
+// Fork 0.7.1: the OTT is switched off. It still made the output choppy
+// during some effects. Uncomment to build it back in (see
+// docs/fork/ROADMAP.md). Off, it uses no RAM or CPU and adds no latency.
+// #define ECTOCORE_OTT 1
+
+#if defined(INCLUDE_ECTOCORE) && defined(ECTOCORE_OTT)
 
 #include <math.h>
 #include <stdbool.h>
@@ -712,5 +718,5 @@ void Ott_process(Ott *self, int32_t *samples, uint16_t num_samples) {
   }
 }
 
-#endif  // INCLUDE_ECTOCORE
+#endif  // INCLUDE_ECTOCORE && ECTOCORE_OTT
 #endif  // OTT_LIB

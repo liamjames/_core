@@ -4,6 +4,13 @@ All versions are on core 8.1.0 and none is hardware-verified yet (no
 `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.7.1
+
+- The OTT is switched off. On hardware it still made the output choppy
+  during some effects. It is compiled out behind `ECTOCORE_OTT` in
+  `lib/ott.h`, so it uses no RAM or CPU and adds no latency. The code
+  stays for a later rework (see the roadmap).
+
 ## 0.7.0
 
 - BREAK knob intensity (`lib/break_intensity.h`): 0 at 10 o'clock (jungle),

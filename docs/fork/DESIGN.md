@@ -19,7 +19,7 @@ document. [ROADMAP.md](ROADMAP.md) lists the planned work, and
 2. **Transients are always kept.** No processing may leave a hit quieter than
    its dry level, apart from what the effect itself deliberately does, such as
    a filter. No gating, no clicks, no compression tail that squashes the next
-   hit. The OTT's transient guard enforces this.
+   hit. Any compressor or dynamics stage must prove this in a model first.
 3. **Loudness neutral.** Any setting stays within about 1 dB of bypass on
    average. Turning a knob up makes things more extreme, not louder.
 4. **One direction per knob.** Turning a knob further right only ever adds
@@ -56,7 +56,7 @@ back to it. It never changes the loop itself; that is the Amen knob's job.
 
 **Zones:**
 
-- **Off (below 9:30).** No effects. The OTT bypasses at its next boundary.
+- **Off (below 9:30).** No effects.
 - **10 o'clock: jungle.** What a 1994–97 jungle producer does to a break in a
   sampler:
   - 1/16 and 1/32 rolls, and short beat repeats (1/8 to 1/16);
@@ -64,13 +64,12 @@ back to it. It never changes the loop itself; that is the Amen knob's job.
   - a time-stretched slice or a triplet fill now and then.
 
   Expect about one or two edits per bar. The tone runs from clean to sampler
-  grit, with no harsh distortion. The OTT glues rather than crushes.
+  grit, with no harsh distortion.
 - **10 to 2 o'clock.** Effects get more frequent and more extreme together.
 - **2 o'clock and beyond: breakcore.** Constant edits:
   - retrigger buzzes from 1/64 to 1/128;
   - rolls that bend in pitch, speed up or slow down;
-  - long stutters, smaller triplets, heavy distortion and bitcrush;
-  - a crushed OTT.
+  - long stutters, smaller triplets, heavy distortion and bitcrush.
 - **Fully right.** Maximum chaos, still locked to the grid.
 
 **How it is built:**
@@ -92,8 +91,10 @@ back to it. It never changes the loop itself; that is the Amen knob's job.
     start ("tight" slices, from the transient data).
 - **Bounds.** Every edit is one or two slices, or a clock-quantised length,
   and rejoins the pattern.
-- **OTT** is the BREAK knob's production layer: glue at jungle settings,
-  crushed at breakcore settings. Principles 2 and 3 apply in full.
+- **OTT** (switched off since 0.7.1, see the roadmap) was meant as the BREAK
+  knob's production layer: glue at jungle settings, crushed at breakcore
+  settings. If it returns, principles 2 and 3 apply in full, and it must
+  not make the output choppy under any effect.
 
 ## AMEN knob: evolving the groove
 
