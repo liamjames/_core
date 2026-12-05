@@ -40,13 +40,14 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 | 6 | Comb | Metallic tone | Same as fully right | Same | **Rethink:** not a jungle idiom. Confine to the breakcore zone, or replace with a rhythmic effect |
 | 7 | Beat repeat | Edit | 1/4 to 1/16 loops, 1–2 slices | 1/16 to 1/64 loops, up to 8 slices | **Keep** (scaled in 0.7.0) |
 | 8 | Slice tunnel (fork, reverb slot) | Edit (break swap) | One slice from another sample, then back | Same | **Keep.** It is momentary and returns, so it stays BREAK rather than Amen. Could tunnel more often or for two slices at high intensity |
-| 9 | Autopan | Stereo movement | Pans 2–8 beats | Same | **Rethink:** neither jungle nor breakcore, and inaudible on a mono rig. Replace with a dropout/gate (muting the break for a slice or beat is a core jungle move; fast gating suits breakcore) |
+| 9 | Autopan | Stereo movement | Pans 2–8 beats | Same | **Rethink:** neither jungle nor breakcore, and inaudible on a mono rig. Replace with a transient-preserving rhythmic effect, not a gate (see the gate row) |
 | 10 | Pitch down | Jungle staple | Random depth | Same | **Retune:** depth from intensity. It also silently does nothing outside 120–180 BPM, which is wrong for slow or very fast breaks |
 | 11 | Pitch up | Breakcore-ish | Same as fully right | Same | **Retune:** mostly a breakcore effect; same tempo dead zone |
 | 12 | Reverse | Jungle staple | 1–8 slices, the most frequent effect (scaling 90) | Same | **Keep.** Could be slice-aligned more strictly |
 | 13 | Retrigger | Edit | 1/8 to 1/32 rolls of 2–4 slices; extreme bursts on 33 % of tight slices | 1/32 to 1/128 rolls of up to 12 slices; extreme bursts on 94 % | **Keep** (scaled in 0.7.0) |
 | 14 | Retrigger with pitch | Edit, breakcore | As 13, gentle bends | As 13, steps up to 9 per retrigger | **Keep** (scaled in 0.7.0) |
 | 15 | Tape stop | Jungle/DnB staple | Rare (scaling 10). Lets go when a kick starts | Same | **Keep.** Rarity is right. Could stop faster at high intensity |
+| – | Gate (TAP held + sample knob, `FX_TIGHTEN`) | Not a BREAK effect: a manual control | Cuts every slice short after a set time | Same | **Rethink:** sounds unpleasant on many breaks, and is the likely cause of the intermittent choppiness reported after 0.7.2. Replace with random transient-preserving rhythmic effects (roadmap 0.10.0) |
 | – | OTT | Production layer | Glue | Crushed | **Removed in 0.7.1.** On hardware it still made the output choppy during some effects. Compiled out (`ECTOCORE_OTT`); see the roadmap |
 
 ## AMEN knob
@@ -56,11 +57,11 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 | Original fully left, reroll there | Yes | **Keep** |
 | Nested, one-direction evolution | Per-step thresholds drawn once per reroll | **Keep** |
 | Full-length loop that repeats exactly | Yes, without the attenuverter (next row) | **Keep** |
-| **Attenuverter adds random jumps** | Away from 12 o'clock the Amen attenuverter sets `probability_of_random_jump`, up to 100 % per step. These jumps never repeat, which breaks the exact-repeat rule | **Rethink:** repurpose as a Turing mutation rate (how often the loop drifts, like a Turing machine's probability knob), or confine to its own mode |
-| Faster kick patterns | **Missing.** Existing kicks are protected, but no kicks are added | **Rethink:** add kick insertion (roadmap 0.8.0) |
-| Shuffled loops | Partly: local edits (the slice before, one beat away, half a bar away, two back) | **Retune:** shuffle moves that keep the 8th-note feel, plus a swing/displacement option |
+| Attenuverter | Before 0.8.0 it set non-repeating random jumps (`probability_of_random_jump`). Since 0.8.0 it is a Turing mutation rate: locked at 12 o'clock, up to two changed steps re-drawn per pass at either end | **Fixed in 0.8.0** |
+| Faster kick patterns | Since 0.8.0, kick insertion from about 11 o'clock: double kicks after kicks, then rolls of up to three kicks into snares. In the model, a 2-bar break with 8 kicks plays about 11 at 12 o'clock and 13–14 from 2 o'clock | **Fixed in 0.8.0** |
+| Shuffled loops | Since 0.8.0: swap within the half beat (the most common move), one 16th late or early, one beat or half a bar away, two back | **Fixed in 0.8.0** |
 | More random slices | Turing-register jumps rise towards the right | **Keep** |
-| Snares fully right | Changed steps snap to snares, up to half of them fully right (requested in 0.5.0) | **Keep, but balance:** with kick insertion, fully right becomes kick and snare dense. Check that it does not turn into all snares |
+| Snares fully right | Changed steps snap to other snares, up to 40 % of them fully right (half before 0.8.0). In the model, fully right plays about 10 snares and 13–14 kicks in 32 steps, against 4 and 8 in the original | **Keep.** Check the density by ear |
 | Downbeats change last | Yes (thresholds 12–32 on quarter notes) | **Keep** |
 | CV plugged into Amen | Upstream CV start/stop behaviour | **Keep.** Separate mode, not part of the knob's philosophy |
 

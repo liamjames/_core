@@ -116,8 +116,23 @@ rerolls the variations. Turning right evolves it cleanly towards three things:
 - **Full length, exact repeats.** Every position plays a full-length loop that
   repeats exactly. Randomness lives only in the reroll, never in playback.
 - **Downbeats and backbeat change last.** The kick on the one and the snares
-  on 2 and 4 are the skeleton. Existing kicks are protected (shifted 16
-  levels), and added kicks build on them rather than replacing them.
+  on 2 and 4 are the skeleton. Existing kicks are protected (shifted 20
+  levels), and added kicks build on them rather than replacing them. Snare
+  steps never become kicks.
+- **How it is built** (`lib/amen_turing.h`, model `dev/fork-sim/amen3.py`):
+  - shuffle moves come first: swap with the other 16th of the half beat,
+    one 16th late or early, one beat or half a bar away;
+  - kick insertion starts around 11 o'clock: double kicks after existing
+    kicks, then rolls of up to three kicks into a snare, using the
+    sample's own kick slices;
+  - jumps anywhere from the Turing register come last;
+  - snare snapping (up to 40 % of changed steps fully right) keeps the
+    chaotic end on the backbeat without turning it into all snares.
+- **The attenuverter is the mutation rate.** It is locked at 12 o'clock.
+  Turning it either way raises the chance that one changed step gets a new
+  move at the start of each pass, up to two per pass. The loop drifts like
+  a Turing machine just off "locked", and every pass between mutations
+  repeats exactly.
 - **Not its job:** tone, momentary effects, anything that does not repeat.
 
 ## Changing or adding an effect: checklist

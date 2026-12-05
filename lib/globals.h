@@ -665,7 +665,12 @@ bool do_update_phase_from_beat_current() {
       slice = random_sequence_arr[beat_current % random_sequence_length];
 #ifdef INCLUDE_ECTOCORE
     } else if (amen_turing_level > 0) {
-      // Amen knob: full-length Turing loop over the sample's slices
+      // Amen knob: full-length Turing loop over the sample's slices. Each
+      // pass may mutate it first, at the attenuverter's rate.
+      AmenTuring_step(
+          beat_current,
+          banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_num,
+          banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_type);
       slice = AmenTuring_slice(
           beat_current,
           banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_num,

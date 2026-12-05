@@ -4,6 +4,33 @@ All versions are on core 8.1.0 and none is hardware-verified yet (no
 `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.8.0
+
+- **Amen groove evolution** (`lib/amen_turing.h`, model
+  `dev/fork-sim/amen3.py`):
+  - **Kick insertion** from about 11 o'clock: double kicks on the step
+    after a kick, then rolls of one, two or three kicks into a snare. Only
+    untagged steps (hats, ghosts) take a kick, using the nearest kick slice
+    of the sample. Snare steps never become kicks. Samples without drum
+    tags get no kick insertion.
+  - **Shuffle moves** replace the old local edits: swap with the other 16th
+    of the half beat (the most common), one 16th late or early, one beat or
+    half a bar away, two back.
+  - **The attenuverter is a Turing mutation rate.** It no longer makes
+    non-repeating random jumps or takes the loop out of sync. At 12 o'clock
+    the loop is locked. Turning it either way raises the chance that a
+    changed step gets a new move at the start of each pass, up to two per
+    pass.
+  - **Balance:** existing kicks are protected for longer (shift 20 levels,
+    was 16), and snare snapping peaks at 40 % of changed steps (was 50 %).
+  - A changed step never falls back to its own slice, so turning right only
+    adds changes.
+  - The LED preview shows added kicks in red.
+  - RAM: +1 KB for the new per-step tables.
+- Roadmap: the gate (TAP held + sample knob) is to be replaced with random
+  rhythmic effects that keep every hit whole. The autopan replacement will
+  not be a gate either.
+
 ## 0.7.2
 
 - Retriggered hits keep their attacks. Every jump to a slice (sequencer

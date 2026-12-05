@@ -1402,18 +1402,20 @@ void __not_in_flash_func(input_handling)() {
               WS2812_show(ws2812);
             } else if (turing_change == 1) {
               // show the first 16 steps: dim = original slice, orange =
-              // local edit, magenta = jump
+              // shuffle move, magenta = jump, red = added kick
               debounce_ws2812_set_wheel = debounce_ws2812_set_wheel_time;
               SampleInfo *amen_si =
                   metadata_ready(sel_bank_cur)
                       ? banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]
                       : NULL;
               for (uint8_t i = 0; i < 16; i++) {
-                switch (AmenTuring_kind(
-                    i, amen_si == NULL
-                           ? 0
-                           : AmenTuring_type(amen_si->slice_type, i,
-                                             amen_si->slice_num))) {
+                switch (amen_si == NULL
+                            ? AmenTuring_kind(i, 0)
+                            : AmenTuring_show(i, amen_si->slice_num,
+                                              amen_si->slice_type)) {
+                  case AMEN_TURING_KICK:
+                    WS2812_fill(ws2812, i, 255, 0, 0);
+                    break;
                   case AMEN_TURING_FAR:
                     WS2812_fill(ws2812, i, 255, 0, 140);
                     break;
@@ -1487,23 +1489,25 @@ void __not_in_flash_func(input_handling)() {
 
         } else if (!cv_plugged[CV_AMEN] ||
                    (cv_plugged[CV_AMEN] && cv_reset_override == CV_AMEN)) {
+          // fork 0.8.0: the attenuverter sets how fast the Amen loop drifts
+          // (a Turing mutation rate, lib/amen_turing.h) instead of
+          // non-repeating random jumps. The loop stays in sync and every
+          // pass between mutations repeats exactly. 12 o'clock is locked.
+          sf->stay_in_sync = true;
+          probability_of_random_jump = 0;
+          AmenTuring_atten(val);
           if (val < 512 - 24) {
-            sf->stay_in_sync = false;
-            probability_of_random_jump = ((512 - 24) - val) * 100 / (512 - 24);
             ws2812_set_wheel_left_half(ws2812, 2 * val, true, false, true);
           } else if (val > 512 + 24) {
-            sf->stay_in_sync = true;
-            probability_of_random_jump = (val - (512 + 24)) * 100 / (512 + 24);
             ws2812_set_wheel_right_half(ws2812, 2 * (val - (512 + 24)), true,
                                         false, true);
           } else {
-            sf->stay_in_sync = true;
-            probability_of_random_jump = 0;
             ws2812_wheel_clear(ws2812);
             WS2812_show(ws2812);
           }
         } else {
           probability_of_random_jump = 0;
+          amen_turing_mutation = 0;
           set_cv_start_stop(knob_val[KNOB_AMEN], knob_val[KNOB_AMEN_ATTEN]);
         }
       }

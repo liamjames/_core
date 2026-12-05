@@ -30,18 +30,18 @@ Each item traces back to a verdict in [REVIEW.md](REVIEW.md) or a principle in
 
 ## 0.8.0: AMEN groove evolution
 
-- [ ] **Kick insertion.** From about 12 o'clock, changed steps next to
+- [x] **Kick insertion.** From about 12 o'clock, changed steps next to
       existing kicks become kick slices: first double kicks on the off-16th
       after a kick, then rolls of two or three kicks into the snare. Nested
       thresholds, as for the other changes; the backbeat is protected.
-- [ ] **Attenuverter as Turing mutation rate.** Replace the non-repeating
+- [x] **Attenuverter as Turing mutation rate.** Replace the non-repeating
       `probability_of_random_jump` with a per-loop mutation chance. Each pass
       of the loop may flip a register bit or redraw a step, so the loop
       drifts slowly but each pass repeats. 12 o'clock means locked.
-- [ ] **Shuffle moves.** Swap pairs of 16ths within a beat, and displace by
+- [x] **Shuffle moves.** Swap pairs of 16ths within a beat, and displace by
       one 16th, keeping the 8th-note feel.
-- [ ] Balance snare snapping against kick insertion fully right. Simulate
-      with `dev/fork-sim/amen2.py`.
+- [x] Balance snare snapping against kick insertion fully right
+      (`dev/fork-sim/amen3.py`).
 
 ## 0.9.0: BREAK tone effects scale with intensity
 
@@ -57,9 +57,25 @@ Each item traces back to a verdict in [REVIEW.md](REVIEW.md) or a principle in
 
 ## 0.10.0: replace effects that do not serve the BREAK knob
 
-- [ ] **Autopan (9) becomes dropout/gate.** At 10 o'clock it mutes the break
-      for a slice or a beat, then brings it back on the grid (a jungle
-      drop). At breakcore settings it gates in 1/32 to 1/64 chops.
+Gating sounds unpleasant on many breaks: it cuts each hit's body and the
+room around it. No replacement may gate or chop the break.
+
+- [ ] **The gate becomes random rhythmic effects.** The gate (TAP held +
+      sample knob, `FX_TIGHTEN`) cuts every slice short after a set time.
+      Replace it with random rhythmic effects that keep every hit whole.
+      The knob sets how often they fire (or how extreme they are). Example
+      candidates:
+  - half-time for one or two slices;
+  - a skipped or doubled 16th;
+  - a slice played twice at double speed;
+  - a ghost-note echo of the last snare;
+  - a swing push on off-16ths.
+
+  Each one starts on a slice boundary with the short fades from
+  `lib/slice_fade.h`, and rejoins the grid.
+- [ ] **Autopan (9) becomes a rhythmic effect.** Not a gate or a dropout
+      (see above). Draw it from the same pool of transient-preserving
+      rhythmic effects, scaled by `break_intensity()`.
 - [ ] **Comb (6).** Confine it to the breakcore zone, or replace it with a
       rhythmic effect (for example half-time for a slice or two). Decide by
       ear on hardware.
@@ -104,7 +120,8 @@ defined and listen again. The OTT may be fine as it is.
       and fully right, with a list of breaks (Amen, Think, Apache, a long
       sample without transient data).
 - [ ] No audio dropouts with every effect active at once, at 180 BPM.
-- [ ] Amen positions repeat exactly over 64 bars. Fully left rerolls.
+- [ ] Amen positions repeat exactly over 64 bars with the attenuverter at
+      12 o'clock. Fully left rerolls.
 - [ ] Owner sign-off, then tag `fx-v1.0.0`.
 
 ## Later
