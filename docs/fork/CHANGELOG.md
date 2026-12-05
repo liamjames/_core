@@ -4,6 +4,41 @@ All versions are on core 8.1.0 and none is hardware-verified yet (no
 `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.8.2
+
+- **Fixed the beat repeat (BREAK effect 7), the likely cause of the
+  intermittent choppy sound and smeared hits at high BREAK settings.** It
+  ran once for each playback stream, and every slice jump renders two
+  streams in one block (the old position fading out, the new one fading
+  in). So at every step:
+  - its recording took in an extra 10 ms block of the old slice, which
+    doubled and smeared the hits in any loop captured later;
+  - while looping, it read the loop twice per step, so the repeat skipped
+    ahead about 10 ms and crossfaded against itself.
+
+  At high BREAK settings the repeat is longer and more frequent, and there
+  are more jumps under it. In the model (`dev/fork-sim/brep.py`), playback
+  differed from a continuous loop by as much as the signal itself (up to
+  +2 dB error at 1/64). It now repeats cleanly (−21 to −32 dB).
+- The beat repeat now runs once per block, on the new stream only. While
+  it owns the output, slice jumps need no crossfade.
+- It no longer consumes the frame read ahead for interpolation. That
+  skipped one loop frame per block.
+- **Loop lengths** are measured in the sample's own frames: its own tempo
+  when tempo-matched, its oversampling, and two values per stereo frame.
+  They used the playback tempo, so loops drifted off the grid whenever the
+  two tempos differed, and stereo loops came out half as long. A length
+  that does not fit the buffer is halved, so it stays musical.
+- **Stereo:** zero crossings are taken on the first channel only, so loop
+  points fall on whole frames and the channels never swap.
+- **Noisy material** can run out of stored zero crossings before the
+  requested length. The loop then uses the exact length instead of a
+  shorter, off-grid one.
+- Docs: the gate shortcut stays as it is, and the new rhythmic effects
+  (0.10.0) belong to the BREAK knob. The BREAK direction is now written
+  down: denser, more aggressive and more chaotic, always keeping the
+  groove.
+
 ## 0.8.1
 
 - **Slice tunnel keeps its hits.** A sample switch used to fade the old

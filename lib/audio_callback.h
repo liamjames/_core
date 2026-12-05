@@ -88,7 +88,10 @@ void __not_in_flash_func(array_resample_linear441)(const int16_t *arr,
 void __not_in_flash_func(process_source_fx)(int16_t *values,
                                             uint32_t values_len) {
   // beat repeat
+#ifndef INCLUDE_ECTOCORE
   AP_MEASURE(AP_BEAT,BeatRepeat_process(beatrepeat, values, values_len));
+#endif
+  // (Ectocore fork: the caller runs the beat repeat, once per block, 0.8.2)
   AP_START(ap_source);
 
   // saturate before resampling?
@@ -629,6 +632,12 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
     if (realtime_stretch_is_active()) realtime_stretch_reset_from_playback_phase();
   }
 
+#ifdef INCLUDE_ECTOCORE
+  // Fork 0.8.2: while the beat repeat owns the output, a slice jump changes
+  // nothing audible, so no crossfade (and no second head reading the loop)
+  if (do_crossfade && BeatRepeat_engaged(beatrepeat)) do_crossfade = false;
+#endif
+
   if (audio_was_muted) {
     // printf("[audio_callback] audio_was_muted, fading in\n");
     audio_was_muted = false;
@@ -674,6 +683,12 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
       realtime_stretch_invalidate_grains();
     } else {
       ZD_CALL(buffer->user_data=zd_switch_render_tag());
+#ifdef INCLUDE_ECTOCORE
+      // stretch output is stereo, one block, no peek frame
+      beatrepeat->channels = 2;
+      AP_MEASURE(AP_BEAT, BeatRepeat_process(beatrepeat, stretch_values,
+                                             buffer->max_sample_count * 2));
+#endif
       process_source_fx(stretch_values, buffer->max_sample_count * 2);
       for (uint16_t i = 0; i < buffer->max_sample_count; i++) {
         for (uint8_t channel = 0; channel < 2; channel++) {
@@ -793,6 +808,26 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
       }
     }
 
+#ifdef INCLUDE_ECTOCORE
+    // Fork 0.8.2: the beat repeat runs once per block, on the new head only.
+    // Running it on both heads of a slice jump recorded an extra block of
+    // the old slice into its history at every step (doubled, smeared hits
+    // in the loop), and while looping read the loop twice per step (the
+    // repeat skipped ahead ~10 ms and crossfaded against itself). It also
+    // skips the peek frame (read for interpolation, played again next
+    // block): consuming it skipped one loop frame per block.
+    if (head == 0) {
+      uint32_t ch = banks[sel_bank_cur]
+                        ->sample[sel_sample_cur]
+                        .snd[FILEZERO]
+                        ->num_channels +
+                    1;
+      beatrepeat->channels = (uint8_t)ch;
+      AP_MEASURE(AP_BEAT, BeatRepeat_process(beatrepeat, values,
+                                             (int16_t)(values_len - ch)));
+      BeatRepeat_peek(beatrepeat, values + values_len - ch, (int16_t)ch);
+    }
+#endif
     process_source_fx(values, values_len);
 
     if (banks[sel_bank_cur]

@@ -375,10 +375,30 @@ void update_fx(uint8_t fx_num) {
         static const uint8_t br_num[9] = {2, 3, 1, 2, 1, 1, 1, 1, 1};
         static const uint8_t br_den[9] = {1, 2, 1, 3, 2, 3, 4, 6, 8};
         uint8_t k = break_pick(9, 5);
+        // The ring buffer holds source values (0.8.2): the note length in
+        // source frames depends on the sample's own tempo (a tempo-matched
+        // sample is resampled to the playback tempo) and oversampling, and
+        // a stereo frame is two values. Measured at the playback tempo, the
+        // loop drifted off the grid whenever the two tempos differed, and
+        // stereo loops came out half as long.
+        uint32_t bpm = sf->bpm_tempo;
+        uint32_t os = 1, ch = 1;
+        if (metadata_ready(sel_bank_cur)) {
+          SampleInfo *si =
+              banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
+          if (si != NULL) {
+            if (si->tempo_match && si->bpm > 0) bpm = si->bpm;
+            os = si->oversampling + 1;
+            ch = si->num_channels + 1;
+          }
+        }
+        if (bpm == 0) bpm = 120;
         uint32_t samples =
-            (uint32_t)(30 * 44100 / sf->bpm_tempo) * br_num[k] / br_den[k];
-        // the ring buffer holds 22050 frames, and the length is int16
-        if (samples > 20000) samples = 20000;
+            (uint32_t)(30 * 44100 / bpm) * os * ch * br_num[k] / br_den[k];
+        // the ring buffer holds 22050 values and the length is int16: halve
+        // until it fits, so the loop stays a musical length
+        while (samples > 20000) samples /= 2;
+        samples -= samples % ch;
         if (samples < 256) samples = 256;
         BeatRepeat_repeat(beatrepeat, (int16_t)samples);
 #else

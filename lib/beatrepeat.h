@@ -56,6 +56,12 @@ typedef struct BeatRepeat {
   int16_t zerocrossings[BEATREPEAT_ZEROCROSSING_SIZE];
   int16_t zerocrossings_index;
   int16_t last;
+#ifdef INCLUDE_ECTOCORE
+  // values per frame of the source (1 mono, 2 interleaved stereo): zero
+  // crossings are only taken on the first channel, so loop points always
+  // fall on a frame boundary and the channels never swap (0.8.2)
+  uint8_t channels;
+#endif
 } BeatRepeat;
 
 BeatRepeat *BeatRepeat_malloc() {
@@ -74,6 +80,9 @@ BeatRepeat *BeatRepeat_malloc() {
   for (int i = 0; i < BEATREPEAT_ZEROCROSSING_SIZE; i++) {
     self->zerocrossings[i] = -1;
   }
+#ifdef INCLUDE_ECTOCORE
+  self->channels = 1;
+#endif
   return self;
 }
 
@@ -116,7 +125,12 @@ void BeatRepeat_process(BeatRepeat *self, int16_t *samples,
       samples[ii] = sample;
     } else {
       // do zerocrossing detection
-      if (self->last < 0 && sample >= 0) {
+#ifdef INCLUDE_ECTOCORE
+      bool first_channel = self->ringbuffer_index % self->channels == 0;
+#else
+      bool first_channel = true;
+#endif
+      if (first_channel && self->last < 0 && sample >= 0) {
         self->zerocrossings[self->zerocrossings_index] = self->ringbuffer_index;
         self->zerocrossings_index++;
         if (self->zerocrossings_index >= BEATREPEAT_ZEROCROSSING_SIZE) {
@@ -128,7 +142,7 @@ void BeatRepeat_process(BeatRepeat *self, int16_t *samples,
       if (self->ringbuffer_index >= BEATREPEAT_RINGBUFFER_SIZE) {
         self->ringbuffer_index = 0;
       }
-      self->last = sample;
+      if (first_channel) self->last = sample;
     }
   }
 }
@@ -150,6 +164,9 @@ void BeatRepeat_repeat(BeatRepeat *self, int16_t num_samples) {
 
   self->repeat_end = self->zerocrossings[self->zerocrossings_index - 1];
   // find the first repeat_start that exceeds the requested num_samples
+#ifdef INCLUDE_ECTOCORE
+  bool reached = false;
+#endif
   for (int j = 0; j < BEATREPEAT_ZEROCROSSING_SIZE; j++) {
     int i = self->zerocrossings_index - j - 1;
     if (i < 0) {
@@ -162,15 +179,56 @@ void BeatRepeat_repeat(BeatRepeat *self, int16_t num_samples) {
         diff += BEATREPEAT_RINGBUFFER_SIZE;
       }
       if (diff > num_samples) {
+#ifdef INCLUDE_ECTOCORE
+        reached = true;
+#endif
         break;
       }
     }
   }
+#ifdef INCLUDE_ECTOCORE
+  if (!reached) {
+    // Noisy material has more zero crossings than the list holds, so it
+    // ran out before the requested length: a shorter loop would drift off
+    // the grid. Use the exact length instead (0.8.2).
+    int32_t start = (int32_t)self->repeat_end - num_samples;
+    start -= start % (int32_t)self->channels;
+    if (start < 0) start += BEATREPEAT_RINGBUFFER_SIZE;
+    self->repeat_start = (int16_t)start;
+  }
+#endif
   self->repeat_index = self->repeat_start;
   // fprintf(stderr, "repeating %d->%d (%d samples used, asked for %d)\n",
   //         self->repeat_start, self->repeat_end,
   //         self->repeat_end - self->repeat_start, num_samples);
 }
+
+#ifdef INCLUDE_ECTOCORE
+// The repeat owns the output (looping or fading in or out), so the audio
+// does not follow the playback phase (0.8.2).
+bool BeatRepeat_engaged(BeatRepeat *self) {
+  return self->repeat_start > -1 && self->repeat_end > -1;
+}
+
+// The interpolation peek: the frame after a block, read from the loop
+// without consuming it. Leaves the values alone unless fully looping.
+void BeatRepeat_peek(BeatRepeat *self, int16_t *values, int16_t n) {
+  if (!BeatRepeat_engaged(self) || self->crossfade_in < BEATREPEAT_FADE ||
+      self->crossfade_out < BEATREPEAT_FADE) {
+    return;
+  }
+  int16_t k = self->repeat_index;
+  for (int16_t i = 0; i < n; i++) {
+    values[i] = self->ringbuffer[k];
+    k++;
+    if (k == self->repeat_end) {
+      k = self->repeat_start;
+    } else if (k >= BEATREPEAT_RINGBUFFER_SIZE) {
+      k = 0;
+    }
+  }
+}
+#endif
 
 void BeatRepeat_free(BeatRepeat *self) { free(self); }
 

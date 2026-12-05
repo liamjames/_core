@@ -38,7 +38,7 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 | 4 | Time stretch | Edit | 1–2 slices, avoids kicks | Same | **Keep.** Could later pick a more extreme stretch ratio with intensity |
 | 5 | Triplet beat repeat (fork) | Edit, jungle fills | Full-size triplets, 2 slices 42 % | Smaller triplets (halved, quartered), 2 slices up to 78 % | **Keep** (scaled in 0.7.0) |
 | 6 | Comb | Metallic tone | Same as fully right | Same | **Rethink:** not a jungle idiom. Confine to the breakcore zone, or replace with a rhythmic effect |
-| 7 | Beat repeat | Edit | 1/4 to 1/16 loops, 1–2 slices | 1/16 to 1/64 loops, up to 8 slices | **Keep** (scaled in 0.7.0) |
+| 7 | Beat repeat | Edit | 1/4 to 1/16 loops, 1–2 slices | 1/16 to 1/64 loops, up to 8 slices | **Keep** (scaled in 0.7.0). 0.8.2 fixed it running on both playback streams of a slice jump (doubled hits, skipping loops), which is the likely cause of the choppiness at high BREAK settings |
 | 8 | Slice tunnel (fork, reverb slot) | Edit (break swap) | One slice from another sample, then back | Same | **Keep.** It is momentary and returns, so it stays BREAK rather than Amen. 0.8.1 keeps its hits when switching in and out. Could tunnel more often or for two slices at high intensity |
 | 9 | Autopan | Stereo movement | Pans 2–8 beats | Same | **Rethink:** neither jungle nor breakcore, and inaudible on a mono rig. Replace with a transient-preserving rhythmic effect, not a gate (see the gate row) |
 | 10 | Pitch down | Jungle staple | Random depth | Same | **Retune:** depth from intensity. It also silently does nothing outside 120–180 BPM, which is wrong for slow or very fast breaks |
@@ -47,7 +47,7 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 | 13 | Retrigger | Edit | 1/8 to 1/32 rolls of 2–4 slices; extreme bursts on 33 % of tight slices | 1/32 to 1/128 rolls of up to 12 slices; extreme bursts on 94 % | **Keep** (scaled in 0.7.0) |
 | 14 | Retrigger with pitch | Edit, breakcore | As 13, gentle bends | As 13, steps up to 9 per retrigger | **Keep** (scaled in 0.7.0) |
 | 15 | Tape stop | Jungle/DnB staple | Rare (scaling 10). Lets go when a kick starts | Same | **Keep.** Rarity is right. Could stop faster at high intensity |
-| – | Gate (TAP held + sample knob, `FX_TIGHTEN`) | Not a BREAK effect: a manual control | Cuts every slice short after a set time | Same | **Rethink:** sounds unpleasant on many breaks, and is the likely cause of the intermittent choppiness reported after 0.7.2. Replace with random transient-preserving rhythmic effects (roadmap 0.10.0) |
+| – | Gate (TAP held + sample knob, `FX_TIGHTEN`) | Not a BREAK effect: a manual control | Cuts every slice short after a set time | Same | **Keep as is.** A deliberate manual effect; checked on hardware, it is not the cause of the choppiness at high BREAK settings |
 | – | OTT | Production layer | Glue | Crushed | **Removed in 0.7.1.** On hardware it still made the output choppy during some effects. Compiled out (`ECTOCORE_OTT`); see the roadmap |
 
 ## AMEN knob
@@ -81,4 +81,13 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
   loud low note mid-cycle. The model puts the worst case at +3.8 dB over
   the note's own largest step. If ticks are audible, lengthen the fade-out
   first and leave the fade-in short.
+- **Per-stream source effects.** Effects in `process_source_fx` run once
+  per playback stream, so twice in a block with a slice jump. That is only
+  safe for effects with no memory between calls. Since 0.8.2 the beat
+  repeat runs outside it. Any new effect with state must run once per
+  block.
+- **Beat repeat during time stretch.** The stretch path feeds the beat
+  repeat output-rate stereo, while normal playback feeds it source-rate
+  values. A repeat that spans the start or end of a stretch mixes the two.
+  This is rare and only affects that one repeat.
 - **Untested.** Nothing since 0.1.0 has been checked on hardware.

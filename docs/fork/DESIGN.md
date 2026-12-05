@@ -75,6 +75,13 @@ back to it. It never changes the loop itself; that is the Amen knob's job.
   - long stutters, smaller triplets, heavy distortion and bitcrush.
 - **Fully right.** Maximum chaos, still locked to the grid.
 
+**Direction:** turning BREAK right makes the sound denser, more aggressive
+and more chaotic, but it always keeps the groove. Edits stay on the grid
+and rejoin the pattern, the kick and snare hits stay whole and in time, and
+the loop is still recognisable under the mangling. Chaos means more and
+harder edits, never smeared, chopped or lost hits. Anything that blurs
+transients or breaks the pulse at high settings is a bug, not character.
+
 **How it is built:**
 
 - **Frequency** comes from the cubic curve in `break_fx_update`, times each

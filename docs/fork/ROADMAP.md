@@ -48,6 +48,19 @@ Each item traces back to a verdict in [REVIEW.md](REVIEW.md) or a principle in
 - [x] Sample switches on a slice jump land on a slice start with short
       fades, so the tunnel keeps its hits in and out.
 
+## 0.8.2: high-BREAK choppiness (blocking)
+
+New effects wait until this is confirmed fixed on hardware.
+
+- [x] The beat repeat ran on both playback streams of every slice jump,
+      which doubled hits in its recording and made it skip while looping.
+      Fixed, along with loop lengths for stereo and tempo-matched samples.
+- [ ] Confirm on the module: BREAK fully right for several minutes on a
+      few breaks (mono and stereo, tempo-matched and not). Listen for
+      choppy patches and smeared hits.
+- [ ] If anything remains, use the grimoire runes to enable one effect at
+      a time at full BREAK and find the one responsible.
+
 ## 0.9.0: BREAK tone effects scale with intensity
 
 - [ ] Distortion (0) and loss (1): amount from `break_lerp`, nothing harsh
@@ -60,16 +73,18 @@ Each item traces back to a verdict in [REVIEW.md](REVIEW.md) or a principle in
       BPM dead zone. Make pitch up mostly a breakcore-zone effect.
 - [ ] Tape stop (15): stops faster at high intensity.
 
-## 0.10.0: replace effects that do not serve the BREAK knob
+## 0.10.0: rhythmic BREAK effects
 
-Gating sounds unpleasant on many breaks: it cuts each hit's body and the
-room around it. No replacement may gate or chop the break.
+New random rhythmic effects for the BREAK knob. They fire from the BREAK
+knob's odds and scale with `break_intensity()`, like every other BREAK
+effect. The gate shortcut (TAP held + sample knob, `FX_TIGHTEN`) stays as
+it is: it is a separate manual control, not part of this work.
 
-- [ ] **The gate becomes random rhythmic effects.** The gate (TAP held +
-      sample knob, `FX_TIGHTEN`) cuts every slice short after a set time.
-      Replace it with random rhythmic effects that keep every hit whole.
-      The knob sets how often they fire (or how extreme they are). Example
-      candidates:
+Gating sounds unpleasant on many breaks, because it cuts each hit's body
+and the room around it. None of the new effects may gate or chop the
+break. Every hit stays whole.
+
+- [ ] **A pool of transient-preserving rhythmic effects**, for example:
   - half-time for one or two slices;
   - a skipped or doubled 16th;
   - a slice played twice at double speed;
@@ -77,13 +92,11 @@ room around it. No replacement may gate or chop the break.
   - a swing push on off-16ths.
 
   Each one starts on a slice boundary with the short fades from
-  `lib/slice_fade.h`, and rejoins the grid.
-- [ ] **Autopan (9) becomes a rhythmic effect.** Not a gate or a dropout
-      (see above). Draw it from the same pool of transient-preserving
-      rhythmic effects, scaled by `break_intensity()`.
-- [ ] **Comb (6).** Confine it to the breakcore zone, or replace it with a
-      rhythmic effect (for example half-time for a slice or two). Decide by
-      ear on hardware.
+  `lib/slice_fade.h`, and rejoins the grid. At 10 o'clock they are jungle
+  edits; further right they get denser and more chaotic.
+- [ ] **Autopan (9) slot.** Draw from this pool instead of panning.
+- [ ] **Comb (6).** Confine it to the breakcore zone, or give its slot to
+      this pool too. Decide by ear on hardware.
 
 ## 0.11.0: OTT rework
 

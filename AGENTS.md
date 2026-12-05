@@ -25,6 +25,10 @@ This is a fork of the upstream `_core` firmware. Fork work lives on branch
 - **Audio path:** integer DSP only (the RP2040 has no FPU). Work runs at
   control rate where possible. Note the RAM cost of any new buffer in its
   header.
+- **Playback streams:** a slice jump renders two playback streams in one
+  block. `process_source_fx` runs once per stream, so an effect that keeps
+  state between calls must run once per block instead (see the beat repeat
+  in `lib/audio_callback.h`).
 - **Transients and loudness:** never leave a hit quieter than dry, and keep
   any setting within about 1 dB of bypass loudness.
 - **Simulate DSP and pattern logic** in Python before writing C. The models
