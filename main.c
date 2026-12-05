@@ -423,6 +423,11 @@ bool __not_in_flash_func(timer_step)() {
       Sequencer_step(sf->sequencers[i][sf->sequence_sel[i]], bpm_timer_counter);
     }
   }
+#ifdef INCLUDE_ECTOCORE
+  if (RetrigExtreme_tick()) {
+    // an extreme retrigger burst (lib/retrig_extreme.h) owns this tick
+  } else
+#endif
   if (retrig_beat_num > 0) {
     if (bpm_timer_counter % retrig_timer_reset == 0) {
       if (retrig_ready) {

@@ -91,13 +91,18 @@ uint8_t break_fx_beat_after_activated[16] = {
 //     a BREAK tape stop lets go at once when a kick slice starts;
 //   - the beat repeat (which loops what just played) is twice as likely
 //     right after a snare slice, the triplet beat repeat (which captures the
-//     next slice) twice as likely just before one.
+//     next slice) twice as likely just before one, and the retriggers (which
+//     replay the slice now playing) twice as likely on one;
+//   - a retrigger on a slice whose hit is right at its start is usually an
+//     extreme one (lib/retrig_extreme.h), lasting one slice, or two if no
+//     kick comes next.
 #define BREAK_SLICE_KICK 1
 #define BREAK_SLICE_SNARE 2
 #define BREAK_KICK_DIVIDE 8
 uint8_t break_slice_type_prev = 0;
 uint8_t break_slice_type_now = 0;
 uint8_t break_slice_type_next = 0;
+bool break_slice_tight_now = false;
 
 int32_t break_fx_drum_weight(uint8_t effect, int32_t chance) {
   switch (effect) {
@@ -112,6 +117,10 @@ int32_t break_fx_drum_weight(uint8_t effect, int32_t chance) {
       break;
     case 7:  // beat repeat
       if (break_slice_type_prev & BREAK_SLICE_SNARE) return chance * 2;
+      break;
+    case 13:  // retrigger
+    case 14:  // retrigger with pitch
+      if (break_slice_type_now & BREAK_SLICE_SNARE) return chance * 2;
       break;
     default:
       break;
@@ -144,6 +153,16 @@ bool grimoire_rune_timestretch_only_was_active = false;
 const uint8_t retrig_timer_dividers[15] = {8, 6, 4, 4, 4, 3, 2, 2,
                                            2, 2, 2, 2, 2, 1, 1};
 void do_do_retrigger(uint8_t effect, bool on, bool pitch_changes) {
+#ifdef INCLUDE_ECTOCORE
+  if (on && retrig_beat_num == 0 && break_slice_tight_now &&
+      random_integer_in_range(1, 100) <= RETRIG_X_CHANCE) {
+    // the hit is right at the slice start: an extreme burst
+    uint8_t slices = (break_slice_type_next & BREAK_SLICE_KICK)
+                         ? 1
+                         : (uint8_t)random_integer_in_range(1, 2);
+    if (RetrigExtreme_start(pitch_changes, slices)) return;
+  }
+#endif
   // retrigger no pitch
   if (on && retrig_beat_num == 0) {
     sf->do_retrig_pitch_changes = pitch_changes;
@@ -460,6 +479,10 @@ void break_fx_update() {
                     ->slice_current)
           : 0;
   break_slice_type_next = slice_type_at_step(beat_current + 1);
+  break_slice_tight_now =
+      metadata_ready(sel_bank_cur) &&
+      slice_is_tight(banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]
+                         ->slice_current);
   if ((break_slice_type_now & BREAK_SLICE_KICK) &&
       break_fx_beat_activated[15] > 0) {
     // a kick starts: the BREAK tape stop lets go now, and the pitch snaps
