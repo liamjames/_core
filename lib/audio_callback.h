@@ -276,8 +276,9 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 #endif
 
 #ifdef INCLUDE_ECTOCORE
-    // no OTT on the muted path; fade it back in from dry afterwards
-    Ott_mute(ott);
+    // no OTT on the muted path (only its lookahead delay, so the latency
+    // stays the same); fade it back in from dry afterwards
+    Ott_mute(ott, samples, buffer->max_sample_count);
 #endif
 
 #ifdef OUTPUT_LIMITER

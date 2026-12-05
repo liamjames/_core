@@ -24,25 +24,42 @@
 //   - Bands come from cascaded one-pole filters with shift coefficients:
 //     low = A, mid = B - A, high = x - B. They always sum back to exactly the
 //     input, with no delay, so wet/dry blending has no phase smearing.
+//   - Tuned for fast, transient-rich breaks:
+//     - 2.9 ms lookahead. The envelopes read the input as it arrives, while
+//       the audio they act on is the same input 128 frames later. Without
+//       it, the gap before each hit (lifted by the upward compression) was
+//       still at full gain when the hit arrived: every hit started with a
+//       burst up to ~10 dB too loud, then ducked, which sounded gated. The
+//       delay line always runs, even bypassed, so the latency never jumps;
+//     - attack 0.36-1.45 ms. Release 93-186 ms on the low band, 46-93 ms on
+//       the mid band and 23-46 ms on the high band: the gain holds across
+//       16ths rather than pumping between them, and is long against each
+//       band's waveform (no grit).
 //   - Per band, a stereo-linked peak envelope sets the gain. The gain curve
 //     is computed in the log2 domain (Q8, 1 unit = 6.02 dB / 256) every 16
 //     frames and interpolated per sample.
 //   - Quiet signals are lifted only down to a floor, so silence and gaps do
 //     not swell into hiss. The floor follows each band's recent peak (a
 //     rolled range below it, decaying ~10 dB/s), so the noise floor of a
-//     loud, hissy sample is not pulled up into its decay tails. Below the
-//     floor the lift fades out gently (1.5 dB per dB), not as a gate.
-//   - Each band's envelope has a release floor long enough not to follow the
-//     waveform (bass at fast settings was turning to grit).
+//     loud, hissy sample is not pulled up into its decay tails. Around the
+//     floor an 8 dB soft knee first holds the lift steady, then backs the
+//     boost off at 1 dB per dB. There is no plateau-then-cliff, so tails
+//     decay smoothly.
 //   - An attack-only transient shaper per band, at control rate in the log
 //     domain: a slow-attack copy of the band level (5.8-11.6 ms, instant
 //     fall) lags the fast one at onsets, and the gap becomes a short boost
-//     (at most +6 dB) that puts back the punch compression squashes. It never
+//     (at most +3 dB) that puts back the punch compression squashes. It never
 //     cuts, so decays follow the compressor alone. No per-sample work.
+//   - Loudness compensation: the dry and wet power are each averaged over
+//     ~0.75 s, and the wet is brought to the dry level (-18 .. +3 dB), so no
+//     setting is much louder than bypass. It adapts faster for ~0.3 s after
+//     each new roll. It holds while the input is near silent. It works on
+//     the long-term level, so it does not undo the compression.
 //   - Optional drive into a soft clipper on the wet signal for the most
 //     distorted settings.
 //   - Settings glide over ~10 ms and bypass fades over ~20 ms, so there are
-//     no clicks at boundaries. When fully bypassed the buffer is untouched.
+//     no clicks at boundaries. When fully bypassed the buffer only goes
+//     through the lookahead delay.
 
 #ifndef OTT_LIB
 #define OTT_LIB 1
@@ -82,12 +99,23 @@ extern uint16_t break_knob_set_point;
 #define OTT_HOLD_DECAY 40
 // transient shaper: ignore level wobble within 1.5 dB, limit the boost
 #define OTT_TS_DEAD OTT_DB(1.5f)
-#define OTT_TS_MAX OTT_DB(6.0f)
+#define OTT_TS_MAX OTT_DB(3.0f)
+// lookahead in frames (power of two)
+#define OTT_LOOK 128
+// hiss floor: soft knee width, and boost backoff below it (Q2, 4 = 1 dB/dB)
+#define OTT_FLOOR_KNEE OTT_DB(8.0f)
+#define OTT_FLOOR_SLOPE 4
+// loudness compensation: range, and the dry power (per 16-frame block, in
+// (sample >> 16)^2 units) below which it holds (about -45 dB)
+#define OTT_COMP_MIN OTT_DB(-18.0f)
+#define OTT_COMP_MAX OTT_DB(3.0f)
+#define OTT_LOUD_MIN (1 << 14)
 
-// per-band envelope floors (low, mid, high): the release must be long
-// against the band's waveform period, or the gain follows the wave
-static const uint8_t ott_atk_min[3] = {4, 2, 2};
-static const uint8_t ott_rel_min[3] = {12, 10, 7};
+// per-band envelope shifts (low, mid, high), per sample: the fastest attack,
+// and the release before the rolled 0-1 extra. The release must be long
+// against the band's waveform period, or the gain follows the wave.
+static const uint8_t ott_atk_min[3] = {5, 4, 4};
+static const uint8_t ott_rel_base[3] = {12, 11, 10};
 // transient shaper slow-attack shifts, in control steps of 16 frames
 // (11.6, 5.8, 2.9 ms)
 static const uint8_t ott_ts_atk[3] = {5, 4, 3};
@@ -106,8 +134,8 @@ typedef struct {
   int16_t trim[3];   // log2 Q8 per band
   int16_t makeup;    // log2 Q8
   int16_t drive;     // log2 Q8, 0 = no drive stage
-  uint8_t atk_shift;
-  uint8_t rel_shift;
+  uint8_t atk_shift;  // per-sample attack shift
+  uint8_t rel_shift;  // extra release shift on top of ott_rel_base, 0..1
 } OttParams;
 
 typedef struct {
@@ -124,7 +152,16 @@ typedef struct {
   OttParams cur;  // smoothed copy of tgt (Q8 fields glide)
   bool running;
   bool gains_valid;
-  int32_t a1[2], a2[2], b1[2], b2[2];
+  int32_t a1[2], a2[2], b1[2], b2[2];      // band split, detection side
+  int32_t la1[2], la2[2], lb1[2], lb2[2];  // band split, delayed audio
+  int32_t look[OTT_LOOK][2];               // raw samples, always running
+  uint16_t look_pos;
+  // loudness compensation
+  uint64_t acc_d, acc_w;  // power over the current control block
+  int64_t pd, pw;         // averaged dry and wet power
+  uint16_t loud_n;        // control steps since a reset or roll
+  int32_t comp;           // log2 Q8
+  int32_t comp_g, comp_dg;  // Q16 linear and per-sample step
   uint32_t env[3];
   uint8_t atk[3], rel[3];  // per-band envelope shifts (rolled, floored)
   int32_t slow[3];  // Q16 log2: transient shaper's slow envelope
@@ -158,6 +195,12 @@ static inline int32_t Ott_log2(uint32_t x) {
   int n = 31 - __builtin_clz(x);
   uint32_t m = n >= 8 ? (x >> (n - 8)) & 0xFF : (x << (8 - n)) & 0xFF;
   return n * 256 + ott_log_tab[m];
+}
+
+static inline int32_t Ott_log2_64(uint64_t x) {
+  uint32_t hi = (uint32_t)(x >> 32);
+  if (hi) return Ott_log2(hi) + 32 * 256;
+  return Ott_log2((uint32_t)x);
 }
 
 // 2^(q/256) in Q16, q clamped to [-16, +7] octaves
@@ -234,7 +277,7 @@ static void Ott_roll(OttParams *p, float k) {
   // which clips first); bands vary a little more from each other as
   // strength rises
   static const float att_band[3] = {0.6f, 0.85f, 1.0f};
-  float att = 0.3f + 1.2f * v_punch;
+  float att = 0.25f + 0.75f * v_punch;
   for (int b = 0; b < 3; b++) {
     float j = 1.0f + 0.4f * s * (Ott_rand() + Ott_rand() - 1.0f);
     p->ts_att[b] = (int16_t)(256.0f * att * att_band[b] * j);
@@ -259,8 +302,9 @@ static void Ott_roll(OttParams *p, float k) {
 
   p->drive = v_drive > 0.3f ? OTT_DB((v_drive - 0.3f) / 0.7f * 20.0f) : 0;
 
-  p->atk_shift = (uint8_t)(7 - (int)(5.0f * v_speed + 0.5f));   // 7 .. 2
-  p->rel_shift = (uint8_t)(12 - (int)(6.0f * v_speed + 0.5f));  // 12 .. 6
+  // breaks: attack 1.45 .. 0.36 ms, release on the slower or faster of two
+  p->atk_shift = (uint8_t)(6 - (int)(2.0f * v_speed + 0.5f));  // 6 .. 4
+  p->rel_shift = (uint8_t)(1 - (int)(v_speed + 0.5f));         // 1 .. 0
 }
 
 static void Ott_publish(Ott *self, const OttParams *p) {
@@ -312,7 +356,14 @@ static inline int16_t Ott_glide(int16_t cur, int16_t tgt) {
 static void Ott_reset_state(Ott *self) {
   for (int c = 0; c < 2; c++) {
     self->a1[c] = self->a2[c] = self->b1[c] = self->b2[c] = 0;
+    self->la1[c] = self->la2[c] = self->lb1[c] = self->lb2[c] = 0;
   }
+  self->acc_d = self->acc_w = 0;
+  self->pd = self->pw = 0;
+  self->loud_n = 0;
+  self->comp = 0;
+  self->comp_g = 65536;
+  self->comp_dg = 0;
   // start the envelopes at the downward threshold (neutral-ish)
   // Ott_exp2 is 2^(q/256 + 16); shift up to 2^(down_th/256 + 28)
   uint32_t e = (uint32_t)Ott_exp2(self->tgt.down_th) << (OTT_FS_LOG2 - 16);
@@ -328,6 +379,44 @@ static void Ott_reset_state(Ott *self) {
 
 static inline uint32_t Ott_abs(int32_t x) {
   return x < 0 ? (uint32_t)(-(int64_t)x) : (uint32_t)x;
+}
+
+// max(L, fl) with a quadratic soft knee OTT_FLOOR_KNEE wide
+static inline int32_t Ott_softfloor(int32_t L, int32_t fl) {
+  const int32_t W = OTT_FLOOR_KNEE;
+  const int32_t h = W >> 1;
+  if (L >= fl + h) return L;
+  if (L <= fl - h) return fl;
+  int32_t u = L - fl + h;
+  return fl + (u * u) / (2 * W);
+}
+
+// loudness compensation, once per control step
+static void Ott_loudness(Ott *self) {
+  uint8_t sh = self->loud_n < 256 ? 8 : (self->loud_n < 1024 ? 10 : 11);
+  if (self->loud_n < 4096) self->loud_n++;
+  self->pd += ((int64_t)self->acc_d - self->pd) >> sh;
+  self->pw += ((int64_t)self->acc_w - self->pw) >> sh;
+  self->acc_d = 0;
+  self->acc_w = 0;
+  if (self->pd > OTT_LOUD_MIN && self->pw > 0) {
+    // power ratio -> amplitude: half the log
+    int32_t ct = (Ott_log2_64((uint64_t)self->pd) -
+                  Ott_log2_64((uint64_t)self->pw)) >> 1;
+    if (ct < OTT_COMP_MIN) ct = OTT_COMP_MIN;
+    if (ct > OTT_COMP_MAX) ct = OTT_COMP_MAX;
+    int32_t d = ct - self->comp;
+    if (d >= 32 || d <= -32) {
+      self->comp += d >> 5;
+    } else if (d > 0) {
+      self->comp++;
+    } else if (d < 0) {
+      self->comp--;
+    }
+  }
+  int32_t gt = Ott_exp2(self->comp);
+  if (!self->gains_valid) self->comp_g = gt;
+  self->comp_dg = (gt - self->comp_g) >> OTT_CTL_SHIFT;
 }
 
 static void Ott_control(Ott *self) {
@@ -354,7 +443,7 @@ static void Ott_control(Ott *self) {
   int32_t L_max = -32 * 256;
   for (int b = 0; b < 3; b++) {
     uint8_t atk = c->atk_shift > ott_atk_min[b] ? c->atk_shift : ott_atk_min[b];
-    uint8_t rel = c->rel_shift > ott_rel_min[b] ? c->rel_shift : ott_rel_min[b];
+    uint8_t rel = ott_rel_base[b] + c->rel_shift;
     self->atk[b] = atk;
     self->rel[b] = rel;
 
@@ -376,25 +465,29 @@ static void Ott_control(Ott *self) {
       self->slow[b] = L16;
     }
 
+    // hiss floor: the higher of an absolute one and the band's recent peak
+    // minus the rolled range. Lc is the level held at the floor through a
+    // soft knee: the lift is computed from it, so it stops growing there,
+    // and how far L is below it backs any boost off (lift, trim and makeup
+    // alike), so silence, gaps and the noise under a decaying hit do not
+    // swell into hiss
+    int32_t fl = c->floor;
+    int32_t rel_fl = (self->hold[b] >> 8) - c->range;
+    if (rel_fl > fl) fl = rel_fl;
+    int32_t Lc = Ott_softfloor(L, fl);
+
     int32_t gd = 0;
     if (L > c->down_th) {
       gd -= ((L - c->down_th) * c->down_k) >> 8;
     }
-    if (L < c->up_th) {
-      int32_t lift = ((c->up_th - L) * c->up_k) >> 8;
+    if (Lc < c->up_th) {
+      int32_t lift = ((c->up_th - Lc) * c->up_k) >> 8;
       if (lift > c->lift_max) lift = c->lift_max;
-      if (lift > 0) gd += lift;
+      gd += lift;
     }
     gd += c->trim[b] + c->makeup;
-    // below the floor, back any boost off (lift, trim and makeup alike) so
-    // silence, gaps and the noise under a decaying hit do not swell into
-    // hiss. The floor is the higher of an absolute one and the band's
-    // recent peak minus the rolled range.
-    int32_t fl = c->floor;
-    int32_t rel_fl = (self->hold[b] >> 8) - c->range;
-    if (rel_fl > fl) fl = rel_fl;
-    if (L < fl && gd > 0) {
-      gd -= ((fl - L) * 3) >> 1;
+    if (Lc > L && gd > 0) {
+      gd -= ((Lc - L) * OTT_FLOOR_SLOPE) >> 2;
       if (gd < 0) gd = 0;
     }
     // transient shaper: boost by how far the level is ahead of its
@@ -420,6 +513,7 @@ static void Ott_control(Ott *self) {
   int32_t drive_t = Ott_exp2(drive_q);
   if (!self->gains_valid) self->drive_g = drive_t;
   self->drive_dg = (drive_t - self->drive_g) >> OTT_CTL_SHIFT;
+  Ott_loudness(self);
   self->gains_valid = true;
 
   // wet amount glides between rolls and fades in/out over ~20 ms
@@ -461,11 +555,26 @@ static inline int32_t Ott_outclip(int64_t v) {
   return v < 0 ? -out : out;
 }
 
-// Fade from silence after the muted path (stale filter state).
-void Ott_mute(Ott *self) {
+// The lookahead delay alone, so the latency is the same whether the OTT
+// runs or not.
+static void Ott_delay(Ott *self, int32_t *samples, uint16_t num_samples) {
+  for (uint16_t i = 0; i < num_samples; i++) {
+    for (int c = 0; c < 2; c++) {
+      int32_t y = self->look[self->look_pos][c];
+      self->look[self->look_pos][c] = samples[i * 2 + c];
+      samples[i * 2 + c] = y;
+    }
+    self->look_pos = (self->look_pos + 1) & (OTT_LOOK - 1);
+  }
+}
+
+// Muted path: no OTT, but the delay still runs; fade the OTT back in from
+// dry afterwards (stale filter state).
+void Ott_mute(Ott *self, int32_t *samples, uint16_t num_samples) {
   if (self == NULL) return;
   self->mix = 0;
   self->mix_step = 0;
+  Ott_delay(self, samples, num_samples);
 }
 
 void Ott_process(Ott *self, int32_t *samples, uint16_t num_samples) {
@@ -481,32 +590,50 @@ void Ott_process(Ott *self, int32_t *samples, uint16_t num_samples) {
       self->mix = 0;
       Ott_reset_state(self);
       self->running = true;
+    } else if (self->tgt.on && self->loud_n > 256) {
+      // new settings: let the loudness compensation catch up faster
+      self->loud_n = 256;
     }
   }
-  if (!self->running) return;
+  if (!self->running) {
+    Ott_delay(self, samples, num_samples);
+    return;
+  }
 
   for (uint16_t i = 0; i < num_samples; i++) {
     if (self->ctl_count == 0) Ott_control(self);
     self->ctl_count = (self->ctl_count + 1) & (OTT_CTL_FRAMES - 1);
 
-    int32_t band[3][2];
+    int32_t det[3][2];   // bands of the input now (envelopes)
+    int32_t band[3][2];  // bands of the input OTT_LOOK frames ago (audio)
     int32_t dry[2];
     for (int c = 0; c < 2; c++) {
-      int32_t x = samples[i * 2 + c] >> OTT_PRESHIFT;
-      dry[c] = x;
+      int32_t raw = samples[i * 2 + c];
+      int32_t x = raw >> OTT_PRESHIFT;
+      int32_t y = self->look[self->look_pos][c] >> OTT_PRESHIFT;
+      self->look[self->look_pos][c] = raw;
       self->a1[c] += (x - self->a1[c]) >> 5;
       self->a2[c] += (self->a1[c] - self->a2[c]) >> 5;
       self->b1[c] += (x - self->b1[c]) >> 1;
       self->b2[c] += (self->b1[c] - self->b2[c]) >> 1;
-      band[0][c] = self->a2[c];
-      band[1][c] = self->b2[c] - self->a2[c];
-      band[2][c] = x - self->b2[c];
+      det[0][c] = self->a2[c];
+      det[1][c] = self->b2[c] - self->a2[c];
+      det[2][c] = x - self->b2[c];
+      dry[c] = y;
+      self->la1[c] += (y - self->la1[c]) >> 5;
+      self->la2[c] += (self->la1[c] - self->la2[c]) >> 5;
+      self->lb1[c] += (y - self->lb1[c]) >> 1;
+      self->lb2[c] += (self->lb1[c] - self->lb2[c]) >> 1;
+      band[0][c] = self->la2[c];
+      band[1][c] = self->lb2[c] - self->la2[c];
+      band[2][c] = y - self->lb2[c];
     }
+    self->look_pos = (self->look_pos + 1) & (OTT_LOOK - 1);
 
     int64_t wet[2] = {0, 0};
     for (int b = 0; b < 3; b++) {
-      uint32_t al = Ott_abs(band[b][0]);
-      uint32_t ar = Ott_abs(band[b][1]);
+      uint32_t al = Ott_abs(det[b][0]);
+      uint32_t ar = Ott_abs(det[b][1]);
       uint32_t a = al > ar ? al : ar;
       uint32_t e = self->env[b];
       if (a > e) {
@@ -522,6 +649,7 @@ void Ott_process(Ott *self, int32_t *samples, uint16_t num_samples) {
     }
 
     self->drive_g += self->drive_dg;
+    self->comp_g += self->comp_dg;
     bool drive = self->cur.drive > 0 || self->drive_g > 65536;
     self->mix += self->mix_step;
     if (self->mix < 0) self->mix = 0;
@@ -533,6 +661,13 @@ void Ott_process(Ott *self, int32_t *samples, uint16_t num_samples) {
       if (drive) {
         w = Ott_softclip((w * self->drive_g) >> 16);
       }
+      // loudness: measure dry and wet, then bring the wet to the dry level
+      int32_t d16 = dry[c] >> 16;
+      int64_t w64 = w >> 16;
+      int32_t w16 = w64 > 32767 ? 32767 : (w64 < -32767 ? -32767 : (int32_t)w64);
+      self->acc_d += (uint32_t)(d16 * d16);
+      self->acc_w += (uint32_t)(w16 * w16);
+      w = (w * self->comp_g) >> 16;
       int64_t out = dry[c] + (((w - dry[c]) * mix) >> 16);
       samples[i * 2 + c] = Ott_outclip(out) << OTT_PRESHIFT;
     }
