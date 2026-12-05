@@ -166,6 +166,7 @@ bool usb_midi_present = false;
 #include "sdcard.h"
 //
 #include "realtime_stretch.h"
+#include "break_tone.h"
 #include "audio_media_control.h"
 //
 #include "transfer.h"

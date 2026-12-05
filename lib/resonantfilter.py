@@ -60,7 +60,9 @@ def design_filter(fc, fs, db, q, filter_type):
 # for each note, generate a filter
 # produce a multidimensional array, indexed by q and frequency
 # for C-code generation
-qs = [1.5]
+# q index 0 is the filter knob's; 1 and 2 are the BREAK filter sweep's
+# resonance, which rises with the knob (Ectocore fork, 0.9.0)
+qs = [1.5, 2.5, 4.0]
 notes = list(range(42, 135))
 # notes = [x / 1 for x in range(44 * 1, 130 * 1)]
 filter_types = ["FILTER_LOWPASS", "FILTER_HIGHPASS"]
@@ -78,7 +80,7 @@ for filter_type in filter_types:
     print("{")
     for i, q in enumerate(qs):
         if filter_type == "FILTER_HIGHPASS":
-            q = 1.2
+            q = 1.2 * q / 1.5
         print(f"// q = {q}")
         print("{")
         for j, note in enumerate(notes):

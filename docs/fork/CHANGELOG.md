@@ -4,6 +4,71 @@ All versions are on core 8.1.0 and none is hardware-verified yet (no
 `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.9.0
+
+- **Every BREAK effect now has variations.** When an effect starts it
+  picks how its main setting moves over its steps:
+  - **hold:** one setting;
+  - **up / down:** a ramp, one move per step;
+  - **alternate:** extreme and mild on alternate steps (rhythmic);
+  - **random steps:** a new setting on every step.
+
+  At 10 o'clock 41 % of effects hold. Fully right only 12 % hold, and the
+  alternating and random kinds make up half. The knob sets the range the
+  setting moves in on every step, so turning it is heard at once.
+- **Long effects are rarer than short ones.** Durations are skewed towards
+  the minimum (for 2–8 slices: 38 % two, 7 % eight, mean 3.9 against 5).
+- **Distortion and loss** are mixed with the dry break and levelled to its
+  loudness:
+  - 10 o'clock: a touch of drive at 25–63 % mix;
+  - fully right: full fuzz. The harsh loss setting appears from noon, up
+    to half the time fully right.
+
+  Upstream's distortion and loss changed the level by −21 to +12 dB.
+- **Bitcrush:**
+  - 10 o'clock: 13–11-bit grit;
+  - fully right: down to 4 bits and a sixth of the rate.
+
+  It holds whole frames, so stereo channels no longer bleed into each
+  other. Upstream copied the left channel into the right.
+- **Filter:** sweeps instead of static settings:
+  - the first sweep runs over one or two slices;
+  - then on each step: ramps open or close; alternate and random steps
+    give a rhythmic wah;
+  - resonance rises with the knob (two new resonance settings);
+  - it never opens past the filter knob, and highpass gets a mirrored
+    sweep;
+  - at the end it sweeps back over a slice.
+
+  Upstream moved one note per block, too slow to sweep within a slice.
+- **Pitch down and up** work at any tempo. Upstream did nothing outside
+  120–180 BPM.
+  - depth: 1–3 semitones at 10 o'clock, a fifth to an octave fully right;
+  - variations: glide and hold, stairs, a dive that steps back, octave
+    jumps on alternate steps, random intervals;
+  - return: a snap back, more often further right, or a glide;
+  - pitch up is a quarter as likely at 10 o'clock and 1.5 times as likely
+    fully right as before.
+- **Tape stop:**
+  - full stop over 4–8 slices at 10 o'clock and 1–2 fully right, then a
+    spin back up or a snap back;
+  - new drag variation: slows on every other step and snaps back.
+- **Time stretch:** 2–4x at 10 o'clock up to 8–16x fully right, where it
+  was always 8x. A two-slice stretch can slow twice as much on its second
+  slice.
+- **Beat repeat:** a new accelerating roll halves the loop on each step,
+  keeping the hit at its start.
+- **Retriggers:** rolls can speed up or slow down a rate per step.
+- **Comb:** the delays glide to a new pitch on each step. Spread and
+  feedback grow with the knob.
+- **Autopan:**
+  - 10 o'clock: slow and shallow, 1 bar to 1/4-note cycles at 60 % depth;
+  - fully right: fast and full, 1/4 to 1/16;
+  - the cycle starts on the step, and its speed can ramp or jump.
+- **Reverse** can flip on alternate steps.
+- Model: `dev/fork-sim/tone.py` (loudness, distortion, crush error,
+  duration skew, variation odds).
+
 ## 0.8.2
 
 - **Fixed the beat repeat (BREAK effect 7), the likely cause of the

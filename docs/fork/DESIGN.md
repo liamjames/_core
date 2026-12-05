@@ -93,6 +93,22 @@ transients or breaks the pulse at high settings is a bug, not character.
   It sizes continuous parameters with `break_lerp()` and odds with
   `break_chance()`. A new effect must have a mild version and an extreme
   version.
+- **Variations** (0.9.0). When an effect starts, it picks how its main
+  setting moves over its steps (`break_fx_modulate`):
+  - hold;
+  - a ramp up or down;
+  - extreme and mild on alternate steps;
+  - a random setting each step.
+
+  Further right, holds get rarer and the rhythmic kinds more common. Each
+  effect lists the variations that suit it. The knob's intensity sets the
+  range the setting moves in, and it is read on every step. A new effect
+  should have at least one moving variation besides hold.
+- **Durations** are skewed with `break_skew()`, so the shortest length is
+  the most common and the longest the rarest.
+- **Tone effects** (distortion, loss) mix with the dry break and are
+  levelled to its loudness (`lib/break_tone.h`). The tone stays clean to
+  gritty at 10 o'clock.
 - **Drum awareness** comes from the slice tags (`slice_type`: 1 kick,
   2 snare):
   - time stretch and tape stop avoid kicks;

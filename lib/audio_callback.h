@@ -107,6 +107,12 @@ void __not_in_flash_func(process_source_fx)(int16_t *values,
 
   // shaper
   AP_END(AP_SATURATE,ap_source);AP_RESET(ap_source);
+#ifdef INCLUDE_ECTOCORE
+  // the BREAK knob's loss, distortion and bitcrush (lib/break_tone.h)
+  if (sf->fx_active[FX_SHAPER] && break_tone_shaper_on) {
+    BreakTone_shaper(values, values_len);
+  } else
+#endif
   if (sf->fx_active[FX_SHAPER]) {
     if (sf->fx_param[FX_SHAPER][0] > 128) {
       Shaper_expandUnder_compressOver_process(
@@ -120,6 +126,11 @@ void __not_in_flash_func(process_source_fx)(int16_t *values,
   }
 
   AP_END(AP_SHAPER,ap_source);AP_RESET(ap_source);
+#ifdef INCLUDE_ECTOCORE
+  if (sf->fx_active[FX_FUZZ] && fuzz_auto_active) {
+    BreakTone_fuzz(values, values_len);
+  } else
+#endif
   if (sf->fx_active[FX_FUZZ]) {
     Fuzz_process(values, values_len, sf->fx_param[FX_FUZZ][0],
                  sf->fx_param[FX_FUZZ][1]);
@@ -127,6 +138,12 @@ void __not_in_flash_func(process_source_fx)(int16_t *values,
 
   // bitcrush
   AP_END(AP_FUZZ,ap_source);AP_RESET(ap_source);
+#ifdef INCLUDE_ECTOCORE
+  if (sf->fx_active[FX_BITCRUSH] && break_tone_crush_on) {
+    // the beat repeat's channel count is this block's (set just before)
+    BreakTone_crush(values, values_len, beatrepeat->channels);
+  } else
+#endif
   if (sf->fx_active[FX_BITCRUSH]) {
     Bitcrush_process(values, values_len, sf->fx_param[FX_BITCRUSH][0],
                      sf->fx_param[FX_BITCRUSH][1]);
@@ -227,6 +244,9 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 #endif
 
   EnvelopeLinearInteger_update(envelope_filter, update_filter_from_envelope);
+#ifdef INCLUDE_ECTOCORE
+  BreakSweep_update();
+#endif
 
   float envelope_volume_val = Envelope2_update(envelope_volume);
   float envelope_pitch_val_new = Envelope2_update(envelope_pitch);

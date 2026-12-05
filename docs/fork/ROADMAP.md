@@ -55,7 +55,7 @@ New effects wait until this is confirmed fixed on hardware.
 - [x] The beat repeat ran on both playback streams of every slice jump,
       which doubled hits in its recording and made it skip while looping.
       Fixed, along with loop lengths for stereo and tempo-matched samples.
-- [ ] Confirm on the module: BREAK fully right for several minutes on a
+- [x] Confirm on the module: BREAK fully right for several minutes on a
       few breaks (mono and stereo, tempo-matched and not). Listen for
       choppy patches and smeared hits.
 - [ ] If anything remains, use the grimoire runes to enable one effect at
@@ -63,15 +63,20 @@ New effects wait until this is confirmed fixed on hardware.
 
 ## 0.9.0: BREAK tone effects scale with intensity
 
-- [ ] Distortion (0) and loss (1): amount from `break_lerp`, nothing harsh
+- [x] Distortion (0) and loss (1): amount from `break_lerp`, nothing harsh
       at 10 o'clock.
-- [ ] Bitcrush (2): 12-bit sampler grit at 10 o'clock, heavy crush fully
+- [x] Bitcrush (2): 12-bit sampler grit at 10 o'clock, heavy crush fully
       right.
-- [ ] Filter (3): sweeps over one or two slices, not static settings;
+- [x] Filter (3): sweeps over one or two slices, not static settings;
       resonance rises with intensity.
-- [ ] Pitch down and up (10, 11): depth from intensity. Remove the 120–180
+- [x] Pitch down and up (10, 11): depth from intensity. Remove the 120–180
       BPM dead zone. Make pitch up mostly a breakcore-zone effect.
-- [ ] Tape stop (15): stops faster at high intensity.
+- [x] Tape stop (15): stops faster at high intensity.
+- [x] Every effect has variations (hold, ramps, alternate, random steps),
+      and long effects are rarer than short ones.
+- [ ] Listen on the module at 10 o'clock, 2 o'clock and fully right:
+      nothing harsh at 10 o'clock, the filter sweeps audible, the levels
+      even. The loudness gains come from one synthetic break.
 
 ## 0.10.0: rhythmic BREAK effects
 

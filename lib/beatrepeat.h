@@ -61,6 +61,8 @@ typedef struct BeatRepeat {
   // crossings are only taken on the first channel, so loop points always
   // fall on a frame boundary and the channels never swap (0.8.2)
   uint8_t channels;
+  // a shorter loop end to take at the next wrap (BeatRepeat_halve), or -1
+  int16_t pending_end;
 #endif
 } BeatRepeat;
 
@@ -82,6 +84,7 @@ BeatRepeat *BeatRepeat_malloc() {
   }
 #ifdef INCLUDE_ECTOCORE
   self->channels = 1;
+  self->pending_end = -1;
 #endif
   return self;
 }
@@ -118,6 +121,12 @@ void BeatRepeat_process(BeatRepeat *self, int16_t *samples,
       }
       self->repeat_index++;
       if (self->repeat_index == self->repeat_end) {
+#ifdef INCLUDE_ECTOCORE
+        if (self->pending_end >= 0) {
+          self->repeat_end = self->pending_end;
+          self->pending_end = -1;
+        }
+#endif
         self->repeat_index = self->repeat_start;
       } else if (self->repeat_index >= BEATREPEAT_RINGBUFFER_SIZE) {
         self->repeat_index = 0;
@@ -149,6 +158,9 @@ void BeatRepeat_process(BeatRepeat *self, int16_t *samples,
 
 void BeatRepeat_repeat(BeatRepeat *self, int16_t num_samples) {
   // fprintf(stderr, "repeat %d\n", num_samples);
+#ifdef INCLUDE_ECTOCORE
+  self->pending_end = -1;
+#endif
   if (num_samples == 0) {
     if (self->repeat_start > -1 && self->repeat_end > -1) {
       self->crossfade_in = BEATREPEAT_FADE;
@@ -227,6 +239,44 @@ void BeatRepeat_peek(BeatRepeat *self, int16_t *values, int16_t n) {
       k = 0;
     }
   }
+}
+#endif
+
+#ifdef INCLUDE_ECTOCORE
+// Accelerating roll (0.9.0): from the next wrap, loop the first half of the
+// loop, so the hit at its start keeps playing, twice as often. The new end
+// is the zero crossing nearest the half, within 1/16 of it (exact if there
+// is none). Returns false if the loop would get shorter than min_len values
+// or the repeat is not looping. Main loop.
+bool BeatRepeat_halve(BeatRepeat *self, int32_t min_len) {
+  if (!BeatRepeat_engaged(self) || self->crossfade_out < BEATREPEAT_FADE) {
+    return false;
+  }
+  int32_t start = self->repeat_start;
+  int32_t end = self->pending_end >= 0 ? self->pending_end : self->repeat_end;
+  int32_t len = end - start;
+  if (len <= 0) len += BEATREPEAT_RINGBUFFER_SIZE;
+  int32_t want = len / 2;
+  if (want < min_len) return false;
+  int32_t best = -1;
+  int32_t best_d = want / 16 + 1;
+  for (int j = 0; j < BEATREPEAT_ZEROCROSSING_SIZE; j++) {
+    int32_t z = self->zerocrossings[j];
+    if (z < 0) continue;
+    int32_t off = z - start;
+    if (off < 0) off += BEATREPEAT_RINGBUFFER_SIZE;
+    if (off <= 0 || off >= len) continue;
+    int32_t d = off > want ? off - want : want - off;
+    if (d < best_d) {
+      best_d = d;
+      best = off;
+    }
+  }
+  if (best < 0) best = want - want % (int32_t)self->channels;
+  int32_t e = start + best;
+  if (e >= BEATREPEAT_RINGBUFFER_SIZE) e -= BEATREPEAT_RINGBUFFER_SIZE;
+  self->pending_end = (int16_t)e;
+  return true;
 }
 #endif
 

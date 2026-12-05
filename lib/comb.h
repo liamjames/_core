@@ -3,6 +3,9 @@
 #ifndef COMB_LIB
 #define COMB_LIB 1
 #define COMB_RINGBUFFER_SIZE 2000  // samples
+#ifdef INCLUDE_ECTOCORE
+#define COMB_GLIDE 4  // frames per sample of delay change while gliding
+#endif
 #include "fixedpoint.h"
 //
 #if SAMPLES_PER_BUFFER == 64
@@ -33,6 +36,14 @@ typedef struct Comb {
   int16_t duration[2];
   uint8_t spread[2];
   bool on;
+#ifdef INCLUDE_ECTOCORE
+  // the BREAK comb glides its delay towards a target set on each step
+  // (Comb_retarget), one sample every COMB_GLIDE frames: a pitch sweep
+  // rather than a jump, which would click (0.9.0)
+  int16_t base[2];
+  int16_t target[2];
+  uint8_t glide;
+#endif
 } Comb;
 
 Comb *Comb_malloc() {
@@ -45,6 +56,13 @@ Comb *Comb_malloc() {
   self->spread[0] = 10;
   self->spread[1] = 10;
   self->on = false;
+#ifdef INCLUDE_ECTOCORE
+  for (uint8_t ch = 0; ch < 2; ch++) {
+    self->base[ch] = self->duration[ch];
+    self->target[ch] = self->duration[ch];
+  }
+  self->glide = 0;
+#endif
   for (int i = 0; i < COMB_RINGBUFFER_SIZE; i++) {
     self->ringbuffer[0][i] = 0;
     self->ringbuffer[1][i] = 0;
@@ -58,6 +76,18 @@ void __not_in_flash_func(Comb_process)(Comb *self, int32_t *samples, uint16_t nu
       self->ringbuffer[0][self->index] = samples[ii * 2 + 0];
       self->ringbuffer[1][self->index] = samples[ii * 2 + 1];
     } else {
+#ifdef INCLUDE_ECTOCORE
+      if (++self->glide >= COMB_GLIDE) {
+        self->glide = 0;
+        for (uint8_t ch = 0; ch < 2; ch++) {
+          if (self->duration[ch] < self->target[ch]) {
+            self->duration[ch]++;
+          } else if (self->duration[ch] > self->target[ch]) {
+            self->duration[ch]--;
+          }
+        }
+      }
+#endif
       for (uint8_t ch = 0; ch < 2; ch++) {
         int16_t index_delay = self->index - self->duration[ch];
         if (index_delay < 0) {
@@ -99,10 +129,27 @@ void Comb_setActive(Comb *self, bool on, uint8_t duration_spread,
       self->feedback[ch] = random_integer_in_range(
           FEEDBACK_MID - (feedback_spread * FEEDBACK_MAXSPREAD / 255),
           FEEDBACK_MID + (feedback_spread * FEEDBACK_MAXSPREAD / 255));
+#ifdef INCLUDE_ECTOCORE
+      self->base[ch] = self->duration[ch];
+      self->target[ch] = self->duration[ch];
+#endif
     }
   }
   self->on = on;
 }
+
+#ifdef INCLUDE_ECTOCORE
+// New delay targets around the delays the comb started with: m 0 is half
+// (an octave up), 128 the start, 255 about one and a half (a fifth down).
+void Comb_retarget(Comb *self, uint8_t m) {
+  for (uint8_t ch = 0; ch < 2; ch++) {
+    int32_t t = (int32_t)self->base[ch] * (128 + m) / 256;
+    if (t < 40) t = 40;
+    if (t > COMB_RINGBUFFER_SIZE - 10) t = COMB_RINGBUFFER_SIZE - 10;
+    self->target[ch] = (int16_t)t;
+  }
+}
+#endif
 
 void Comb_free(Comb *self) { free(self); }
 

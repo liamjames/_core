@@ -31,22 +31,22 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 
 | # | Effect | Fit | At 10 o'clock | At 2 o'clock and beyond | Verdict |
 |---|---|---|---|---|---|
-| 0 | Distortion (fuzz) | Tone, breakcore | Same drive as fully right | Same | **Retune:** confine to 12 o'clock and beyond, or scale drive with intensity |
-| 1 | Loss (shaper) | Tone | Random 0–255 amount, can be harsh at jungle settings | Same | **Retune:** amount from `break_lerp` |
-| 2 | Bitcrush | Sampler grit, jungle-friendly | Mild (bits/rate 210–255) | Same mild amount | **Retune:** jungle 12-bit grit, breakcore heavy crush |
-| 3 | Filter | Jungle staple | Static random cutoff for 4–8 steps | Same | **Retune:** jungle filter *moves* (sweeps over a slice or two), more resonance at breakcore |
-| 4 | Time stretch | Edit | 1–2 slices, avoids kicks | Same | **Keep.** Could later pick a more extreme stretch ratio with intensity |
+| 0 | Distortion (fuzz) | Tone, breakcore | A touch of drive at 25–63 % mix, level matched | Full fuzz; drive and mix ramp, alternate or jump per step | **Retuned in 0.9.0** |
+| 1 | Loss (shaper) | Tone | Gentle setting at 19–44 % mix, level matched | The harsh setting up to half the time, mix up to full | **Retuned in 0.9.0** |
+| 2 | Bitcrush | Sampler grit, jungle-friendly | 13–11-bit grit | Down to 4 bits and a sixth of the rate; moves per step | **Retuned in 0.9.0.** Stereo channels no longer bleed |
+| 3 | Filter | Jungle staple | Sweeps over 1–2 slices, gentle cutoffs, low resonance | Lower cutoffs, more resonance, ramps and a rhythmic wah | **Retuned in 0.9.0** |
+| 4 | Time stretch | Edit | 1–2 slices, avoids kicks, 2–4x | 8–16x, can slow further on the second slice | **Keep** (scaled in 0.9.0) |
 | 5 | Triplet beat repeat (fork) | Edit, jungle fills | Full-size triplets, 2 slices 42 % | Smaller triplets (halved, quartered), 2 slices up to 78 % | **Keep** (scaled in 0.7.0) |
-| 6 | Comb | Metallic tone | Same as fully right | Same | **Rethink:** not a jungle idiom. Confine to the breakcore zone, or replace with a rhythmic effect |
-| 7 | Beat repeat | Edit | 1/4 to 1/16 loops, 1–2 slices | 1/16 to 1/64 loops, up to 8 slices | **Keep** (scaled in 0.7.0). 0.8.2 fixed it running on both playback streams of a slice jump (doubled hits, skipping loops), which is the likely cause of the choppiness at high BREAK settings |
+| 6 | Comb | Metallic tone | Narrow spread, low feedback | Wide spread, more feedback; pitch glides per step | **Rethink:** not a jungle idiom. Confine to the breakcore zone, or replace with a rhythmic effect. Varied in 0.9.0 |
+| 7 | Beat repeat | Edit | 1/4 to 1/16 loops, 1–2 slices | 1/16 to 1/64 loops, up to 8 slices; accelerating rolls (0.9.0) | **Keep** (scaled in 0.7.0). 0.8.2 fixed it running on both playback streams of a slice jump (doubled hits, skipping loops), which is the likely cause of the choppiness at high BREAK settings |
 | 8 | Slice tunnel (fork, reverb slot) | Edit (break swap) | One slice from another sample, then back | Same | **Keep.** It is momentary and returns, so it stays BREAK rather than Amen. 0.8.1 keeps its hits when switching in and out. Could tunnel more often or for two slices at high intensity |
-| 9 | Autopan | Stereo movement | Pans 2–8 beats | Same | **Rethink:** neither jungle nor breakcore, and inaudible on a mono rig. Replace with a transient-preserving rhythmic effect, not a gate (see the gate row) |
-| 10 | Pitch down | Jungle staple | Random depth | Same | **Retune:** depth from intensity. It also silently does nothing outside 120–180 BPM, which is wrong for slow or very fast breaks |
-| 11 | Pitch up | Breakcore-ish | Same as fully right | Same | **Retune:** mostly a breakcore effect; same tempo dead zone |
-| 12 | Reverse | Jungle staple | 1–8 slices, the most frequent effect (scaling 90) | Same | **Keep.** Could be slice-aligned more strictly |
+| 9 | Autopan | Stereo movement | Slow, shallow (1 bar to 1/4 note) | Fast, full (1/4 to 1/16), speed ramps (0.9.0) | **Rethink:** neither jungle nor breakcore, and inaudible on a mono rig. Replace with a transient-preserving rhythmic effect, not a gate (see the gate row) |
+| 10 | Pitch down | Jungle staple | 1–3 semitones, glides | A fifth to an octave; stairs, dives, octave jumps | **Retuned in 0.9.0.** Works at any tempo |
+| 11 | Pitch up | Breakcore-ish | A quarter as likely as before, 1–3 semitones | 1.5 times as likely, up to an octave | **Retuned in 0.9.0** |
+| 12 | Reverse | Jungle staple | 1–8 slices (short ones most often), the most frequent effect (scaling 90) | Can flip on alternate steps | **Keep.** Could be slice-aligned more strictly |
 | 13 | Retrigger | Edit | 1/8 to 1/32 rolls of 2–4 slices; extreme bursts on 33 % of tight slices | 1/32 to 1/128 rolls of up to 12 slices; extreme bursts on 94 % | **Keep** (scaled in 0.7.0) |
 | 14 | Retrigger with pitch | Edit, breakcore | As 13, gentle bends | As 13, steps up to 9 per retrigger | **Keep** (scaled in 0.7.0) |
-| 15 | Tape stop | Jungle/DnB staple | Rare (scaling 10). Lets go when a kick starts | Same | **Keep.** Rarity is right. Could stop faster at high intensity |
+| 15 | Tape stop | Jungle/DnB staple | Rare (scaling 10). Stops over 4–8 slices, often spins back up. Lets go when a kick starts | Stops over 1–2 slices; drag variation | **Keep** (scaled in 0.9.0) |
 | – | Gate (TAP held + sample knob, `FX_TIGHTEN`) | Not a BREAK effect: a manual control | Cuts every slice short after a set time | Same | **Keep as is.** A deliberate manual effect; checked on hardware, it is not the cause of the choppiness at high BREAK settings |
 | – | OTT | Production layer | Glue | Crushed | **Removed in 0.7.1.** On hardware it still made the output choppy during some effects. Compiled out (`ECTOCORE_OTT`); see the roadmap |
 
@@ -90,4 +90,11 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
   repeat output-rate stereo, while normal playback feeds it source-rate
   values. A repeat that spans the start or end of a stretch mixes the two.
   This is rare and only affects that one repeat.
+- **Tone levels.** The distortion and loss loudness gains (0.9.0) were
+  measured on one synthetic break. Real breaks with more or less headroom
+  may come out a little louder or quieter.
+- **Shared pitch envelope.** Pitch, tape stop and the tape stop's kick
+  release all move one envelope. A pitch effect pauses its steps while a
+  tape stop runs, and only the pitch effect that started it hands the
+  pitch back.
 - **Untested.** Nothing since 0.1.0 has been checked on hardware.
