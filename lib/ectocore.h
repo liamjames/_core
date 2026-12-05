@@ -1404,8 +1404,16 @@ void __not_in_flash_func(input_handling)() {
               // show the first 16 steps: dim = original slice, orange =
               // local edit, magenta = jump
               debounce_ws2812_set_wheel = debounce_ws2812_set_wheel_time;
+              SampleInfo *amen_si =
+                  metadata_ready(sel_bank_cur)
+                      ? banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]
+                      : NULL;
               for (uint8_t i = 0; i < 16; i++) {
-                switch (AmenTuring_kind(i)) {
+                switch (AmenTuring_kind(
+                    i, amen_si == NULL
+                           ? 0
+                           : AmenTuring_type(amen_si->slice_type, i,
+                                             amen_si->slice_num))) {
                   case AMEN_TURING_FAR:
                     WS2812_fill(ws2812, i, 255, 0, 140);
                     break;

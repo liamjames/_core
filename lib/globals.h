@@ -661,7 +661,8 @@ bool do_update_phase_from_beat_current() {
       // Amen knob: full-length Turing loop over the sample's slices
       slice = AmenTuring_slice(
           beat_current,
-          banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_num);
+          banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_num,
+          banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_type);
 #endif
     } else if (single_key_on >= 4 && mode_buttons16 == MODE_JUMP) {
       slice = (beat_current / 16) * 16 + (single_key_on - 4);
@@ -724,6 +725,33 @@ bool do_update_phase_from_beat_current() {
   jump_precedence = false;
   return true;
 }
+
+#ifdef INCLUDE_ECTOCORE
+// Drum tag (bit 1 kick, bit 2 snare; 0 if untagged) of slice `slice` of the
+// current sample.
+uint8_t slice_type_of(int32_t slice) {
+  if (!metadata_ready(sel_bank_cur)) return 0;
+  SampleInfo *si = banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
+  if (si == NULL || si->slice_num == 0) return 0;
+  return AmenTuring_type(si->slice_type, AmenTuring_wrap(slice, si->slice_num),
+                         si->slice_num);
+}
+
+// Drum tag of the slice that loop step `step` will play, mapped as
+// do_update_phase_from_beat_current maps it (one-off jumps aside).
+uint8_t slice_type_at_step(int32_t step) {
+  if (!metadata_ready(sel_bank_cur)) return 0;
+  SampleInfo *si = banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
+  if (si == NULL || si->slice_num == 0) return 0;
+  int32_t slice = step;
+  if (random_sequence_length > 0) {
+    slice = random_sequence_arr[AmenTuring_wrap(step, random_sequence_length)];
+  } else if (amen_turing_level > 0) {
+    slice = AmenTuring_slice(step, si->slice_num, si->slice_type);
+  }
+  return slice_type_of(slice);
+}
+#endif
 
 void key_do_jump_to_slice(int32_t slice, uint8_t sequencer_beat) {
   if(!metadata_ready(sel_bank_cur) || !audio_media_timer_allowed())return;

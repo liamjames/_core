@@ -84,6 +84,41 @@ uint8_t break_fx_beat_after_activated[16] = {
 };
 
 #ifdef INCLUDE_ECTOCORE
+// Drum weighting (fork). The slices' drum tags (slice_type: 1 kick, 2 snare,
+// 3 both) are read at every step:
+//   - a time stretch or tape stop is BREAK_KICK_DIVIDE times less likely to
+//     start on a kick slice; a stretch stays one slice if a kick comes next;
+//     a BREAK tape stop lets go at once when a kick slice starts;
+//   - the beat repeat (which loops what just played) is twice as likely
+//     right after a snare slice, the triplet beat repeat (which captures the
+//     next slice) twice as likely just before one.
+#define BREAK_SLICE_KICK 1
+#define BREAK_SLICE_SNARE 2
+#define BREAK_KICK_DIVIDE 8
+uint8_t break_slice_type_prev = 0;
+uint8_t break_slice_type_now = 0;
+uint8_t break_slice_type_next = 0;
+
+int32_t break_fx_drum_weight(uint8_t effect, int32_t chance) {
+  switch (effect) {
+    case 4:   // time stretch
+    case 15:  // tape stop
+      if (break_slice_type_now & BREAK_SLICE_KICK) {
+        return chance / BREAK_KICK_DIVIDE;
+      }
+      break;
+    case 5:  // triplet beat repeat
+      if (break_slice_type_next & BREAK_SLICE_SNARE) return chance * 2;
+      break;
+    case 7:  // beat repeat
+      if (break_slice_type_prev & BREAK_SLICE_SNARE) return chance * 2;
+      break;
+    default:
+      break;
+  }
+  return chance;
+}
+
 bool grimoire_rune_is_timestretch_only() {
   if (!grimoire_rune_effect[grimoire_rune][FX_TIMESTRETCH]) {
     return false;
@@ -234,7 +269,10 @@ void break_fx_toggle(uint8_t effect, bool on) {
         if (!sf->fx_active[FX_TIMESTRETCH]) {
           break_stretch_end = -1;
           break_stretch_skipped = 0;
-          break_stretch_slices = random_integer_in_range(1, 2);
+          // a second slice only if it is not a kick
+          break_stretch_slices = (break_slice_type_next & BREAK_SLICE_KICK)
+                                     ? 1
+                                     : random_integer_in_range(1, 2);
         }
 #endif
         sf->fx_active[FX_TIMESTRETCH] = true;
@@ -413,6 +451,26 @@ void break_fx_update() {
     return;
   }
   beat_did_activate = false;
+#ifdef INCLUDE_ECTOCORE
+  break_slice_type_prev = break_slice_type_now;
+  break_slice_type_now =
+      metadata_ready(sel_bank_cur)
+          ? slice_type_of(
+                banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]
+                    ->slice_current)
+          : 0;
+  break_slice_type_next = slice_type_at_step(beat_current + 1);
+  if ((break_slice_type_now & BREAK_SLICE_KICK) &&
+      break_fx_beat_activated[15] > 0) {
+    // a kick starts: the BREAK tape stop lets go now, and the pitch snaps
+    // back so the kick plays at normal speed
+    break_fx_beat_activated[15] = 0;
+    break_fx_toggle(15, false);
+    if (!sf->fx_active[FX_REPITCH]) {
+      Envelope2_reset(envelope_pitch, BLOCKS_PER_SECOND, 1.0, 1.0, 0.02);
+    }
+  }
+#endif
   uint16_t break_knob_set_point_scaled =
       (((break_knob_set_point * break_knob_set_point) / 1024) *
        break_knob_set_point) /
@@ -452,9 +510,12 @@ void break_fx_update() {
       break_fx_beat_after_activated[effect]--;
     } else if (grimoire_rune_effect[grimoire_rune][effect] == true) {
       // roll a die to see if the fx is activated
-      if (random_integer_in_range(0, 200) <
-          break_knob_set_point_scaled * break_fx_probability_scaling[effect] /
-              1024) {
+      int32_t chance = (int32_t)break_knob_set_point_scaled *
+                       break_fx_probability_scaling[effect] / 1024;
+#ifdef INCLUDE_ECTOCORE
+      chance = break_fx_drum_weight(effect, chance);
+#endif
+      if ((int32_t)random_integer_in_range(0, 200) < chance) {
         // activate the effect
         break_fx_toggle(effect, true);
       }
