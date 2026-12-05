@@ -50,6 +50,17 @@
 //     fall) lags the fast one at onsets, and the gap becomes a short boost
 //     (at most +3 dB) that puts back the punch compression squashes. It never
 //     cuts, so decays follow the compressor alone. No per-sample work.
+//   - Transient guard: transients are always kept. While a band is in an
+//     onset (its level ahead of the shaper's slow-attack copy), its gain is
+//     held so the hit comes out between its dry level (plus the shaper's
+//     boost) and 3 dB above it, after loudness compensation. Gain
+//     reduction left over from earlier, louder audio (a compression tail)
+//     cannot squash a new hit, and the lift of a quiet gap cannot make one
+//     burst. The guard fades in over the first 4 dB of the onset and back
+//     out as the onset settles, and the drive and soft clipper step aside
+//     in the same way. A dense, steady passage (a fast roll of the same
+//     slice) has no onsets left to guard: it is compressed as a whole, and
+//     the gain stays steady, so its hits keep their shape.
 //   - Loudness compensation: the dry and wet power are each averaged over
 //     ~0.75 s, and the wet is brought to the dry level (-18 .. +3 dB), so no
 //     setting is much louder than bypass. It adapts faster for ~0.3 s after
@@ -100,6 +111,8 @@ extern uint16_t break_knob_set_point;
 // transient shaper: ignore level wobble within 1.5 dB, limit the boost
 #define OTT_TS_DEAD OTT_DB(1.5f)
 #define OTT_TS_MAX OTT_DB(3.0f)
+// transient guard reaches full strength this far into an onset
+#define OTT_GUARD_RAMP OTT_DB(4.0f)
 // lookahead in frames (power of two)
 #define OTT_LOOK 128
 // hiss floor: soft knee width, and boost backoff below it (Q2, 4 = 1 dB/dB)
@@ -168,6 +181,7 @@ typedef struct {
   int32_t hold[3];  // Q16 log2: recent peak for the hiss floor
   int32_t g[3], dg[3];  // Q16 linear band gain and per-sample step
   int32_t drive_g, drive_dg;
+  int32_t tw, tw_dg;  // Q16 transient guard weight (strongest band), for drive
   int32_t mix, mix_step;  // Q16
   uint8_t ctl_count;
 } Ott;
@@ -364,6 +378,8 @@ static void Ott_reset_state(Ott *self) {
   self->comp = 0;
   self->comp_g = 65536;
   self->comp_dg = 0;
+  self->tw = 0;
+  self->tw_dg = 0;
   // start the envelopes at the downward threshold (neutral-ish)
   // Ott_exp2 is 2^(q/256 + 16); shift up to 2^(down_th/256 + 28)
   uint32_t e = (uint32_t)Ott_exp2(self->tgt.down_th) << (OTT_FS_LOG2 - 16);
@@ -441,6 +457,7 @@ static void Ott_control(Ott *self) {
   }
 
   int32_t L_max = -32 * 256;
+  int32_t w_max = 0;  // strongest transient guard, Q8
   for (int b = 0; b < 3; b++) {
     uint8_t atk = c->atk_shift > ott_atk_min[b] ? c->atk_shift : ott_atk_min[b];
     uint8_t rel = ott_rel_base[b] + c->rel_shift;
@@ -492,13 +509,20 @@ static void Ott_control(Ott *self) {
     }
     // transient shaper: boost by how far the level is ahead of its
     // slow-attack copy
-    {
-      int32_t D = L - (self->slow[b] >> 8);
-      if (D > OTT_TS_DEAD) {
-        int32_t ts = ((D - OTT_TS_DEAD) * c->ts_att[b]) >> 8;
-        if (ts > OTT_TS_MAX) ts = OTT_TS_MAX;
-        gd += ts;
-      }
+    int32_t D = L - (self->slow[b] >> 8);
+    if (D > OTT_TS_DEAD) {
+      int32_t ts = ((D - OTT_TS_DEAD) * c->ts_att[b]) >> 8;
+      if (ts > OTT_TS_MAX) ts = OTT_TS_MAX;
+      gd += ts;
+      // transient guard: hold the gain, after loudness compensation,
+      // between the dry level plus the shaper's boost and 3 dB above dry
+      int32_t w = ((D - OTT_TS_DEAD) << 8) / OTT_GUARD_RAMP;
+      if (w > 256) w = 256;
+      int32_t lo = -self->comp + ts;
+      int32_t hi = -self->comp + OTT_TS_MAX;
+      int32_t gg = gd < lo ? lo : (gd > hi ? hi : gd);
+      gd += ((gg - gd) * w) >> 8;
+      if (w > w_max) w_max = w;
     }
     int32_t gt = Ott_exp2(gd);
     if (!self->gains_valid) self->g[b] = gt;
@@ -510,6 +534,11 @@ static void Ott_control(Ott *self) {
     drive_q -= (c->floor - L_max) * 2;
     if (drive_q < 0) drive_q = 0;
   }
+  // the drive steps aside for transients
+  drive_q = (drive_q * (256 - w_max)) >> 8;
+  int32_t tw_t = w_max << 8;
+  if (!self->gains_valid) self->tw = tw_t;
+  self->tw_dg = (tw_t - self->tw) >> OTT_CTL_SHIFT;
   int32_t drive_t = Ott_exp2(drive_q);
   if (!self->gains_valid) self->drive_g = drive_t;
   self->drive_dg = (drive_t - self->drive_g) >> OTT_CTL_SHIFT;
@@ -650,6 +679,7 @@ void Ott_process(Ott *self, int32_t *samples, uint16_t num_samples) {
 
     self->drive_g += self->drive_dg;
     self->comp_g += self->comp_dg;
+    self->tw += self->tw_dg;
     bool drive = self->cur.drive > 0 || self->drive_g > 65536;
     self->mix += self->mix_step;
     if (self->mix < 0) self->mix = 0;
@@ -659,7 +689,10 @@ void Ott_process(Ott *self, int32_t *samples, uint16_t num_samples) {
     for (int c = 0; c < 2; c++) {
       int64_t w = wet[c];
       if (drive) {
-        w = Ott_softclip((w * self->drive_g) >> 16);
+        // soft clip, faded out by the transient guard
+        int64_t wd = (w * self->drive_g) >> 16;
+        int64_t sc = Ott_softclip(wd);
+        w = sc + (((wd - sc) * self->tw) >> 16);
       }
       // loudness: measure dry and wet, then bring the wet to the dry level
       int32_t d16 = dry[c] >> 16;
