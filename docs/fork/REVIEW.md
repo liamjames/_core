@@ -39,7 +39,7 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 | 5 | Triplet beat repeat (fork) | Edit, jungle fills | Full-size triplets, 2 slices 42 % | Smaller triplets (halved, quartered), 2 slices up to 78 % | **Keep** (scaled in 0.7.0) |
 | 6 | Comb | Metallic tone | Same as fully right | Same | **Rethink:** not a jungle idiom. Confine to the breakcore zone, or replace with a rhythmic effect |
 | 7 | Beat repeat | Edit | 1/4 to 1/16 loops, 1–2 slices | 1/16 to 1/64 loops, up to 8 slices | **Keep** (scaled in 0.7.0) |
-| 8 | Slice tunnel (fork, reverb slot) | Edit (break swap) | One slice from another sample, then back | Same | **Keep.** It is momentary and returns, so it stays BREAK rather than Amen. Could tunnel more often or for two slices at high intensity |
+| 8 | Slice tunnel (fork, reverb slot) | Edit (break swap) | One slice from another sample, then back | Same | **Keep.** It is momentary and returns, so it stays BREAK rather than Amen. 0.8.1 keeps its hits when switching in and out. Could tunnel more often or for two slices at high intensity |
 | 9 | Autopan | Stereo movement | Pans 2–8 beats | Same | **Rethink:** neither jungle nor breakcore, and inaudible on a mono rig. Replace with a transient-preserving rhythmic effect, not a gate (see the gate row) |
 | 10 | Pitch down | Jungle staple | Random depth | Same | **Retune:** depth from intensity. It also silently does nothing outside 120–180 BPM, which is wrong for slow or very fast breaks |
 | 11 | Pitch up | Breakcore-ish | Same as fully right | Same | **Retune:** mostly a breakcore effect; same tempo dead zone |

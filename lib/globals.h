@@ -149,6 +149,9 @@ uint8_t slice_tunnel_target = 0;
 int16_t slice_tunnel_saved_beat = 0;
 uint16_t slice_tunnel_original_slices = 1;
 int16_t slice_tunnel_resume_beat = -1;
+// fork 0.8.1: the original sample's slice to land on when the tunnel
+// returns (-1: map the jump proportionally); see slice_switch_phase
+volatile int16_t slice_tunnel_switch_slice = -1;
 uint8_t random_sequence_length = 0;
 uint8_t random_sequence_arr[64];
 void regenerate_random_sequence_arr() {

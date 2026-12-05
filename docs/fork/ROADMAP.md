@@ -43,6 +43,11 @@ Each item traces back to a verdict in [REVIEW.md](REVIEW.md) or a principle in
 - [x] Balance snare snapping against kick insertion fully right
       (`dev/fork-sim/amen3.py`).
 
+## 0.8.1: slice tunnel fades
+
+- [x] Sample switches on a slice jump land on a slice start with short
+      fades, so the tunnel keeps its hits in and out.
+
 ## 0.9.0: BREAK tone effects scale with intensity
 
 - [ ] Distortion (0) and loss (1): amount from `break_lerp`, nothing harsh

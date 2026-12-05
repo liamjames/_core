@@ -4,6 +4,21 @@ All versions are on core 8.1.0 and none is hardware-verified yet (no
 `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.8.1
+
+- **Slice tunnel keeps its hits.** A sample switch used to fade the old
+  sample out over one 10 ms block. It then faded the new sample in over the
+  next block, starting part way into a slice. The tunnelled slice lost its
+  hit, the level dipped for 20 ms, and the return lost the next hit too.
+- Now a switch that arrives with a slice jump happens in that same block.
+  It lands on a slice start of the new sample and crossfades from the old
+  sample with the short jump fades (`lib/slice_fade.h`). This covers the
+  tunnel's way in and back, and sample changes that fall on a step.
+- The way back lands on the original's exact slice, its Amen step when the
+  Amen knob is on, instead of a rounded one.
+- Switches that do not fall on a jump (mid-slice sample changes, or during
+  time stretch) keep the old two-block fade, as they start mid-sound.
+
 ## 0.8.0
 
 - **Amen groove evolution** (`lib/amen_turing.h`, model

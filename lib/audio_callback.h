@@ -135,6 +135,34 @@ void __not_in_flash_func(process_source_fx)(int16_t *values,
 uint32_t sine_wave_counter = 0;
 #endif
 
+#ifdef INCLUDE_ECTOCORE
+// Fork 0.8.1: where a slice jump lands when the sample switches in the same
+// block (sample `sample` of bank `bank` is about to open). The tunnel's
+// return names the original's slice; otherwise the published slice of the
+// old sample (found from phase_new) maps to the same relative slice of the
+// new one. -1 if the jump is not a slice start (switch the old way).
+static int32_t slice_switch_phase(uint8_t bank, uint8_t sample) {
+  SampleInfo *o = banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
+  SampleInfo *nw = banks[bank]->sample[sample].snd[FILEZERO];
+  if (o == NULL || nw == NULL || o->slice_num == 0 || nw->slice_num == 0) {
+    return -1;
+  }
+  int32_t s = slice_tunnel_switch_slice;
+  if (s < 0 || s >= nw->slice_num) {
+    int32_t target = phase_new;
+    s = -1;
+    for (uint16_t i = 0; i < o->slice_num; i++) {
+      if ((phase_forward ? o->slice_start[i] : o->slice_stop[i]) == target) {
+        s = (int32_t)i * nw->slice_num / o->slice_num;
+        break;
+      }
+    }
+    if (s < 0) return -1;
+  }
+  return phase_forward ? nw->slice_start[s] : nw->slice_stop[s];
+}
+#endif
+
 static void __not_in_flash_func(zeptocore_render_audio)() {
   // A foreground control can update the pending selection during a render.
   // Use one bounded snapshot for every lookup/open in this block.
@@ -158,6 +186,8 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 #ifdef INCLUDE_ECTOCORE
   // a phase change was applied in this block (lib/slice_fade.h)
   bool phase_jumped = false;
+  // >= 0: the sample switches in this block and lands here (0.8.1)
+  int32_t switch_phase = -1;
 #endif
   bool clock_restart_block = false;
   clock_t startTime = time_us_64();
@@ -395,8 +425,35 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
     fil_current_change = sel_bank_next!=audio_next_bank || sel_sample_next!=audio_next_sample;
     if (fil_current_change_force || sel_bank_cur != audio_next_bank ||
         sel_sample_cur != audio_next_sample) {
-      do_open_file_ready = true;
-      do_fade_out = true;
+#ifdef INCLUDE_ECTOCORE
+      // Fork 0.8.1: a switch that arrives with a slice jump (the slice
+      // tunnel in and back, sample changes on a step) switches in this
+      // block, on a slice start of the new sample, with the short jump
+      // fades (lib/slice_fade.h). Otherwise the old sample fades out for a
+      // block and the new one fades in for another, part way into a slice.
+      switch_phase = -1;
+      if (!do_open_file && phase_change && !realtime_stretch_is_active()) {
+        switch_phase = slice_switch_phase(
+            audio_next_bank,
+            audio_next_sample % banks[audio_next_bank]->num_samples);
+      }
+      if (switch_phase >= 0) {
+        uint16_t n_old =
+            banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_num;
+        uint16_t n_new =
+            banks[audio_next_bank]
+                ->sample[audio_next_sample % banks[audio_next_bank]->num_samples]
+                .snd[FILEZERO]
+                ->slice_num;
+        if (n_old > 0) beat_current = beat_current * n_new / n_old;
+        do_open_file = true;
+        slice_tunnel_switch_slice = -1;  // used
+      } else
+#endif
+      {
+        do_open_file_ready = true;
+        do_fade_out = true;
+      }
       fil_current_change_force = false;
       // printf("[audio_callback] do_fade_out, readying do_open_file_ready\n");
     }
@@ -553,6 +610,10 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 #endif
     phases[1] = phases[0];  // old phase
     phases[0] = phase_new;
+#ifdef INCLUDE_ECTOCORE
+    // switching sample in this block: the jump lands in the new file
+    if (switch_phase >= 0) phases[0] = switch_phase;
+#endif
     CL_CALL(cl_applied(phases[0]));
     phase_change = false;
 #ifdef INCLUDE_ECTOCORE

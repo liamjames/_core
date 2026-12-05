@@ -41,6 +41,7 @@ static void ecto_emit_trigger(void) {
 // the slice it would have reached. Returns true while it owns the selection.
 static bool slice_tunnel_step(bool stretching) {
   slice_tunnel_resume_beat = -1;
+  slice_tunnel_switch_slice = -1;
   if (slice_tunnel_state == SLICE_TUNNEL_ARMED) {
     uint8_t bank = sel_bank_cur;
     if (stretching || fil_current_change || fil_current_change_force ||
@@ -88,6 +89,18 @@ static bool slice_tunnel_step(bool stretching) {
     int32_t total = slice_tunnel_original_slices;
     int32_t resume = slice_tunnel_saved_beat + (phase_forward ? 2 : -2);
     resume = ((resume % total) + total) % total;
+    // The audio worker lands the switch back on this slice of the original
+    // (its Amen loop step, if the Amen knob is on), so the hit is exact.
+    {
+      SampleInfo *orig =
+          banks[slice_tunnel_bank]->sample[slice_tunnel_original].snd[FILEZERO];
+      int32_t s = resume;
+      if (orig != NULL && random_sequence_length == 0 &&
+          amen_turing_level > 0 && orig->slice_num > 0) {
+        s = AmenTuring_slice(resume, orig->slice_num, orig->slice_type);
+      }
+      slice_tunnel_switch_slice = (int16_t)s;
+    }
     uint16_t playing =
         banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_num;
     if (playing > 0 && playing != total) {
