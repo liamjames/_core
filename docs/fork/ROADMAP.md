@@ -23,6 +23,11 @@ Each item traces back to a verdict in [REVIEW.md](REVIEW.md) or a principle in
 - [x] Compile the OTT out (`ECTOCORE_OTT` in `lib/ott.h`). It made the
       output choppy during some effects.
 
+## 0.7.2: short fades on jumps
+
+- [x] Slice jumps, beat repeat and triplet repeat fade over 0.7–1.5 ms
+      instead of 10 ms, so retriggered hits keep their attacks.
+
 ## 0.8.0: AMEN groove evolution
 
 - [ ] **Kick insertion.** From about 12 o'clock, changed steps next to
@@ -62,6 +67,9 @@ Each item traces back to a verdict in [REVIEW.md](REVIEW.md) or a principle in
 ## 0.11.0: OTT rework
 
 Bring the OTT back only once it passes a listening test on the module.
+0.7.2 found that the slow crossfades on jumps, not the OTT, made
+stutters sound compressed. So first build 0.7.2 with `ECTOCORE_OTT`
+defined and listen again. The OTT may be fine as it is.
 
 - [ ] **Find the choppiness first.** Record the output with the OTT on and
       off, under each effect (retriggers and extreme bursts, beat repeat,

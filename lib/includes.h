@@ -79,6 +79,7 @@ bool is_arcade_box = false;
 #if SAMPLES_PER_BUFFER == 441
 #include "crossfade4_441.h"
 #endif
+#include "slice_fade.h"
 //
 #include "bitcrush.h"
 #include "fuzz.h"

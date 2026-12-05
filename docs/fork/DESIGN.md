@@ -20,6 +20,9 @@ document. [ROADMAP.md](ROADMAP.md) lists the planned work, and
    its dry level, apart from what the effect itself deliberately does, such as
    a filter. No gating, no clicks, no compression tail that squashes the next
    hit. Any compressor or dynamics stage must prove this in a model first.
+   Fades at a jump (retrigger, repeat, slice change) are short: about 0.7 ms
+   in and 1.5 ms out, never a whole 10 ms audio block (see
+   `lib/slice_fade.h`).
 3. **Loudness neutral.** Any setting stays within about 1 dB of bypass on
    average. Turning a knob up makes things more extreme, not louder.
 4. **One direction per knob.** Turning a knob further right only ever adds

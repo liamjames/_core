@@ -26,6 +26,21 @@
 #endif
 #include "stdbool.h"
 
+// Crossfade into and out of the repeat. Upstream fades linearly over a whole
+// 441-frame block (10 ms), which cost the hit after a repeat ~12 dB of its
+// attack in the model (dev/fork-sim/xfade.py). On the Ectocore fork it is
+// 32 frames (0.7 ms), so the first repeated hit and the hit after the repeat
+// keep their attacks (see lib/slice_fade.h). The loop points sit on zero
+// crossings, so the repeat itself needs no fade.
+#ifdef INCLUDE_ECTOCORE
+#define BEATREPEAT_FADE 32
+#define BEATREPEAT_LINE(i) \
+  crossfade3_line[((i) * (CROSSFADE3_LIMIT - 1)) / (BEATREPEAT_FADE - 1)]
+#else
+#define BEATREPEAT_FADE CROSSFADE3_LIMIT
+#define BEATREPEAT_LINE(i) crossfade3_line[i]
+#endif
+
 typedef struct BeatRepeat {
   // buffer for holding original samples
   int16_t ringbuffer[BEATREPEAT_RINGBUFFER_SIZE];
@@ -52,8 +67,8 @@ BeatRepeat *BeatRepeat_malloc() {
   self->repeat_start = -1;
   self->repeat_end = -1;
   self->repeat_index = 0;
-  self->crossfade_in = CROSSFADE3_LIMIT;
-  self->crossfade_out = CROSSFADE3_LIMIT;
+  self->crossfade_in = BEATREPEAT_FADE;
+  self->crossfade_out = BEATREPEAT_FADE;
 
   self->zerocrossings_index = 0;
   for (int i = 0; i < BEATREPEAT_ZEROCROSSING_SIZE; i++) {
@@ -69,25 +84,25 @@ void BeatRepeat_process(BeatRepeat *self, int16_t *samples,
     // do beat repeat
     if (self->repeat_start > -1 && self->repeat_end > -1) {
       int16_t sample2 = self->ringbuffer[self->repeat_index];
-      if (self->crossfade_in < CROSSFADE3_LIMIT) {
+      if (self->crossfade_in < BEATREPEAT_FADE) {
         sample = q16_16_fp_to_int16(
-            q16_16_multiply(crossfade3_line[self->crossfade_in],
+            q16_16_multiply(BEATREPEAT_LINE(self->crossfade_in),
                             q16_16_int16_to_fp(sample)) +
-            q16_16_multiply(Q16_16_1 - crossfade3_line[self->crossfade_in],
+            q16_16_multiply(Q16_16_1 - BEATREPEAT_LINE(self->crossfade_in),
                             q16_16_int16_to_fp(sample2)));
         self->crossfade_in++;
-      } else if (self->crossfade_out < CROSSFADE3_LIMIT) {
+      } else if (self->crossfade_out < BEATREPEAT_FADE) {
         sample = q16_16_fp_to_int16(
-            q16_16_multiply(Q16_16_1 - crossfade3_line[self->crossfade_out],
+            q16_16_multiply(Q16_16_1 - BEATREPEAT_LINE(self->crossfade_out),
                             q16_16_int16_to_fp(sample)) +
-            q16_16_multiply(crossfade3_line[self->crossfade_out],
+            q16_16_multiply(BEATREPEAT_LINE(self->crossfade_out),
                             q16_16_int16_to_fp(sample2)));
         self->crossfade_out++;
-        if (self->crossfade_out == CROSSFADE3_LIMIT) {
+        if (self->crossfade_out == BEATREPEAT_FADE) {
           self->repeat_start = -1;
           self->repeat_end = -1;
-          self->crossfade_in = CROSSFADE3_LIMIT;
-          self->crossfade_out = CROSSFADE3_LIMIT;
+          self->crossfade_in = BEATREPEAT_FADE;
+          self->crossfade_out = BEATREPEAT_FADE;
         }
       } else {
         sample = sample2;
@@ -122,7 +137,7 @@ void BeatRepeat_repeat(BeatRepeat *self, int16_t num_samples) {
   // fprintf(stderr, "repeat %d\n", num_samples);
   if (num_samples == 0) {
     if (self->repeat_start > -1 && self->repeat_end > -1) {
-      self->crossfade_in = CROSSFADE3_LIMIT;
+      self->crossfade_in = BEATREPEAT_FADE;
       self->crossfade_out = 0;
     }
     return;
@@ -131,7 +146,7 @@ void BeatRepeat_repeat(BeatRepeat *self, int16_t num_samples) {
     return;
   }
   self->crossfade_in = 0;
-  self->crossfade_out = CROSSFADE3_LIMIT;
+  self->crossfade_out = BEATREPEAT_FADE;
 
   self->repeat_end = self->zerocrossings[self->zerocrossings_index - 1];
   // find the first repeat_start that exceeds the requested num_samples

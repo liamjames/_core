@@ -13,5 +13,6 @@ this folder, for example `python tg.py`.
 | `tg.py` | The OTT transient guard against the break: hit level against dry |
 | `amen.py`, `amen2.py` | `lib/amen_turing.h`: nested Turing loops, kick protection, snare snapping |
 | `burst.py` | `lib/tripletrepeat.h`: the burst control path, block by block |
+| `xfade.py` | The playback crossfade on slice jumps and the beat repeat fades, against each hit's attack |
 
 Keep a model in step with its C header when either changes.

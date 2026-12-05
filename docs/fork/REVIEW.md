@@ -71,8 +71,13 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 - **Transient data.** It is limited to 16 per lane (kick, snare, other).
   Slices in long samples may have none recorded, so they never count as
   tight.
-- **OTT models were not enough.** The Python models passed the OTT, but
-  the module still sounded choppy. Effects that change level or timing
-  (retriggers, beat repeats, tape stop) need a listening test, not just a
-  model.
+- **Model the whole path.** The OTT was blamed for the compressed sound on
+  stutters, but the cause was the playback engine's 10 ms crossfade on
+  every jump (fixed in 0.7.2). The OTT models only ever saw the dry break.
+  Model an effect together with the engine around it, and still listen on
+  hardware.
+- **Short fades and clicks.** The 0.7–1.5 ms fades can tick when they cut a
+  loud low note mid-cycle. The model puts the worst case at +3.8 dB over
+  the note's own largest step. If ticks are audible, lengthen the fade-out
+  first and leave the fade-in short.
 - **Untested.** Nothing since 0.1.0 has been checked on hardware.

@@ -36,6 +36,10 @@
 // Per-repeat declick ramp and dry/wet ramp, in frames.
 #define TRIPLETREPEAT_FADE 48
 #define TRIPLETREPEAT_MIX_STEPS 256
+// dry/wet ramp per frame: 256 / 8 = 32 frames (0.7 ms; was 256 frames), so
+// the first repeat and the slice after the burst keep their attacks
+// (lib/slice_fade.h)
+#define TRIPLETREPEAT_MIX_RATE 8
 
 enum {
   TRIPLETREPEAT_OFF = 0,
@@ -334,9 +338,11 @@ static void __not_in_flash_func(TripletRepeat_run)(TripletRepeat *self,
     // Dry/wet ramp: in once looping, out when the burst is over.
     bool want_wet = self->state == TRIPLETREPEAT_LOOP && !self->releasing;
     if (want_wet) {
-      if (self->mix < TRIPLETREPEAT_MIX_STEPS) self->mix++;
+      self->mix += TRIPLETREPEAT_MIX_RATE;
+      if (self->mix > TRIPLETREPEAT_MIX_STEPS) self->mix = TRIPLETREPEAT_MIX_STEPS;
     } else if (self->mix > 0) {
-      self->mix--;
+      self->mix -= TRIPLETREPEAT_MIX_RATE;
+      if (self->mix < 0) self->mix = 0;
     }
     if (wet_valid && self->mix > 0) {
       int32_t m = self->mix;

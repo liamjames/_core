@@ -4,6 +4,22 @@ All versions are on core 8.1.0 and none is hardware-verified yet (no
 `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.7.2
+
+- Retriggered hits keep their attacks. Every jump to a slice (sequencer
+  step, retrigger, extreme burst) used to crossfade over a whole 10 ms audio
+  block. Each repeated hit faded in slowly under the tail of the one before,
+  which sounded like heavy compression. The model put the loss at up to
+  9.5 dB in a snare's first millisecond. Jumps now fade in over 0.7 ms and
+  the old slice fades out over 1.5 ms (`lib/slice_fade.h`). Hits stay within
+  1 dB of dry.
+- **Beat repeat:** the fades into and out of the repeat go from 10 ms to
+  0.7 ms. The old exit fade cost the hit after a repeat about 12 dB.
+- **Triplet repeat:** the dry/wet ramp goes from 5.8 ms to 0.7 ms.
+- Model: `dev/fork-sim/xfade.py`.
+- This, not the OTT, is the likely cause of the compressed sound on
+  stutters. The OTT stays off for now.
+
 ## 0.7.1
 
 - The OTT is switched off. On hardware it still made the output choppy

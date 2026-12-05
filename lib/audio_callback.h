@@ -155,6 +155,10 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
   bool do_crossfade = false;
   bool do_fade_out = false;
   bool do_fade_in = false;
+#ifdef INCLUDE_ECTOCORE
+  // a phase change was applied in this block (lib/slice_fade.h)
+  bool phase_jumped = false;
+#endif
   bool clock_restart_block = false;
   clock_t startTime = time_us_64();
   audio_buffer_t *buffer = take_audio_buffer(ap, false);
@@ -544,6 +548,9 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 
   if (phase_change) {
     do_crossfade = true;
+#ifdef INCLUDE_ECTOCORE
+    phase_jumped = true;
+#endif
     phases[1] = phases[0];  // old phase
     phases[0] = phase_new;
     CL_CALL(cl_applied(phases[0]));
@@ -735,6 +742,11 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
       array_resample_linear441(values, samples_to_read, 1);
 
       for (uint16_t i = 0; i < buffer->max_sample_count; i++) {
+#ifdef INCLUDE_ECTOCORE
+        // short fades on slice jumps keep retriggered attacks
+        newArray[i] = slice_fade(newArray[i], i, head, do_crossfade,
+                                 do_fade_in, do_fade_out, phase_jumped);
+#else
         if (do_crossfade && !do_fade_in) {
           if (head == 0) {
             newArray[i] = crossfade3_in(newArray[i], i, CROSSFADE3_COS);
@@ -746,6 +758,7 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
         } else if (do_fade_in) {
           newArray[i] = crossfade3_in(newArray[i], i, CROSSFADE3_COS);
         }
+#endif
 
         if (first_loop) {
           samples[i * 2 + 0] =
@@ -779,6 +792,11 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
             samples[i * 2 + channel] = 0;
           }
 
+#ifdef INCLUDE_ECTOCORE
+          // short fades on slice jumps keep retriggered attacks
+          newArray[i] = slice_fade(newArray[i], i, head, do_crossfade,
+                                   do_fade_in, do_fade_out, phase_jumped);
+#else
           if (do_crossfade && !do_fade_in) {
             if (head == 0) {
               newArray[i] = crossfade3_in(newArray[i], i, CROSSFADE3_COS);
@@ -790,6 +808,7 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
           } else if (do_fade_in) {
             newArray[i] = crossfade3_in(newArray[i], i, CROSSFADE3_COS);
           }
+#endif
           samples[i * 2 + channel] +=
               q16_16_multiply(((int32_t)newArray[i]) << 16, vol_main);
         }
