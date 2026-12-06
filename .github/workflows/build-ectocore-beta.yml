@@ -7,11 +7,6 @@ on:
     branches: [ectocore-beta-8.1.0]
     tags: ["fx-v*"]
   workflow_dispatch:
-    inputs:
-      ott:
-        description: "Listening build with the OTT on (ECTOCORE_OTT, see lib/ott.h)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -36,10 +31,6 @@ jobs:
             v="fx-v${fork}_core-${core}"
           else
             v="fx-v${fork}-dev.${GITHUB_SHA::7}_core-${core}"
-          fi
-          # a listening build with the OTT compiled in is marked _ott
-          if [ "${{ inputs.ott }}" = "true" ]; then
-            v="${v}_ott"
           fi
           echo "FIRMWARE_VERSION=${v}" >> "$GITHUB_ENV"
           echo "Firmware version: ${v}"
@@ -84,11 +75,6 @@ jobs:
           cmake -DPICO_SDK_PATH="$GITHUB_WORKSPACE/pico-sdk" -P lib/cmake/patch_tinyusb.cmake
       - name: Set PICO_SDK_PATH
         run: echo "PICO_SDK_PATH=$GITHUB_WORKSPACE/pico-sdk" >> $GITHUB_ENV
-      - name: Turn the OTT on (listening build)
-        if: ${{ inputs.ott }}
-        run: |
-          sed -i 's|^// #define ECTOCORE_OTT 1$|#define ECTOCORE_OTT 1|' lib/ott.h
-          grep -q '^#define ECTOCORE_OTT 1$' lib/ott.h
       - name: Build ectocore_beta_hardware.uf2
         run: |
           mkdir -p dist

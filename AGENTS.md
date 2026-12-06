@@ -45,8 +45,10 @@ This is a fork of the upstream `_core` firmware. Fork work lives on branch
   web tool checks it.
 - **Standing decisions:**
   - voice clips stay off in the BETA build;
-  - the OTT is switched off in the default build (`ECTOCORE_OTT`
-    undefined in `lib/ott.h`) until it passes the roadmap's listening
-    test. Do not define it without the owner's go-ahead; for listening,
-    run the CI workflow with `-f ott=true`. It never turns a hit down,
-    nothing in it is rolled at random, and it ignores the grimoire runes.
+  - the OTT is on (`ECTOCORE_OTT` in `lib/ott.h`, since 0.11.1, after a
+    listen on the module). It never turns a hit down, nothing in it is
+    rolled at random, and it ignores the grimoire runes. Any change to it
+    needs a model run (`dev/fork-sim/ott5.py`) and a listen before it
+    ships;
+  - Comb (BREAK effect 6) stays as it is (the owner's decision after
+    0.10.0).

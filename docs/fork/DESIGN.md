@@ -124,8 +124,7 @@ transients or breaks the pulse at high settings is a bug, not character.
 - **Bounds.** Every edit is one or two slices, or a clock-quantised length,
   and rejoins the pattern. Rhythmic edits run a beat or two at 10 o'clock
   and up to a bar fully right.
-- **OTT** (rebuilt in 0.11.0, off in the default build until it passes a
-  listening test, see the roadmap) is the BREAK knob's production layer: a
+- **OTT** (rebuilt in 0.11.0, on since 0.11.1) is the BREAK knob's production layer: a
   two-band upward compressor that lifts the material between hits, gently
   at jungle settings and hard at breakcore settings. It never turns a hit
   down (principle 2). It cannot be loudness neutral without turning the

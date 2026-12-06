@@ -37,7 +37,7 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 | 3 | Filter | Jungle staple | Sweeps over 1–2 slices, gentle cutoffs, low resonance | Lower cutoffs, more resonance, ramps and a rhythmic wah | **Retuned in 0.9.0** |
 | 4 | Time stretch | Edit | 1–2 slices, avoids kicks, 2–4x | 8–16x, can slow further on the second slice | **Keep** (scaled in 0.9.0) |
 | 5 | Triplet beat repeat (fork) | Edit, jungle fills | Full-size triplets, 2 slices 42 % | Smaller triplets (halved, quartered), 2 slices up to 78 % | **Keep** (scaled in 0.7.0) |
-| 6 | Comb | Metallic tone | Narrow spread, low feedback | Wide spread, more feedback; pitch glides per step | **Rethink:** not a jungle idiom. Confine to the breakcore zone, or replace with a rhythmic effect. Varied in 0.9.0 |
+| 6 | Comb | Metallic tone | Narrow spread, low feedback | Wide spread, more feedback; pitch glides per step | **Keep** (decided by ear after 0.10.0). Not a jungle idiom, but it stays as varied in 0.9.0 |
 | 7 | Beat repeat | Edit | 1/4 to 1/16 loops, 1–2 slices | 1/16 to 1/64 loops, up to 8 slices; accelerating rolls (0.9.0) | **Keep** (scaled in 0.7.0). 0.8.2 fixed it running on both playback streams of a slice jump (doubled hits, skipping loops), which is the likely cause of the choppiness at high BREAK settings |
 | 8 | Slice tunnel (fork, reverb slot) | Edit (break swap) | One slice from another sample, then back | Same | **Keep.** It is momentary and returns, so it stays BREAK rather than Amen. 0.8.1 keeps its hits when switching in and out. Could tunnel more often or for two slices at high intensity |
 | 9 | Rhythmic edits (fork, autopan slot) | Edit, jungle to breakcore | Swing, doubles, skips and ghost snares over a beat or two | Half time, double speed and regroups in threes up to a bar | **New in 0.10.0.** Replaces the autopan. Every hit stays whole; jumps are pre-rolled so they land without flams |
@@ -48,7 +48,7 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 | 14 | Retrigger with pitch | Edit, breakcore | As 13, gentle bends | As 13, steps up to 9 per retrigger | **Keep** (scaled in 0.7.0) |
 | 15 | Tape stop | Jungle/DnB staple | Rare (scaling 10). Stops over 4–8 slices, often spins back up. Lets go when a kick starts | Stops over 1–2 slices; drag variation | **Keep** (scaled in 0.9.0) |
 | – | Gate (TAP held + sample knob, `FX_TIGHTEN`) | Not a BREAK effect: a manual control | Cuts every slice short after a set time | Same | **Keep as is.** A deliberate manual effect; checked on hardware, it is not the cause of the choppiness at high BREAK settings |
-| – | OTT | Production layer | Tails and ghost notes lifted about 1 dB | Lifted about 5 dB, up to 18 dB in gaps | **Rebuilt in 0.11.0** as a two-band upward compressor that never turns a hit down. Still off in the default build: listen to the `_ott` build first (see the roadmap) |
+| – | OTT | Production layer | Tails and ghost notes lifted about 1 dB | Lifted about 5 dB, up to 18 dB in gaps | **Rebuilt in 0.11.0** as a two-band upward compressor that never turns a hit down. On by default since 0.11.1, after a listen on the module |
 
 ## AMEN knob
 
@@ -109,6 +109,5 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
   louder fully right, and after a second or more without hits it starts to
   lift hiss (about 4 dB after 1.7 s in the model). A noisy sample may need
   less depth than the model suggests.
-- **Untested.** 0.9.0 and 0.10.0 were listened to on the module (no bugs
-  heard). The 0.11.0 OTT has not been heard. Nothing is tagged as
-  hardware-verified.
+- **Untested.** 0.9.0, 0.10.0 and the 0.11.0 OTT were listened to on the
+  module (no bugs heard). Nothing is tagged as hardware-verified.

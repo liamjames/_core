@@ -41,7 +41,6 @@ versions:
 |---|---|
 | Any commit (manual run) | `ectocore_beta_hardware_fx-v0.7.0-dev.<sha7>_core-8.1.0` |
 | Tag `fx-v0.7.0` | `ectocore_beta_hardware_fx-v0.7.0_core-8.1.0` |
-| Manual run with the `ott` input (OTT on, for listening) | `ectocore_beta_hardware_fx-v0.11.0-dev.<sha7>_core-8.1.0_ott` |
 
 - **A `-dev.<sha>` build** is a build of that commit. It has not been tested
   on hardware.
@@ -53,5 +52,4 @@ Start a build:
 
 ```
 gh workflow run build-ectocore-beta.yml --repo liamjames/_core --ref <branch>
-gh workflow run build-ectocore-beta.yml --repo liamjames/_core --ref <branch> -f ott=true
 ```

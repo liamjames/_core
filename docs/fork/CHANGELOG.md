@@ -4,6 +4,13 @@ All versions are on core 8.1.0 and none is hardware-verified yet (no
 `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.11.1
+
+- **The OTT is on in the default build.** The 0.11.0 listening build had no
+  audible bugs on the module. The listening-build option in CI is gone.
+- **Comb (BREAK effect 6) stays as it is** (the 0.9.0 variations), decided
+  by ear on the module.
+
 ## 0.11.0
 
 - **The OTT is rebuilt, and still off in the default build.** It stays

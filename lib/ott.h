@@ -46,10 +46,9 @@
 #ifndef OTT_LIB
 #define OTT_LIB 1
 
-// Off until it passes a listening test on the module (docs/fork/ROADMAP.md,
-// 0.11.0). The CI workflow makes a listening build with it on (run it with
-// the "ott" input). Off, it uses no RAM or CPU and adds no latency.
-// #define ECTOCORE_OTT 1
+// On since 0.11.1, after a listening test on the module. Comment it out to
+// build without it: then it uses no RAM or CPU and adds no latency.
+#define ECTOCORE_OTT 1
 
 #if defined(INCLUDE_ECTOCORE) && defined(ECTOCORE_OTT)
 

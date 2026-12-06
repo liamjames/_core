@@ -105,8 +105,9 @@ break. Every hit stays whole.
 - [x] Listen on the module at 10 o'clock, 2 o'clock and fully right: the
       edits in time, no flams or clicks, the ghost notes quiet but heard.
       No bugs heard on 0.10.0.
-- [ ] **Comb (6).** Confine it to the breakcore zone, or give its slot to
-      this pool too. Decide by ear on hardware.
+- [x] **Comb (6).** Confine it to the breakcore zone, or give its slot to
+      this pool too. Decide by ear on hardware. Kept as it is (the 0.9.0
+      variations), decided on the module after 0.10.0.
 
 ## 0.11.0: OTT rework
 
@@ -124,10 +125,10 @@ Bring the OTT back only once it passes a listening test on the module.
       knob, and it never turns a hit down.
 - [x] **Model the effects too.** `dev/fork-sim/ott5.py` runs it on
       rendered retriggers, beat repeats, the gate, tape stops and rolls.
-- [ ] **Hardware sign-off.** Run the CI workflow with the `ott` input and
-      listen under every effect at 10, 12, 2 o'clock and fully right: no
-      choppiness, no hiss swelling in gaps, hits as punchy as dry. Then
-      define `ECTOCORE_OTT` in `lib/ott.h` for the default build.
+- [x] **Hardware sign-off.** Listen under every effect at 10, 12, 2
+      o'clock and fully right: no choppiness, no hiss swelling in gaps,
+      hits as punchy as dry. No bugs heard on the 0.11.0 listening build;
+      `ECTOCORE_OTT` is defined in the default build since 0.11.1.
 
 ## 0.12.0: tooling
 
