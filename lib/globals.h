@@ -752,9 +752,9 @@ uint8_t slice_type_of(int32_t slice) {
                          si->slice_num);
 }
 
-// Drum tag of the slice that loop step `step` will play, mapped as
+// The slice that loop step `step` will play, mapped as
 // do_update_phase_from_beat_current maps it (one-off jumps aside).
-uint8_t slice_type_at_step(int32_t step) {
+uint16_t slice_at_step(int32_t step) {
   if (!metadata_ready(sel_bank_cur)) return 0;
   SampleInfo *si = banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
   if (si == NULL || si->slice_num == 0) return 0;
@@ -764,7 +764,35 @@ uint8_t slice_type_at_step(int32_t step) {
   } else if (amen_turing_level > 0) {
     slice = AmenTuring_slice(step, si->slice_num, si->slice_type);
   }
-  return slice_type_of(slice);
+  return AmenTuring_wrap(slice, si->slice_num);
+}
+
+// Drum tag of the slice that loop step `step` will play.
+uint8_t slice_type_at_step(int32_t step) {
+  if (!metadata_ready(sel_bank_cur)) return 0;
+  return slice_type_of(slice_at_step(step));
+}
+
+// Publish a jump to `phase` (PCM bytes) inside slice `slice`, as
+// do_update_phase_from_beat_current publishes a slice start. For the BREAK
+// rhythmic edits (lib/break_rhythm.h), which jump inside slices. Timer.
+void phase_publish_at(uint16_t slice, int32_t phase) {
+  if (!metadata_ready(sel_bank_cur) || !audio_media_timer_allowed()) return;
+  SampleInfo *si = banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
+  if (si == NULL || si->slice_num == 0) return;
+  slice %= si->slice_num;
+  beat_current_show = slice;
+  si->slice_current = slice;
+  ZV_CALL(zv_trigger(sel_bank_cur,
+                     metadata_filename_index(sel_bank_cur, sel_sample_cur),
+                     slice));
+  phase_new = phase;
+  mute_because_of_playback_type = false;
+  CL_CALL(cl_phase(beat_current, phase_new));
+  AR_CALL(audio_restart_publish_phase(phase_new));
+  TripletRepeat_published(tripletrepeat);
+  phase_change = true;
+  Gate_reset(audio_gate);
 }
 #endif
 

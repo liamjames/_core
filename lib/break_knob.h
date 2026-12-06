@@ -286,8 +286,6 @@ uint8_t break_tape_param(float seconds) {
 
 // time stretch amounts, mild to extreme (times slower)
 static const uint8_t break_stretch_amounts[7] = {2, 3, 4, 6, 8, 12, 16};
-// autopan cycles in 1/16 notes, mild to extreme: 1 bar to 1/16
-static const uint8_t break_pan_speeds[5] = {16, 8, 4, 2, 1};
 
 // Moves the effect's setting for this step (see above). Main loop, when the
 // effect starts and on each of its steps.
@@ -377,22 +375,7 @@ void break_fx_modulate(uint8_t effect) {
       // keeping the hit at its start (down to about 1/128 at 170 BPM)
       if (shape == BREAK_MOD_UP && k > 0) BeatRepeat_halve(beatrepeat, 512);
       break;
-    case 9: {
-      // autopan: the speed moves (from the start's speed)
-      int32_t i = break_mod_base[effect];
-      if (shape == BREAK_MOD_UP) {
-        i += k;
-      } else if (shape == BREAK_MOD_DOWN) {
-        i -= k;
-      } else if (shape == BREAK_MOD_ALT) {
-        i += k & 1;
-      } else if (shape == BREAK_MOD_STEPS) {
-        i = break_pick(5, 3);
-      }
-      i = util_clamp(i, 0, 4);
-      lfo_pan_step = Q16_16_2PI / (48 * break_pan_speeds[i]);
-      break;
-    }
+    // 9, the rhythmic edits, vary inside the edit (break_rhythm_arm)
     case 10:
     case 11: {
       // pitch: hold glides to the pitch over a quarter of a slice to three
@@ -484,6 +467,142 @@ void break_fx_modulate(uint8_t effect) {
 }
 #endif
 
+#ifdef INCLUDE_ECTOCORE
+// Rhythmic edits (0.10.0, lib/break_rhythm.h): pick one and its variation.
+// At 10 o'clock mostly swings, doubles, skips and ghost notes over a beat or
+// two; to the right half time, double speed and regrouping take over and
+// the edits run longer. Returns its length in slices, or 0.
+static uint8_t break_rhythm_pick_kind(bool ghost_ok) {
+  int32_t w[BREAK_RHYTHM_KINDS] = {
+      break_lerp(72, 24),                 // swing
+      break_lerp(56, 48),                 // double
+      break_lerp(40, 40),                 // skip
+      ghost_ok ? break_lerp(48, 24) : 0,  // ghost
+      break_lerp(16, 40),                 // half
+      break_lerp(4, 40),                  // fast
+      break_lerp(4, 40),                  // regroup
+  };
+  int32_t total = 0;
+  for (uint8_t i = 0; i < BREAK_RHYTHM_KINDS; i++) total += w[i];
+  int32_t x = random_integer_in_range(0, total - 1);
+  for (uint8_t i = 0; i < BREAK_RHYTHM_KINDS; i++) {
+    if (x < w[i]) return i;
+    x -= w[i];
+  }
+  return BREAK_RHYTHM_SWING;
+}
+
+uint8_t break_rhythm_arm(void) {
+  if (!BreakRhythm_begin()) return 0;
+  // a slice in q8 1/16s
+  int32_t h = break_rhythm.st * 256 / BREAK_RHYTHM_SIXTEENTH;
+  bool ghost_ok = break_rhythm_snare >= 0 &&
+                  !(break_slice_type_next & BREAK_SLICE_SNARE);
+  uint8_t kind = break_rhythm_pick_kind(ghost_ok);
+  int32_t n16 = 2;  // length in 1/16s
+  int32_t n16q8 = -1;
+  switch (kind) {
+    case BREAK_RHYTHM_SWING: {
+      // the off-1/16s pushed 15-30 % of a 1/16 at 10 o'clock, 25-45 % fully
+      // right, over a beat (up to a bar to the right). The push varies:
+      // held, ramping in or out, every other one, or at random.
+      n16 = break_skew(2, break_lerp(2, 8)) * 2;
+      int32_t d = random_integer_in_range(break_lerp(38, 64),
+                                          break_lerp(77, 115));
+      uint8_t shape = break_mod_pick(BREAK_MOD_ALL);
+      int32_t m = n16 / 2;
+      for (int32_t j = 0; j < m; j++) {
+        int32_t dj = d;
+        if (shape == BREAK_MOD_UP) {
+          dj = d * (j + 1) / m;
+        } else if (shape == BREAK_MOD_DOWN) {
+          dj = d * (m - j) / m;
+        } else if (shape == BREAK_MOD_ALT) {
+          dj = (j & 1) ? 0 : d;
+        } else if (shape == BREAK_MOD_STEPS) {
+          dj = random_integer_in_range(d / 3, d);
+        }
+        if (dj > 0) {
+          int32_t t = (2 * j + 1) << 8;
+          break_rhythm_add(t, t - dj, 1, 100, -1);
+        }
+      }
+      break;
+    }
+    case BREAK_RHYTHM_DOUBLE: {
+      // the on-1/16 played again on the off-1/16: in every pair, every other
+      // pair or at random; further right a 1/32 pair after it
+      n16 = break_skew(1, break_lerp(1, 4)) * 2;
+      uint8_t shape = break_mod_pick(BREAK_MOD(BREAK_MOD_HOLD) |
+                                     BREAK_MOD(BREAK_MOD_ALT) |
+                                     BREAK_MOD(BREAK_MOD_STEPS));
+      bool dense = break_chance(0, 128);
+      for (int32_t j = 0; j + 1 < n16; j += 2) {
+        if (shape == BREAK_MOD_ALT && (j & 2)) continue;
+        if (shape == BREAK_MOD_STEPS && j > 0 &&
+            random_integer_in_range(0, 1)) {
+          continue;
+        }
+        break_rhythm_add((j + 1) << 8, j << 8, 1, 100, -1);
+        if (dense) break_rhythm_add(((j + 1) << 8) + 128, j << 8, 1, 100, -1);
+      }
+      break;
+    }
+    case BREAK_RHYTHM_SKIP:
+      // a 1/16 ahead (the next hit early) or behind (a 1/16 again, then
+      // late) until it rejoins
+      n16 = break_skew(1, break_lerp(1, 4)) * 2;
+      break_rhythm_add(1 << 8, break_chance(160, 128) ? 2 << 8 : 0, 1, 100,
+                       -1);
+      break;
+    case BREAK_RHYTHM_GHOST: {
+      // the last snare, quiet, on the off-1/16 or a 1/32 later; further
+      // right sometimes a second one a 1/32 after the first
+      n16 = 2;
+      uint8_t vol = (uint8_t)break_lerp(35, 60);
+      int32_t at = break_chance(160, 96) ? 256 : 384;
+      break_rhythm_add(at, 0, 1, vol, break_rhythm_snare);
+      if (at == 256 && break_chance(0, 128)) {
+        break_rhythm_add(384, 0, 1, vol, break_rhythm_snare);
+      }
+      break;
+    }
+    case BREAK_RHYTHM_HALF:
+      // half time over a beat (two beats further right): from the second
+      // 1/16 on, the pattern moves a 1/16 every 1/8
+      n16 = break_skew(1, break_lerp(1, 2)) * 4;
+      for (int32_t t = 2; t < n16; t += 2) {
+        break_rhythm_add(t << 8, (t / 2) << 8, 1, 100, -1);
+      }
+      break;
+    case BREAK_RHYTHM_FAST: {
+      // each slice twice at double speed (four times, further right)
+      uint8_t w = break_skew(1, break_lerp(1, 2));
+      bool four = break_chance(0, 96);
+      n16q8 = w * h;
+      for (uint8_t k = 0; k < w; k++) {
+        int32_t t = k * h;
+        uint8_t times = four ? 4 : 2;
+        for (uint8_t q = 0; q < times; q++) {
+          break_rhythm_add(t + q * h / times, t, 2, 100, -1);
+        }
+      }
+      break;
+    }
+    default:
+      // regroup in threes: 3+1 at 10 o'clock, 3+3+2 and 3+3+3+3+4 further
+      // right
+      n16 = 4 << break_skew(0, break_lerp(1, 2));
+      for (int32_t t = 3; t < n16 && t <= 12; t += 3) {
+        break_rhythm_add(t << 8, 0, 1, 100, -1);
+      }
+      break;
+  }
+  if (n16q8 < 0) n16q8 = n16 << 8;
+  return BreakRhythm_finish(kind, n16q8);
+}
+#endif
+
 void do_do_retrigger(uint8_t effect, bool on, bool pitch_changes) {
 #ifdef INCLUDE_ECTOCORE
   // on a slice whose hit is right at its start, an extreme burst: about one
@@ -529,6 +648,10 @@ void do_do_retrigger(uint8_t effect, bool on, bool pitch_changes) {
       beat_current = beat_current_last;
     }
     retrig_ready = true;
+#ifdef INCLUDE_ECTOCORE
+  } else if (!on && retrig_beat_num == BREAK_RHYTHM_HOLD) {
+    // a rhythmic edit holds the sequencer, not this retrigger: leave it
+#endif
   } else if (!on) {
     retrig_beat_num = 0;
     retrig_ready = false;
@@ -792,20 +915,18 @@ void break_fx_toggle(uint8_t effect, bool on) {
       update_fx(FX_EXPAND);
       break;
     case 9:
-      // autopan
 #ifdef INCLUDE_ECTOCORE
-      // slow and shallow at 10 o'clock (1 bar to 1/4 note cycles, 60 %
-      // depth), fast and wide fully right (1/4 to 1/16 note, full); the
-      // cycle starts on the step
+      // rhythmic edits (0.10.0) in place of the autopan: the edit times
+      // itself (lib/break_rhythm.h) and starts on the next slice; the slot
+      // stays on until it has ended
       if (on) {
-        sf->fx_param[FX_PAN][1] = (uint8_t)break_lerp(96, 255);
-        break_mod_base[effect] = break_pick(5, 3);
-        break_mod_start(effect, BREAK_MOD_ALL);
-        lfo_pan_val = 0;
+        uint8_t slices = break_rhythm_arm();
+        break_fx_beat_activated[effect] = slices + 1;
+      } else {
+        BreakRhythm_cancel();
       }
-      sf->fx_active[FX_PAN] = on;
-      update_fx(FX_PAN);
 #else
+      // autopan
       sf->fx_active[FX_PAN] = on;
       uint8_t possible_speeds[3] = {2, 4, 8};
       lfo_pan_step =
@@ -1009,6 +1130,9 @@ void break_fx_update() {
       metadata_ready(sel_bank_cur) &&
       slice_is_tight(banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]
                          ->slice_current);
+  // the last snare for the rhythmic edits' ghost notes
+  BreakRhythm_note_slice(break_slice_type_now & BREAK_SLICE_SNARE,
+                         break_slice_tight_now);
   if ((break_slice_type_now & BREAK_SLICE_KICK) &&
       break_fx_beat_activated[15] > 0) {
     // a kick starts: the BREAK tape stop lets go now, and the pitch snaps

@@ -16,6 +16,7 @@ this folder, for example `python tg.py`.
 | `burst.py` | `lib/tripletrepeat.h`: the burst control path, block by block |
 | `brep.py` | The beat repeat inside the playback engine: run on both streams of a slice jump (0.8.1) against once per block (0.8.2) |
 | `tone.py` | `lib/break_tone.h` and the 0.9.0 variations: distortion and loss loudness and gains, bitcrush error, duration skew, variation odds |
+| `rhythm.py` | `lib/break_rhythm.h`: the rhythmic edits against the block-quantised playback engine; flams, cut attacks and rejoin, with and without the pre-roll |
 | `xfade.py` | The playback crossfade on slice jumps and the beat repeat fades, against each hit's attack |
 
 Keep a model in step with its C header when either changes.

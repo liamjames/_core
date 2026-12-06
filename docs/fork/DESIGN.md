@@ -115,8 +115,15 @@ transients or breaks the pulse at high settings is a bug, not character.
   - repeats and retriggers favour snares;
   - extreme retrigger bursts only play on slices whose hit is right at the
     start ("tight" slices, from the transient data).
+- **Rhythmic edits** (0.10.0, `lib/break_rhythm.h`, slot 9) replay or move
+  whole 1/16s: swing, doubles, skips, ghost snares, half time, double speed
+  and regrouping in threes. They own playback while they run (as an extreme
+  retrigger does) and publish each jump a block early with a pre-roll, so
+  hits land on time without flams. A new edit must keep every hit whole and
+  rejoin the pattern.
 - **Bounds.** Every edit is one or two slices, or a clock-quantised length,
-  and rejoins the pattern.
+  and rejoins the pattern. Rhythmic edits run a beat or two at 10 o'clock
+  and up to a bar fully right.
 - **OTT** (switched off since 0.7.1, see the roadmap) was meant as the BREAK
   knob's production layer: glue at jungle settings, crushed at breakcore
   settings. If it returns, principles 2 and 3 apply in full, and it must

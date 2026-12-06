@@ -167,6 +167,7 @@ bool usb_midi_present = false;
 //
 #include "realtime_stretch.h"
 #include "break_tone.h"
+#include "break_rhythm.h"
 #include "audio_media_control.h"
 //
 #include "transfer.h"

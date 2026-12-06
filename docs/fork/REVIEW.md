@@ -40,7 +40,7 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 | 6 | Comb | Metallic tone | Narrow spread, low feedback | Wide spread, more feedback; pitch glides per step | **Rethink:** not a jungle idiom. Confine to the breakcore zone, or replace with a rhythmic effect. Varied in 0.9.0 |
 | 7 | Beat repeat | Edit | 1/4 to 1/16 loops, 1–2 slices | 1/16 to 1/64 loops, up to 8 slices; accelerating rolls (0.9.0) | **Keep** (scaled in 0.7.0). 0.8.2 fixed it running on both playback streams of a slice jump (doubled hits, skipping loops), which is the likely cause of the choppiness at high BREAK settings |
 | 8 | Slice tunnel (fork, reverb slot) | Edit (break swap) | One slice from another sample, then back | Same | **Keep.** It is momentary and returns, so it stays BREAK rather than Amen. 0.8.1 keeps its hits when switching in and out. Could tunnel more often or for two slices at high intensity |
-| 9 | Autopan | Stereo movement | Slow, shallow (1 bar to 1/4 note) | Fast, full (1/4 to 1/16), speed ramps (0.9.0) | **Rethink:** neither jungle nor breakcore, and inaudible on a mono rig. Replace with a transient-preserving rhythmic effect, not a gate (see the gate row) |
+| 9 | Rhythmic edits (fork, autopan slot) | Edit, jungle to breakcore | Swing, doubles, skips and ghost snares over a beat or two | Half time, double speed and regroups in threes up to a bar | **New in 0.10.0.** Replaces the autopan. Every hit stays whole; jumps are pre-rolled so they land without flams |
 | 10 | Pitch down | Jungle staple | 1–3 semitones, glides | A fifth to an octave; stairs, dives, octave jumps | **Retuned in 0.9.0.** Works at any tempo |
 | 11 | Pitch up | Breakcore-ish | A quarter as likely as before, 1–3 semitones | 1.5 times as likely, up to an octave | **Retuned in 0.9.0** |
 | 12 | Reverse | Jungle staple | 1–8 slices (short ones most often), the most frequent effect (scaling 90) | Can flip on alternate steps | **Keep.** Could be slice-aligned more strictly |
@@ -97,4 +97,13 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
   release all move one envelope. A pitch effect pauses its steps while a
   tape stop runs, and only the pitch effect that started it hands the
   pitch back.
-- **Untested.** Nothing since 0.1.0 has been checked on hardware.
+- **Rhythmic edits and the sequencer.** An edit holds the sequencer as an
+  extreme retrigger does (`retrig_beat_num` at `BREAK_RHYTHM_HOLD`). Anything
+  that resets the retrigger meanwhile (a phrase-end retrigger) stops it, and
+  it rejoins where the pattern would be. Jumps on the module's CV or keys
+  during an edit wait until it ends.
+- **Ghost-note level.** The ghost's volume changes for a whole audio block,
+  starting with the jump into it. The old slice's 1.5 ms fade-out plays at
+  the new level, which could tick on a loud sound.
+- **Untested.** 0.9.0 was listened to on the module (no bugs heard). Nothing
+  is tagged as hardware-verified.

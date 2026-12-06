@@ -4,6 +4,42 @@ All versions are on core 8.1.0 and none is hardware-verified yet (no
 `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.10.0
+
+- **New rhythmic BREAK edits replace the autopan (BREAK effect 9).** Each
+  edit replays or moves whole 1/16 notes, so every hit plays from its start
+  and nothing is gated:
+  - **swing:** the off-1/16s come late, by 15–30 % of a 1/16 at
+    10 o'clock and 25–45 % fully right. The push can hold, ramp in or out,
+    fall on every other off-1/16, or vary at random;
+  - **double:** a 1/16 played again on the next 1/16, in every pair, every
+    other pair or at random. Further right a 1/32 pair follows;
+  - **skip:** the pattern jumps a 1/16 ahead (the next hit early) or drags
+    a 1/16 behind, until it rejoins;
+  - **ghost:** a quiet echo (35–60 %) of the last snare on an off-1/16 or a
+    1/32 later. Further right sometimes two;
+  - **half time:** the pattern moves a 1/16 every 1/8 for a beat, or two
+    beats further right;
+  - **double speed:** a slice played twice at double speed, or four times
+    further right;
+  - **regroup:** the 1/16s regrouped in threes: 3+1, 3+3+2, or
+    3+3+3+3+4 over a bar.
+
+  At 10 o'clock about 90 % are swings, doubles, skips and ghosts over a
+  beat or two. Fully right half time, double speed and regrouping make up
+  nearly half, and edits run up to a bar, long ones rarer than short. Each starts on a
+  slice boundary and rejoins the pattern where it would have been.
+- **Jumps land on time without flams.** A slice jump takes effect at the
+  next 10 ms audio block, so a jump inside a slice could let the start of
+  the next hit through first. The edits publish each jump a block early
+  and start that much before the target (a pre-roll). In the model no edit
+  adds flams or cut attacks over plain playback; without the pre-roll,
+  half time and regrouping flammed.
+- Not with variable-length slices, reverse playback, time stretch, tape
+  stop or a slice tunnel: the edit does not start, or stops and rejoins.
+- Model: `dev/fork-sim/rhythm.py` (flams, cut attacks and rejoin for every
+  edit, with 1/8 and 1/16 slices, in order and shuffled).
+
 ## 0.9.0
 
 - **Every BREAK effect now has variations.** When an effect starts it

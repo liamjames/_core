@@ -74,7 +74,7 @@ New effects wait until this is confirmed fixed on hardware.
 - [x] Tape stop (15): stops faster at high intensity.
 - [x] Every effect has variations (hold, ramps, alternate, random steps),
       and long effects are rarer than short ones.
-- [ ] Listen on the module at 10 o'clock, 2 o'clock and fully right:
+- [x] Listen on the module at 10 o'clock, 2 o'clock and fully right:
       nothing harsh at 10 o'clock, the filter sweeps audible, the levels
       even. The loudness gains come from one synthetic break.
 
@@ -89,7 +89,7 @@ Gating sounds unpleasant on many breaks, because it cuts each hit's body
 and the room around it. None of the new effects may gate or chop the
 break. Every hit stays whole.
 
-- [ ] **A pool of transient-preserving rhythmic effects**, for example:
+- [x] **A pool of transient-preserving rhythmic effects**, for example:
   - half-time for one or two slices;
   - a skipped or doubled 16th;
   - a slice played twice at double speed;
@@ -99,7 +99,11 @@ break. Every hit stays whole.
   Each one starts on a slice boundary with the short fades from
   `lib/slice_fade.h`, and rejoins the grid. At 10 o'clock they are jungle
   edits; further right they get denser and more chaotic.
-- [ ] **Autopan (9) slot.** Draw from this pool instead of panning.
+- [x] **Autopan (9) slot.** Draw from this pool instead of panning.
+      Done in 0.10.0 (`lib/break_rhythm.h`): swing, double, skip, ghost,
+      half time, double speed and regroup.
+- [ ] Listen on the module at 10 o'clock, 2 o'clock and fully right: the
+      edits in time, no flams or clicks, the ghost notes quiet but heard.
 - [ ] **Comb (6).** Confine it to the breakcore zone, or give its slot to
       this pool too. Decide by ear on hardware.
 

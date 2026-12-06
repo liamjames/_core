@@ -441,6 +441,8 @@ bool __not_in_flash_func(timer_step)() {
 #ifdef INCLUDE_ECTOCORE
   if (RetrigExtreme_tick()) {
     // an extreme retrigger burst (lib/retrig_extreme.h) owns this tick
+  } else if (BreakRhythm_tick()) {
+    // a rhythmic BREAK edit (lib/break_rhythm.h) owns this tick
   } else
 #endif
   if (retrig_beat_num > 0) {
@@ -829,8 +831,13 @@ bool __not_in_flash_func(timer_step)() {
             !sf->fx_active[FX_SCRATCH]) {
           // printf("[main] beat_current: %d, beat_total: %d\n", beat_current,
           //        beat_total);
-          if (do_update_phase_from_beat_current() && variable_reset)
+          bool stepped = do_update_phase_from_beat_current();
+          if (stepped && variable_reset)
             variable_splice_reset = VARIABLE_SPLICE_RESET_NONE;
+#ifdef INCLUDE_ECTOCORE
+          // an armed rhythmic edit starts on the step just published
+          if (stepped) BreakRhythm_stepped();
+#endif
         } else {
           if (key_jump_debounce > 0) {
             key_jump_debounce--;
