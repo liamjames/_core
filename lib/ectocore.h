@@ -55,6 +55,59 @@ void ws2812_mode_color(WS2812 *ws2812) {
   }
 }
 
+// Ectocore fork (0.12.0): show the fork version on the LEDs once at boot,
+// for FORK_VERSION_SHOW_US. MINOR lights that many ring LEDs green, counting
+// clockwise from the first slice's LED; PATCH lights that many blue, counting
+// back from the last one (where they meet, both colours mix); MAJOR lights
+// the two mode LEDs red from 1.0.0 on. So 0.12.0 is twelve green LEDs and
+// 0.12.2 adds two blue ones at the other end. Turning a knob ends it early.
+// The version is also printed over USB serial. The sysex version is not
+// touched (the web tool checks it).
+#define FORK_VERSION_SHOW_US 2500000
+uint32_t fork_version_until = 0;
+bool fork_version_showing = false;
+
+void fork_version_show(WS2812 *ws2812) {
+#if defined(FORK_VERSION_MINOR) && defined(FORK_VERSION_PATCH)
+  printf("[ectocore] fork fx-v%s (core 8.1.0)\n", FORK_VERSION_STR);
+  for (uint8_t i = 0; i < 18; i++) {
+    WS2812_fill(ws2812, i, 0, 0, 0);
+  }
+  uint8_t minor = FORK_VERSION_MINOR > 16 ? 16 : FORK_VERSION_MINOR;
+  uint8_t patch = FORK_VERSION_PATCH > 16 ? 16 : FORK_VERSION_PATCH;
+  for (uint8_t i = 0; i < 16; i++) {
+    bool g = i < minor;
+    bool b = i >= 16 - patch;
+    if (g && b) {
+      WS2812_fill_color(ws2812, i, CYAN);
+    } else if (g) {
+      WS2812_fill_color(ws2812, i, GREEN);
+    } else if (b) {
+      WS2812_fill_color(ws2812, i, BLUE);
+    }
+  }
+  if (FORK_VERSION_MAJOR > 0) {
+    WS2812_fill_color(ws2812, 16, RED);
+    WS2812_fill_color(ws2812, 17, RED);
+  }
+  WS2812_show(ws2812);
+  debounce_ws2812_set_wheel = 0;
+  fork_version_until = time_us_32() + FORK_VERSION_SHOW_US;
+  fork_version_showing = true;
+#else
+  (void)ws2812;
+#endif
+}
+
+// true while the boot version display should stay up
+bool fork_version_hold(void) {
+  if (!fork_version_showing) return false;
+  if ((int32_t)(time_us_32() - fork_version_until) >= 0) {
+    fork_version_showing = false;
+  }
+  return fork_version_showing;
+}
+
 void update_gpios_for_mode() {
   switch (ectocore_trigger_mode) {
     case TRIGGER_MODE_KICK:
@@ -798,10 +851,14 @@ void __not_in_flash_func(input_handling)() {
     Onewiremidi_receive(onewiremidi);
 #endif
     if(!total_number_samples) {sleep_ms(1);continue;}
+    CPU_REPORT_POLL();  // debug builds only (lib/cpu_report.h)
     int16_t val;
     if (debounce_startup > 0) {
       debounce_startup--;
-      if (debounce_startup == 10) {
+      if (debounce_startup == 0) {
+        // startup done (knobs read): the fork version, once (0.12.0)
+        fork_version_show(ws2812);
+      } else if (debounce_startup == 10) {
         // printf("clock_start_stop_sync: %d\n", clock_start_stop_sync);
       } else if (debounce_startup == 9) {
         // printf("global_brightness: %d\n", global_brightness);
@@ -1993,6 +2050,9 @@ void __not_in_flash_func(input_handling)() {
     // updating the leds
     if (debounce_ws2812_set_wheel > 0) {
       debounce_ws2812_set_wheel--;
+      fork_version_showing = false;  // a knob display ends the version
+    } else if (fork_version_hold()) {
+      // the boot version display stays up (0.12.0)
     } else {
       if (Dazzle_update(dazzle, ws2812)) {
         // dazzling

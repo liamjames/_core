@@ -39,8 +39,13 @@ This is a fork of the upstream `_core` firmware. Fork work lives on branch
   Where `arm-none-eabi-gcc` is installed it is useful for compile-checking
   single headers against stubs.
 - **Versioning:** every behaviour change bumps `FORK_VERSION` and adds an
-  entry to `docs/fork/CHANGELOG.md` in the same commit. Never create `fx-v*`
-  tags: a tag means the owner has tested that version on hardware.
+  entry to `docs/fork/CHANGELOG.md` in the same commit. `FORK_VERSION` is
+  compiled in (boot LEDs, serial), so it must stay `MAJOR.MINOR.PATCH`.
+  Never create `fx-v*` tags: a tag means the owner has tested that version
+  on hardware, and it publishes a GitHub Release.
+- **CPU:** to measure an effect's cost, build with
+  `-f cpu_report=true` and read the report over USB serial
+  (`lib/cpu_report.h`).
 - **Sysex version:** do not change `version=v8.1.0` in `lib/midi_comm.h`. The
   web tool checks it.
 - **Standing decisions:**

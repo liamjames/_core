@@ -132,12 +132,18 @@ Bring the OTT back only once it passes a listening test on the module.
 
 ## 0.12.0: tooling
 
-- [ ] Show the fork version on the LEDs at boot. Leave the sysex version
-      untouched, because the web tool checks it.
-- [ ] Release workflow: on a hardware-verified `fx-v*` tag, attach the .uf2
-      to a GitHub Release.
-- [ ] A CPU headroom report from the audio profiler (`AP_MEASURE`) in a
-      debug build, to keep a budget per effect.
+- [x] Show the fork version on the LEDs at boot. Leave the sysex version
+      untouched, because the web tool checks it. Done in 0.12.0: green
+      ring LEDs for MINOR, blue for PATCH, red mode LEDs for MAJOR.
+- [x] Release workflow: on a hardware-verified `fx-v*` tag, attach the .uf2
+      to a GitHub Release. Done in 0.12.0 (the `release` job), with the
+      version's changelog entry as the notes. Not yet run: it needs a tag.
+- [x] A CPU headroom report from the audio profiler (`AP_MEASURE`) in a
+      debug build, to keep a budget per effect. Done in 0.12.0
+      (`lib/cpu_report.h`, CI input `cpu_report`).
+- [ ] Record the budget: run the `_cpu` build at 180 BPM with the BREAK
+      knob fully right and note each effect's mean and max load in
+      [REVIEW.md](REVIEW.md).
 
 ## 1.0.0: hardware-verified
 

@@ -1,12 +1,19 @@
 name: Build Ectocore Beta Firmware
 
 # Builds only ectocore_beta_hardware.uf2 (v0.3 hardware). Toolchain setup
-# mirrors build.yml; no other firmware, tests or releases are produced.
+# mirrors build.yml; no other firmware or tests are produced. A tag fx-v*
+# (made by the owner after testing on hardware) also publishes a GitHub
+# Release with the .uf2 and that version's CHANGELOG entry.
 on:
   push:
     branches: [ectocore-beta-8.1.0]
     tags: ["fx-v*"]
   workflow_dispatch:
+    inputs:
+      cpu_report:
+        description: "Debug build: print a CPU headroom report over USB serial every 2 s (lib/cpu_report.h)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,7 +24,7 @@ jobs:
     steps:
       - name: Checkout project
         uses: actions/checkout@v4.2.2
-      # Build name: fx-v<FORK_VERSION>[-dev.<sha7>]_core-<VERSION>.
+      # Build name: fx-v<FORK_VERSION>[-dev.<sha7>]_core-<VERSION>[_cpu].
       # See docs/fork/VERSIONING.md. A tag build must match FORK_VERSION.
       - name: Compute firmware version
         run: |
@@ -31,6 +38,10 @@ jobs:
             v="fx-v${fork}_core-${core}"
           else
             v="fx-v${fork}-dev.${GITHUB_SHA::7}_core-${core}"
+          fi
+          # a debug build with the CPU report is marked _cpu
+          if [ "${{ inputs.cpu_report }}" = "true" ]; then
+            v="${v}_cpu"
           fi
           echo "FIRMWARE_VERSION=${v}" >> "$GITHUB_ENV"
           echo "Firmware version: ${v}"
@@ -75,6 +86,10 @@ jobs:
           cmake -DPICO_SDK_PATH="$GITHUB_WORKSPACE/pico-sdk" -P lib/cmake/patch_tinyusb.cmake
       - name: Set PICO_SDK_PATH
         run: echo "PICO_SDK_PATH=$GITHUB_WORKSPACE/pico-sdk" >> $GITHUB_ENV
+      - name: Turn the CPU report on (debug build)
+        if: ${{ inputs.cpu_report }}
+        run: |
+          echo 'target_compile_definitions(${PROJECT_NAME} PRIVATE FORK_CPU_REPORT=1)' >> lib/cmake/ectocore_compile_definitions_v0.3.cmake
       - name: Build ectocore_beta_hardware.uf2
         run: |
           mkdir -p dist
@@ -83,10 +98,46 @@ jobs:
       - name: Report flash usage and build flags
         run: |
           arm-none-eabi-size build/_core.elf
-          grep -o 'ECTOCORE_VERSION_[34]\|INCLUDE_CUEDSOUNDS' build/CMakeFiles/_core.dir/flags.make | sort -u
+          grep -o 'ECTOCORE_VERSION_[34]\|INCLUDE_CUEDSOUNDS\|FORK_VERSION_STR=[^ ]*\|FORK_CPU_REPORT' build/CMakeFiles/_core.dir/flags.make | sort -u
       - name: Upload firmware
         uses: actions/upload-artifact@v4
         with:
           name: ectocore_beta_hardware_${{ env.FIRMWARE_VERSION }}
           path: dist/ectocore_beta_hardware_${{ env.FIRMWARE_VERSION }}.uf2
           if-no-files-found: error
+
+  # Only for an fx-v* tag: publish the tested firmware as a GitHub Release.
+  release:
+    needs: build
+    if: ${{ github.ref_type == 'tag' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4.2.2
+      - name: Download firmware
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release notes from the changelog
+        run: |
+          ver="${GITHUB_REF_NAME#fx-v}"
+          awk -v v="$ver" '/^## /{p=($2==v); next} p' docs/fork/CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::docs/fork/CHANGELOG.md has no entry for ${ver}"
+            exit 1
+          fi
+          cat notes.md
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          core="$(tr -d '[:space:]' < VERSION)"
+          if gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" dist/*.uf2 --clobber --repo "${GITHUB_REPOSITORY}"
+          else
+            gh release create "${GITHUB_REF_NAME}" dist/*.uf2 --repo "${GITHUB_REPOSITORY}" \
+              --verify-tag --title "${GITHUB_REF_NAME} (core ${core})" --notes-file notes.md
+          fi

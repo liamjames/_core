@@ -211,6 +211,7 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 #endif
   bool clock_restart_block = false;
   clock_t startTime = time_us_64();
+  CPU_REPORT_BEGIN();
   audio_buffer_t *buffer = take_audio_buffer(ap, false);
 #ifdef PRINT_SDCARD_TIMING
   take_audio_buffer_time = (time_us_64() - startTime);
@@ -1377,6 +1378,7 @@ AUDIO_SOURCE_RENDERED:
   sync_using_sdcard = false;
 
   clock_t endTime = time_us_64();
+  CPU_REPORT_END(endTime - startTime);
   cpu_utilizations[cpu_utilizations_i] =
       100 * (endTime - startTime) / (US_PER_BLOCK);
   cpu_utilizations_i++;

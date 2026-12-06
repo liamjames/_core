@@ -4,6 +4,26 @@ All versions are on core 8.1.0 and none is hardware-verified yet (no
 `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.12.0
+
+- **The fork version shows on the LEDs at boot**, for 2.5 s once startup
+  is done (turning a knob ends it early). MINOR lights that many ring LEDs
+  green, clockwise from the first slice's LED. PATCH lights that many blue,
+  counting back from the last LED. MAJOR lights the two mode LEDs red from
+  1.0.0 on. So 0.12.0 is twelve green LEDs. The version is also printed
+  over USB serial at boot. The sysex version is unchanged.
+- **CPU headroom report** in a debug build (CI input `cpu_report`, artifact
+  name ending `_cpu`). Every 2 s it prints over USB serial the callback
+  load (mean and max share of a 10 ms block, and blocks over budget), the
+  load while each BREAK effect runs against no BREAK effect, and each
+  profiled stage (OTT, beat repeat, filter, resampling and more). The
+  default build does not include it.
+- **Releases:** a `fx-v*` tag (made by the owner after testing on
+  hardware) now publishes a GitHub Release with the .uf2 and that
+  version's changelog entry.
+- `FORK_VERSION` is compiled in (`FORK_VERSION_MAJOR`, `_MINOR`, `_PATCH`,
+  `_STR`); the build fails if it is not `MAJOR.MINOR.PATCH`.
+
 ## 0.11.1
 
 - **The OTT is on in the default build.** The 0.11.0 listening build had no

@@ -25,6 +25,15 @@ void audio_profile_starved(uint32_t now);
 #define AP_RESET(name) name=time_us_32()
 #define AP_MEASURE(stage,...) do { uint32_t ap_clock=time_us_32(); __VA_ARGS__; audio_profile_add(stage,ap_clock); } while(0)
 #define AP_CALL(...) __VA_ARGS__
+#elif defined(FORK_CPU_REPORT)
+// Ectocore fork (0.12.0): the stages feed the CPU report (lib/cpu_report.h)
+#include "pico/time.h"
+void cpu_report_stage(unsigned stage,uint32_t started);
+#define AP_START(name) uint32_t name=time_us_32()
+#define AP_END(stage,name) cpu_report_stage(stage,name)
+#define AP_RESET(name) name=time_us_32()
+#define AP_MEASURE(stage,...) do { uint32_t ap_clock=time_us_32(); __VA_ARGS__; cpu_report_stage(stage,ap_clock); } while(0)
+#define AP_CALL(...) ((void)0)
 #else
 #define AP_START(name) ((void)0)
 #define AP_END(stage,name) ((void)0)

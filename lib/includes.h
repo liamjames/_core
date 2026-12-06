@@ -177,6 +177,7 @@ bool usb_midi_present = false;
 //
 #include "keyboard.h"
 //
+#include "cpu_report.h"
 #include "audio_callback.h"
 #include "bank_transition_impl.h"
 //
