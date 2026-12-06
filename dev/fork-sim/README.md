@@ -6,11 +6,12 @@ this folder, for example `python tg.py`.
 
 | File | Models |
 |---|---|
-| `ottlib.py` | Fixed-point helpers shared by the OTT models (log2/exp2 tables, clips, roll picks) |
-| `ott4.py` | `lib/ott.h`: lookahead, soft floor, loudness compensation, transient guard |
+| `ott5.py` | `lib/ott.h` since 0.11.0: the two-band upward compressor on the break and on rendered effects (hits against dry, onset bursts, lift, level, bass ripple, hiss, bypass, overflow) |
+| `ottlib.py` | Fixed-point helpers shared by the pre-0.11.0 OTT models (log2/exp2 tables, clips, roll picks) |
+| `ott4.py` | The OTT before 0.11.0: lookahead, soft floor, loudness compensation, transient guard |
 | `brk.py` | A synthetic 170 BPM break over hiss, plus measurement helpers |
-| `tr.py` | Transient preservation under retriggers, beat repeats and compression tails |
-| `tg.py` | The OTT transient guard against the break: hit level against dry |
+| `tr.py` | Transient preservation under retriggers, beat repeats and compression tails (pre-0.11.0 OTT) |
+| `tg.py` | The pre-0.11.0 OTT transient guard against the break: hit level against dry |
 | `amen3.py` | `lib/amen_turing.h` since 0.8.0: kick insertion, shuffle moves, mutation rate, nesting and range checks |
 | `amen.py`, `amen2.py` | Earlier versions (0.4.0, 0.5.0) of the Amen loop |
 | `burst.py` | `lib/tripletrepeat.h`: the burst control path, block by block |

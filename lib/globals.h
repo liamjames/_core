@@ -85,7 +85,7 @@ Delay *delay;
 TripletRepeat *tripletrepeat = NULL;
 #ifdef INCLUDE_ECTOCORE
 #ifdef ECTOCORE_OTT
-// Ectocore fork: tempo-synced OTT before the output limiter (BREAK knob).
+// Ectocore fork: OTT before the output limiter (BREAK knob).
 Ott *ott = NULL;
 #endif
 // Ectocore fork: BREAK time stretch is hard-limited on the effect clock.

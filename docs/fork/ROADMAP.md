@@ -102,35 +102,32 @@ break. Every hit stays whole.
 - [x] **Autopan (9) slot.** Draw from this pool instead of panning.
       Done in 0.10.0 (`lib/break_rhythm.h`): swing, double, skip, ghost,
       half time, double speed and regroup.
-- [ ] Listen on the module at 10 o'clock, 2 o'clock and fully right: the
+- [x] Listen on the module at 10 o'clock, 2 o'clock and fully right: the
       edits in time, no flams or clicks, the ghost notes quiet but heard.
+      No bugs heard on 0.10.0.
 - [ ] **Comb (6).** Confine it to the breakcore zone, or give its slot to
       this pool too. Decide by ear on hardware.
 
 ## 0.11.0: OTT rework
 
 Bring the OTT back only once it passes a listening test on the module.
-0.7.2 found that the slow crossfades on jumps, not the OTT, made
-stutters sound compressed. So first build 0.7.2 with `ECTOCORE_OTT`
-defined and listen again. The OTT may be fine as it is.
 
-- [ ] **Find the choppiness first.** Record the output with the OTT on and
-      off, under each effect (retriggers and extreme bursts, beat repeat,
-      triplet repeat, tape stop, reverse, time stretch, slice tunnel), and
-      note which ones chop. Likely causes to check:
-  - gain changing at each new roll boundary (settings glide or bypass
-    fades landing mid-effect);
-  - the transient guard switching on and off on retriggered onsets;
-  - the loudness compensation pumping on bursts;
-  - the lookahead delay interacting with the mute path;
-  - CPU overruns (`AP_MEASURE`) when it runs with the busiest effects.
-- [ ] **Simpler design.** Consider a fixed, slow two-band glue compressor
-      with no per-roll changes, or hold the settings still while a BREAK
-      effect is running.
-- [ ] **Model the effects too.** Run the model on rendered effect output,
-      not only on the dry break.
-- [ ] **Hardware sign-off** under every effect at 10, 12, 2 o'clock and
-      fully right before `ECTOCORE_OTT` is defined again.
+- [x] **Find the choppiness.** Not recorded on hardware, but the old OTT
+      had five ways to move the gain on its own: settings rolled on the
+      beat, the transient guard switching on retriggered onsets, loudness
+      compensation, a reset to dry and 20 ms fade back in after every
+      muted block (the gate, stops, CPU overruns), and 64-bit maths that
+      could push the CPU into an overrun, which mutes the output. 0.11.0
+      drops all five.
+- [x] **Simpler design.** Done in 0.11.0 (`lib/ott.h`): a two-band upward
+      compressor with no per-roll changes. Its depth follows the BREAK
+      knob, and it never turns a hit down.
+- [x] **Model the effects too.** `dev/fork-sim/ott5.py` runs it on
+      rendered retriggers, beat repeats, the gate, tape stops and rolls.
+- [ ] **Hardware sign-off.** Run the CI workflow with the `ott` input and
+      listen under every effect at 10, 12, 2 o'clock and fully right: no
+      choppiness, no hiss swelling in gaps, hits as punchy as dry. Then
+      define `ECTOCORE_OTT` in `lib/ott.h` for the default build.
 
 ## 0.12.0: tooling
 

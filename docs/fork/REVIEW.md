@@ -48,7 +48,7 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 | 14 | Retrigger with pitch | Edit, breakcore | As 13, gentle bends | As 13, steps up to 9 per retrigger | **Keep** (scaled in 0.7.0) |
 | 15 | Tape stop | Jungle/DnB staple | Rare (scaling 10). Stops over 4–8 slices, often spins back up. Lets go when a kick starts | Stops over 1–2 slices; drag variation | **Keep** (scaled in 0.9.0) |
 | – | Gate (TAP held + sample knob, `FX_TIGHTEN`) | Not a BREAK effect: a manual control | Cuts every slice short after a set time | Same | **Keep as is.** A deliberate manual effect; checked on hardware, it is not the cause of the choppiness at high BREAK settings |
-| – | OTT | Production layer | Glue | Crushed | **Removed in 0.7.1.** On hardware it still made the output choppy during some effects. Compiled out (`ECTOCORE_OTT`); see the roadmap |
+| – | OTT | Production layer | Tails and ghost notes lifted about 1 dB | Lifted about 5 dB, up to 18 dB in gaps | **Rebuilt in 0.11.0** as a two-band upward compressor that never turns a hit down. Still off in the default build: listen to the `_ott` build first (see the roadmap) |
 
 ## AMEN knob
 
@@ -74,9 +74,9 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
   tight.
 - **Model the whole path.** The OTT was blamed for the compressed sound on
   stutters, but the cause was the playback engine's 10 ms crossfade on
-  every jump (fixed in 0.7.2). The OTT models only ever saw the dry break.
-  Model an effect together with the engine around it, and still listen on
-  hardware.
+  every jump (fixed in 0.7.2). The OTT models before 0.11.0 only ever saw
+  the dry break. Model an effect together with the engine around it, and
+  still listen on hardware.
 - **Short fades and clicks.** The 0.7–1.5 ms fades can tick when they cut a
   loud low note mid-cycle. The model puts the worst case at +3.8 dB over
   the note's own largest step. If ticks are audible, lengthen the fade-out
@@ -105,5 +105,10 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 - **Ghost-note level.** The ghost's volume changes for a whole audio block,
   starting with the jump into it. The old slice's 1.5 ms fade-out plays at
   the new level, which could tick on a loud sound.
-- **Untested.** 0.9.0 was listened to on the module (no bugs heard). Nothing
-  is tagged as hardware-verified.
+- **OTT level and hiss.** The 0.11.0 OTT makes the output up to about 2 dB
+  louder fully right, and after a second or more without hits it starts to
+  lift hiss (about 4 dB after 1.7 s in the model). A noisy sample may need
+  less depth than the model suggests.
+- **Untested.** 0.9.0 and 0.10.0 were listened to on the module (no bugs
+  heard). The 0.11.0 OTT has not been heard. Nothing is tagged as
+  hardware-verified.

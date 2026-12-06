@@ -124,10 +124,15 @@ transients or breaks the pulse at high settings is a bug, not character.
 - **Bounds.** Every edit is one or two slices, or a clock-quantised length,
   and rejoins the pattern. Rhythmic edits run a beat or two at 10 o'clock
   and up to a bar fully right.
-- **OTT** (switched off since 0.7.1, see the roadmap) was meant as the BREAK
-  knob's production layer: glue at jungle settings, crushed at breakcore
-  settings. If it returns, principles 2 and 3 apply in full, and it must
-  not make the output choppy under any effect.
+- **OTT** (rebuilt in 0.11.0, off in the default build until it passes a
+  listening test, see the roadmap) is the BREAK knob's production layer: a
+  two-band upward compressor that lifts the material between hits, gently
+  at jungle settings and hard at breakcore settings. It never turns a hit
+  down (principle 2). It cannot be loudness neutral without turning the
+  hits down, so it bends principle 3: the output is 0.2 dB louder at
+  10 o'clock and about 2 dB louder fully right, and the limiter takes the
+  rest. Its gain follows only the music and the knob: nothing rolled at
+  random, and nothing that resets on a mute.
 
 ## AMEN knob: evolving the groove
 

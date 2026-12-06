@@ -4,6 +4,35 @@ All versions are on core 8.1.0 and none is hardware-verified yet (no
 `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.11.0
+
+- **The OTT is rebuilt, and still off in the default build.** It stays
+  compiled out until it passes a listening test on the module. A listening
+  build with it on comes from the CI workflow's `ott` input (artifact name
+  ending `_ott`).
+- **New design: a two-band upward compressor.** It lifts the material
+  between hits (tails, ghost notes, room) and never turns anything down,
+  so every hit leaves at its dry level or louder. The BREAK knob sets the
+  depth: off below 9 o'clock (20 %), the lift between hits about 1 dB at
+  10 o'clock and 5 dB fully right (up to 18 dB in a gap). The whole output
+  is 0.2 dB louder at 10 o'clock and about 2 dB louder fully right.
+- **Removed everything that could chop:** the random settings rolled on the
+  beat, downward compression, the transient shaper and guard, loudness
+  compensation and drive. The gain now depends only on the music's level
+  and the knob.
+- **A mute no longer resets it.** The old OTT dropped to dry on every muted
+  block (the gate, stops, CPU overruns) and faded back in over 20 ms. It
+  now runs on the muted path too.
+- **Much cheaper.** 32-bit arithmetic with four multiplies per frame and
+  no library calls in the sample loop. The old one ran 64-bit multiplies
+  across three bands, and a CPU overrun mutes the output and switches the
+  effects off.
+- Model: `dev/fork-sim/ott5.py`, on the break and on rendered retriggers,
+  beat repeats, the gate, tape stops and rolls. No hit comes out under its
+  dry level, onsets never burst (the gain settles about 1 ms before each
+  hit), held bass ripples the gain by under 0.15 dB, and hiss is lifted
+  only fully right after a second or more without hits.
+
 ## 0.10.0
 
 - **New rhythmic BREAK edits replace the autopan (BREAK effect 9).** Each
