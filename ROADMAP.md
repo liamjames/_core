@@ -1,0 +1,96 @@
+# Ectocore fork: status and roadmap
+
+Status as of 10 December 2026, fork **0.12.0** on upstream core **8.1.0**,
+branch `ectocore-fx-triplet-tunnel` (last commit `4d27cb4`, 6 December 2026).
+
+This page is the overview. The detailed per-release checklist is
+[docs/fork/ROADMAP.md](docs/fork/ROADMAP.md), the full history is
+[docs/fork/CHANGELOG.md](docs/fork/CHANGELOG.md), and each effect's verdict is
+in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
+
+## Where things stand
+
+- **Builds:** the CI build of `4d27cb4` succeeds
+  (`ectocore_beta_hardware_fx-v0.12.0-dev.4d27cb4_core-8.1.0`).
+- **Hardware:** 0.9.0, 0.10.0 and the 0.11.0 OTT have been listened to on the
+  v0.3 module with no bugs heard. Nothing is tagged as hardware-verified yet
+  (no `fx-v*` tags, so no GitHub Releases).
+- **Branch size:** 26 commits and about 6,700 added lines over upstream
+  v8.1.0, across 51 files, all behind `INCLUDE_ECTOCORE`.
+- **Upstream drift:** `main` has 14 upstream commits since v8.1.0 (VCV Rack
+  toolchain, sample manager fixes, CI). None change the firmware sources,
+  so no rebase is needed yet. The root `Makefile` now includes
+  `rack/library.mk`; check the `ectocore_beta_hardware` target still builds
+  if the fork ever moves onto them.
+
+## Work done to date
+
+### Base (`ectocore-beta-8.1.0`, 2 December)
+
+- CI workflow that builds only the v0.3 BETA firmware on core 8.1.0.
+- Analog-style output limiter: the mix runs with headroom and is restored at
+  the end, so sums above full scale no longer wrap.
+- Turning the BREAK knob down now stops running grimoire effects.
+
+### The fork, 0.1.0 to 0.12.0 (3–6 December)
+
+| Version | What changed |
+|---|---|
+| 0.1–0.6 | Triplet beat repeat and slice tunnel replace delay and reverb. First OTT (later removed). Clock-locked FX. Amen knob as full-length Turing-style slice loops, weighted by kick and snare slices. Snare-weighted and extreme retriggers on tight slices. Hard limits on BREAK time stretch. |
+| 0.7.0 | `break_intensity()`: the BREAK knob runs from jungle (10 o'clock) to breakcore (2 o'clock); retriggers, beat repeat and triplet repeat scale with it. Design, review, roadmap, versioning and changelog docs. Fork version in build names. |
+| 0.7.1 | OTT compiled out (it made the output choppy). |
+| 0.7.2 | 0.7–1.5 ms fades on slice jumps instead of 10 ms, so retriggered hits keep their attacks. |
+| 0.8.0 | Amen groove evolution: kick insertion, shuffle moves, the attenuverter as a Turing mutation rate (locked at 12 o'clock). |
+| 0.8.1 | Slice tunnel keeps its hits switching in and out. |
+| 0.8.2 | Beat repeat runs once per block, not once per playback stream: fixes high-BREAK choppiness. Confirmed on the module. |
+| 0.9.0 | Tone effects (distortion, loss, bitcrush, filter, pitch, tape stop) scale with intensity and gain variations. |
+| 0.10.0 | Rhythmic BREAK edits (swing, double, skip, ghost, half time, double speed, regroup) replace the autopan. Comb kept as it is. |
+| 0.11.0 | OTT rebuilt as a two-band upward compressor that never turns a hit down. |
+| 0.11.1 | OTT on by default after a listen on the module. |
+| 0.12.0 | Fork version on the boot LEDs, CPU headroom report build, release workflow for `fx-v*` tags. |
+
+## Open items
+
+From [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
+
+1. **Record the CPU budget (0.12.0).** Run the `_cpu` build at 180 BPM with
+   BREAK fully right, and note each effect's mean and max load in
+   `docs/fork/REVIEW.md`.
+2. **High-BREAK choppiness follow-up (0.8.2).** Only if anything is still
+   heard: use grimoire runes to enable one effect at a time at full BREAK and
+   find the one responsible.
+3. **1.0.0, hardware-verified:**
+   - a listening pass of every effect at 10, 12, 2 o'clock and fully right,
+     on Amen, Think, Apache and a long sample without transient data;
+   - no audio dropouts with every effect active at once at 180 BPM;
+   - Amen positions repeat exactly over 64 bars with the attenuverter at
+     12 o'clock, and fully left rerolls;
+   - owner sign-off, then the owner tags `fx-v1.0.0`.
+
+## Suggested next steps
+
+In order:
+
+1. **Flash 0.12.0 and check the boot LEDs** show twelve green ring LEDs. That
+   confirms the version display and that the module runs the latest build.
+2. **Run the `_cpu` build** and record the budget (open item 1). It tells
+   us how much room is left before adding anything, and whether the 1.0.0
+   "every effect at once" test can pass.
+3. **Do the 1.0.0 listening pass** (open item 3) and note anything heard in
+   `docs/fork/REVIEW.md`. Fix in PATCH releases.
+4. **Tag the first tested version** (owner only), even before 1.0.0, so that
+   there is a known-good .uf2 to fall back to.
+5. **Later, from the roadmap:**
+   - grimoire rune presets for the zones ("jungle", "breakcore") in the web
+     tool;
+   - a written rebase procedure for the next upstream core version;
+   - finding transients at load time for samples with no transient data,
+     so more slices count as tight.
+
+## Known risks to watch on the module
+
+From [docs/fork/REVIEW.md](docs/fork/REVIEW.md): the short fades may tick on
+loud low notes; the OTT lifts hiss after long gaps fully right; the tone
+effect loudness was measured on one synthetic break; retriggers top out at
+about 80 per second (one phase change per 10 ms block); slices in long
+samples may have no transient data.

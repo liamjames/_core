@@ -14,7 +14,8 @@ This is a fork of the upstream `_core` firmware. Fork work lives on branch
   Every change has to fit it.
 - [docs/fork/REVIEW.md](docs/fork/REVIEW.md): where each effect stands
   against the philosophy.
-- [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md): what comes next.
+- [ROADMAP.md](ROADMAP.md): status overview and next steps;
+  [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md): the per-release checklist.
 - [docs/fork/VERSIONING.md](docs/fork/VERSIONING.md): version and changelog
   rules.
 
