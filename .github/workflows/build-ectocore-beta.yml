@@ -14,6 +14,10 @@ on:
         description: "Debug build: print a CPU headroom report over USB serial every 2 s (lib/cpu_report.h)"
         type: boolean
         default: false
+      clock_debug:
+        description: "Debug build: trace clock pulses, slice steps and phase jumps over USB serial (lib/clock_debug.h)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,6 +46,10 @@ jobs:
           # a debug build with the CPU report is marked _cpu
           if [ "${{ inputs.cpu_report }}" = "true" ]; then
             v="${v}_cpu"
+          fi
+          # a debug build with the clock trace is marked _clk
+          if [ "${{ inputs.clock_debug }}" = "true" ]; then
+            v="${v}_clk"
           fi
           echo "FIRMWARE_VERSION=${v}" >> "$GITHUB_ENV"
           echo "Firmware version: ${v}"
@@ -90,6 +98,10 @@ jobs:
         if: ${{ inputs.cpu_report }}
         run: |
           echo 'target_compile_definitions(${PROJECT_NAME} PRIVATE FORK_CPU_REPORT=1)' >> lib/cmake/ectocore_compile_definitions_v0.3.cmake
+      - name: Turn the clock trace on (debug build)
+        if: ${{ inputs.clock_debug }}
+        run: |
+          echo 'target_compile_definitions(${PROJECT_NAME} PRIVATE FORK_CLOCK_DEBUG=1)' >> lib/cmake/ectocore_compile_definitions_v0.3.cmake
       - name: Build ectocore_beta_hardware.uf2
         run: |
           mkdir -p dist
@@ -98,7 +110,7 @@ jobs:
       - name: Report flash usage and build flags
         run: |
           arm-none-eabi-size build/_core.elf
-          grep -o 'ECTOCORE_VERSION_[34]\|INCLUDE_CUEDSOUNDS\|FORK_VERSION_STR=[^ ]*\|FORK_CPU_REPORT' build/CMakeFiles/_core.dir/flags.make | sort -u
+          grep -o 'ECTOCORE_VERSION_[34]\|INCLUDE_CUEDSOUNDS\|FORK_VERSION_STR=[^ ]*\|FORK_CPU_REPORT\|FORK_CLOCK_DEBUG' build/CMakeFiles/_core.dir/flags.make | sort -u
       - name: Upload firmware
         uses: actions/upload-artifact@v4
         with:

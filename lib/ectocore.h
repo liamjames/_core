@@ -852,6 +852,7 @@ void __not_in_flash_func(input_handling)() {
 #endif
     if(!total_number_samples) {sleep_ms(1);continue;}
     CPU_REPORT_POLL();  // debug builds only (lib/cpu_report.h)
+    CLOCK_DEBUG_POLL();  // debug builds only (lib/clock_debug.h)
     int16_t val;
     if (debounce_startup > 0) {
       debounce_startup--;

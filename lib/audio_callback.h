@@ -634,6 +634,7 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 #endif
     phases[1] = phases[0];  // old phase
     phases[0] = phase_new;
+    CLOCK_DEBUG(CLK_APPLIED, phase_new, 0, 0);
 #ifdef INCLUDE_ECTOCORE
     // switching sample in this block: the jump lands in the new file
     if (switch_phase >= 0) phases[0] = switch_phase;
@@ -762,6 +763,9 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
           negative_latency = 0;
         }
         if (clock_restart_block) negative_latency = 0;
+      }
+      if (head == 0 && negative_latency != 0) {
+        CLOCK_DEBUG(CLK_SEEK, phases[head], negative_latency, 0);
       }
 #endif
       CL_CALL(if(head == 0) cl_seek(negative_latency, samples_to_read,

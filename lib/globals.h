@@ -715,6 +715,7 @@ bool do_update_phase_from_beat_current() {
                     ->slice_stop[slice];
   }
   mute_because_of_playback_type = false;
+  CLOCK_DEBUG(CLK_PUBLISH, beat_current, slice, phase_new);
   CL_CALL(cl_phase(beat_current, phase_new));
   AR_CALL(audio_restart_publish_phase(phase_new));
 #ifdef INCLUDE_ECTOCORE

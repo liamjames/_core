@@ -42,6 +42,7 @@ versions:
 | Any commit (manual run) | `ectocore_beta_hardware_fx-v0.7.0-dev.<sha7>_core-8.1.0` |
 | Tag `fx-v0.7.0` | `ectocore_beta_hardware_fx-v0.7.0_core-8.1.0` |
 | Manual run with `cpu_report` (debug) | `ectocore_beta_hardware_fx-v0.12.0-dev.<sha7>_core-8.1.0_cpu` |
+| Manual run with `clock_debug` (debug) | `ectocore_beta_hardware_fx-v0.13.2-dev.<sha7>_core-8.1.0_clk` |
 
 - **A `-dev.<sha>` build** is a build of that commit. It has not been tested
   on hardware.
@@ -52,6 +53,8 @@ versions:
   [CHANGELOG.md](CHANGELOG.md) entry (it fails if there is none).
 - **A `_cpu` build** prints a CPU headroom report over USB serial every
   2 s (`lib/cpu_report.h`). It is for measuring, not for playing.
+- **A `_clk` build** traces clock pulses, slice steps and phase jumps over
+  USB serial (`lib/clock_debug.h`). It is for diagnosing clock sync.
 
 ## Reading the version on the module
 

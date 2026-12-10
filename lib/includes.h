@@ -159,6 +159,7 @@ bool usb_midi_present = false;
 //
 #include "savefile.h"
 //
+#include "clock_debug.h"
 #include "globals.h"
 #include "break_intensity.h"
 #include "retrig_extreme.h"

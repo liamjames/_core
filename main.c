@@ -178,6 +178,18 @@ bool __not_in_flash_func(timer_step)() {
     clock_output_trig_time = 0;
   }
 #endif
+#ifdef FORK_CLOCK_DEBUG
+  // log only when the reason changes, not on every tick
+  static int8_t clk_early_last = -1;
+  int8_t clk_early = (!audio_media_timer_allowed() ||
+                      !metadata_ready(sel_bank_cur))
+                         ? 1
+                         : (!fil_is_open ? 2 : 0);
+  if (clk_early != clk_early_last) {
+    clk_early_last = clk_early;
+    CLOCK_DEBUG(CLK_EARLY, clk_early, 0, 0);
+  }
+#endif
   if(!audio_media_timer_allowed() || !metadata_ready(sel_bank_cur))return true;
   if (!fil_is_open) {
     return true;
@@ -212,6 +224,7 @@ bool __not_in_flash_func(timer_step)() {
     ecto_loopstart_transport_start_generation++;
 #endif
     transport_restarted_this_step = true;
+    CLOCK_DEBUG(CLK_RESTART, beat_current, clock_in_do, 0);
     playback_restarted = true;
     bpm_timer_counter = -1;
     bpm_timer_counter_last = bpm_timer_counter;
@@ -686,6 +699,9 @@ bool __not_in_flash_func(timer_step)() {
 
           // Only update if beat_current actually changed
           static int last_beat_current = -1;
+          CLOCK_DEBUG(CLK_CLOCKSTEP, clock_in_beat_total, new_beat_current,
+                      new_beat_current != last_beat_current ||
+                          transport_restarted_this_step);
           if (new_beat_current != last_beat_current ||
               transport_restarted_this_step) {
             beat_current = new_beat_current;
@@ -954,6 +970,7 @@ bool __not_in_flash_func(repeating_timer_callback)(struct repeating_timer *t) {
 #endif
 
 int main() {
+  CLOCK_DEBUG_INIT();  // debug builds only (lib/clock_debug.h)
   // Set PLL_USB 96MHz
   const uint32_t main_line = 96;
   pll_init(pll_usb, 1, main_line * 16 * MHZ, 4, 4);

@@ -169,7 +169,9 @@ Most should be one slice, and only very rarely more than two.
       clock when loading missed the start pulse.
 - [ ] Find the real cause of the boot offset: is the loop out of time with
       the clock for the whole run, or does it only begin on slice 2 and then
-      run in time?
+      run in time? On the module: one slice EARLY for the whole run, also
+      with BREAK fully left; clock started after boot. A `_clk` debug build
+      (`lib/clock_debug.h`) traces it over USB serial.
 
 ## 1.0.0: hardware-verified
 
