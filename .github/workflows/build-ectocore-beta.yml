@@ -103,14 +103,18 @@ jobs:
         run: |
           echo 'target_compile_definitions(${PROJECT_NAME} PRIVATE FORK_CLOCK_DEBUG=1)' >> lib/cmake/ectocore_compile_definitions_v0.3.cmake
       - name: Build ectocore_beta_hardware.uf2
+        env:
+          # debug builds print over USB serial, so they leave MIDI out
+          FORK_DEBUG_SERIAL: ${{ (inputs.cpu_report || inputs.clock_debug) && '1' || '' }}
         run: |
+          if [ -z "${FORK_DEBUG_SERIAL}" ]; then unset FORK_DEBUG_SERIAL; fi
           mkdir -p dist
           make ectocore_beta_hardware
           cp ectocore_beta_hardware.uf2 "dist/ectocore_beta_hardware_${FIRMWARE_VERSION}.uf2"
       - name: Report flash usage and build flags
         run: |
           arm-none-eabi-size build/_core.elf
-          grep -o 'ECTOCORE_VERSION_[34]\|INCLUDE_CUEDSOUNDS\|FORK_VERSION_STR=[^ ]*\|FORK_CPU_REPORT\|FORK_CLOCK_DEBUG' build/CMakeFiles/_core.dir/flags.make | sort -u
+          grep -o 'ECTOCORE_VERSION_[34]\|INCLUDE_CUEDSOUNDS\|FORK_VERSION_STR=[^ ]*\|FORK_CPU_REPORT\|FORK_CLOCK_DEBUG\|INCLUDE_MIDI' build/CMakeFiles/_core.dir/flags.make | sort -u
       - name: Upload firmware
         uses: actions/upload-artifact@v4
         with:

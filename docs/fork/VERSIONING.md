@@ -55,6 +55,8 @@ versions:
   2 s (`lib/cpu_report.h`). It is for measuring, not for playing.
 - **A `_clk` build** traces clock pulses, slice steps and phase jumps over
   USB serial (`lib/clock_debug.h`). It is for diagnosing clock sync.
+- Since 0.15.0 the debug builds (`_cpu`, `_clk`) leave MIDI out, because
+  USB serial and USB MIDI cannot share the port in this build.
 
 ## Reading the version on the module
 

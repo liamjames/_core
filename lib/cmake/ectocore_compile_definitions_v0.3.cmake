@@ -77,15 +77,20 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
 )
 
 
-# # uncomment these lines to include midi
-# target_link_libraries(${PROJECT_NAME} 
-#     tinyusb_device
-#     tinyusb_board
-# )
-# pico_enable_stdio_usb(${PROJECT_NAME} 0)
-# pico_enable_stdio_uart(${PROJECT_NAME} 1)
-# target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../..)
-
-
-pico_enable_stdio_usb(${PROJECT_NAME} 1)
-pico_enable_stdio_uart(${PROJECT_NAME} 1)
+# Ectocore fork (0.15.0): MIDI on. USB MIDI (the web tool, CCs, MIDI clock)
+# and the MIDI input on GPIO_MIDI_IN. USB MIDI and USB serial cannot share
+# the port here, so the debug builds (CPU report, clock trace) set
+# FORK_DEBUG_SERIAL in the environment and keep USB serial without MIDI.
+if(DEFINED ENV{FORK_DEBUG_SERIAL})
+    pico_enable_stdio_usb(${PROJECT_NAME} 1)
+    pico_enable_stdio_uart(${PROJECT_NAME} 1)
+else()
+    target_compile_definitions(${PROJECT_NAME} PRIVATE INCLUDE_MIDI=1)
+    target_link_libraries(${PROJECT_NAME}
+        tinyusb_device
+        tinyusb_board
+    )
+    pico_enable_stdio_usb(${PROJECT_NAME} 0)
+    pico_enable_stdio_uart(${PROJECT_NAME} 1)
+    target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../..)
+endif()

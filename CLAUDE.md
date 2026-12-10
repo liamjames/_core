@@ -63,13 +63,17 @@ the production Ectocore builds:
   `SAMPLES_PER_BUFFER=441` (10 ms blocks at 44.1 kHz).
 - SD card on SDIO (CMD 25, D0 26), no card detect.
 - Knobs and CV through an ADS7830 ADC (Amen, BREAK, Sample knobs, the two
-  attenuverters and their CV inputs); MIDI is not built in.
+  attenuverters and their CV inputs).
+- MIDI is on since 0.15.0 (`INCLUDE_MIDI`): USB MIDI and the MIDI input on
+  GPIO 15. Fork CCs: 85 beats per bar, 86 bars per protected downbeat; 18
+  and 24 drive the Amen knob and attenuverter.
 - WS2812 ring LEDs on GPIO 7 (the 16 slice LEDs).
 - Clock in GPIO 14, clock out 19, trigger out 18.
 - `INCLUDE_CUEDSOUNDS` is commented out: the voice clips stay off in this
   build (a standing decision).
-- USB PID `0x1837`; stdio over USB and UART, so `printf` output can be read
-  on a serial monitor.
+- USB PID `0x1837`. With MIDI on, the default build prints over UART only;
+  the `_cpu` and `_clk` debug builds print over USB serial (and leave MIDI
+  out), so use one of those to read `printf` output on a PC.
 - At boot the fork version shows on the LEDs for 2.5 s: green ring LEDs for
   MINOR, blue for PATCH, red mode LEDs for MAJOR (from 1.0.0). It is also
   printed over serial (for example `[ectocore] fork fx-v0.13.0`).

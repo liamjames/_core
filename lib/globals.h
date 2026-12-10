@@ -226,6 +226,11 @@ const uint8_t cc_quantize = 23;
 const uint8_t cc_randjump = 24;
 const uint8_t cc_randfx = 25;
 const uint8_t cc_randfxbank = 26;
+#ifdef INCLUDE_ECTOCORE
+// Ectocore fork (0.15.0): clean-downbeat bar settings (lib/break_bar.h)
+const uint8_t cc_fork_bar_beats = 85;
+const uint8_t cc_fork_bar_phrase = 86;
+#endif
 
 bool toggle_chain_play = false;
 bool toggle_chain_rec = false;

@@ -190,9 +190,20 @@ start odds on the downbeat, and effects end at the barline.
 - [ ] Listen on the module under the external clock at 10, 2 o'clock and
       fully right: downbeats mostly dry, nothing cut harshly at the barline,
       the knob still busy enough.
-- [ ] Later: set the time signature (`break_bar_beats`) and phrase length
-      (`break_bar_phrase`) from a MIDI CC. MIDI is not built into the v0.3
-      BETA build yet (`INCLUDE_MIDI` is off in its cmake file).
+- [x] Set the time signature (`break_bar_beats`) and phrase length
+      (`break_bar_phrase`) from a MIDI CC: CC 85 and 86 in 0.15.0, with MIDI
+      on in the v0.3 build.
+
+## 0.15.0: MIDI
+
+- [x] `INCLUDE_MIDI` in the v0.3 build: USB MIDI and the MIDI input.
+      Debug builds keep USB serial without MIDI.
+- [x] CC 85 beats per bar, CC 86 bars per protected downbeat.
+- [x] CC 18 and 24 drive the fork's Amen knob and attenuverter.
+- [ ] On the module: the web tool connects over USB MIDI; CC 85 = 3 moves
+      the clean downbeat to every third beat; MIDI clock drives playback.
+- [ ] Decide: under MIDI clock, reset the pulse count on whole bars of
+      `break_bar_beats` instead of upstream's 16 beats (matters for 3/4).
 
 ## 1.0.0: hardware-verified
 

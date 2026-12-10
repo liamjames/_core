@@ -1,6 +1,6 @@
 # Ectocore fork: status and roadmap
 
-Status as of 10 December 2026, fork **0.14.0** on upstream core **8.1.0**,
+Status as of 10 December 2026, fork **0.15.0** on upstream core **8.1.0**,
 branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
@@ -15,9 +15,9 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
   repeat-type effects ran far too long at high BREAK settings, which 0.13.0
   changes. 0.9.0, 0.10.0 and the 0.11.0 OTT were also listened to with no
   bugs heard.
-- **Tags:** none yet (no `fx-v*` tags, so no GitHub Releases). 0.13.3 is
-  tested on the module and the best candidate for the first one; only the
-  owner tags.
+- **Tags:** none yet. 0.13.3 is tested on the module and approved for the
+  first tag (`fx-v0.13.3` on `3beaaef`); the push from the agent's
+  environment was refused, so the owner pushes it.
 - **0.13.0** (shorter repeats) played on the module: effects fine. It
   showed most loops starting on their second slice at boot under an
   external clock. 0.13.1 tried a fix that would have put the loop a pulse
@@ -42,7 +42,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
   the end, so sums above full scale no longer wrap.
 - Turning the BREAK knob down now stops running grimoire effects.
 
-### The fork, 0.1.0 to 0.14.0 (3–10 December)
+### The fork, 0.1.0 to 0.15.0 (3–10 December)
 
 | Version | What changed |
 |---|---|
@@ -58,6 +58,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.11.0 | OTT rebuilt as a two-band upward compressor that never turns a hit down. |
 | 0.11.1 | OTT on by default after a listen on the module. |
 | 0.12.0 | Fork version on the boot LEDs, CPU headroom report build, release workflow for `fx-v*` tags. **Tested on the module.** |
+| 0.15.0 | MIDI on in the v0.3 build (USB and the MIDI input). CC 85 beats per bar, CC 86 bars per protected downbeat; CC 18 and 24 drive the Amen Turing controls. Not yet played on the module. |
 | 0.14.0 | Clean downbeats: BREAK effects rarely start on the bar's first slice and mostly end at the barline. Not yet played on the module. |
 | 0.13.3 | Loops stay on the external clock's grid: with two pulses per slice they ran a pulse early (upstream rounding). Clock trace debug build (`_clk`). **Tested on the module.** |
 | 0.13.2 | Withdraws 0.13.1 (back to 0.13.0 behaviour). |
@@ -88,8 +89,8 @@ From [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
 
 In order:
 
-1. **Tag `fx-v0.13.3`** (owner only) now that it has passed on the module,
-   so there is a known-good .uf2 to fall back to.
+1. **Push the `fx-v0.13.3` tag** from a local clone:
+   `git fetch origin && git tag fx-v0.13.3 3beaaef && git push origin fx-v0.13.3`.
 2. **Run the `_cpu` build** and record the budget (open item 1). It tells
    us how much room is left before adding anything, and whether the 1.0.0
    "every effect at once" test can pass.

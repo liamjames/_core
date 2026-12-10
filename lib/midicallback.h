@@ -214,6 +214,29 @@ void midi_control_change (uint8_t channel, uint8_t control, uint8_t value) {
   case cc_randfx: // Grimoire Probability = "Break"
       break_knob_set_point = new_adcvalue * 1024 / 255;
       break;
+#ifdef INCLUDE_ECTOCORE
+  // Ectocore fork (0.15.0): bar settings for clean downbeats
+  // (lib/break_bar.h). The value is the number itself, 1-16; 0 is ignored.
+  case cc_fork_bar_beats:  // beats (quarter notes) per bar
+    if (value >= 1 && value <= 16) break_bar_beats = value;
+    break;
+  case cc_fork_bar_phrase:  // bars per protected downbeat
+    if (value >= 1 && value <= 16) break_bar_phrase = value;
+    break;
+  // The Amen knob and attenuverter are Turing loops on this fork
+  // (lib/amen_turing.h), so their CCs drive those instead of upstream's
+  // random sequences and random jumps.
+  case cc_randsequence:  // Amen knob
+    random_sequence_length = 0;
+    do_retrig_at_end_of_phrase = false;
+    AmenTuring_knob((int16_t)value * 1023 / 127);
+    break;
+  case cc_randjump:  // Amen attenuverter: mutation rate, 64 = locked
+    sf->stay_in_sync = true;
+    probability_of_random_jump = 0;
+    AmenTuring_atten((int16_t)value * 1023 / 127);
+    break;
+#else
   case cc_randsequence: // Random sequencer
     if (new_adcvalue > 255)
       new_adcvalue = 255;
@@ -245,6 +268,7 @@ void midi_control_change (uint8_t channel, uint8_t control, uint8_t value) {
           probability_of_random_jump = (255 - new_adcvalue) * 100 / 128;
         }
       break;
+#endif
   default:
     return;
   }

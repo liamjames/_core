@@ -5,6 +5,27 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.15.0
+
+- **MIDI is on in the v0.3 BETA build.** USB MIDI (the web tool, MIDI
+  clock, notes and CCs, as upstream) and the MIDI input on `GPIO_MIDI_IN`.
+  USB serial and USB MIDI cannot share the port in this build, so the
+  default build prints over UART only; the `_cpu` and `_clk` debug builds
+  keep USB serial and leave MIDI out (`FORK_DEBUG_SERIAL` in CI).
+- **New CCs for clean downbeats** (`lib/break_bar.h`), any channel; the
+  value is the number itself:
+  - **CC 85:** beats per bar, 1-16 (4 = 4/4, 3 = 3/4);
+  - **CC 86:** bars per protected downbeat, 1-16 (1 = every bar, 4 = every
+    4-bar phrase).
+- **Amen CCs drive the fork's Amen controls.** CC 18 (upstream's random
+  sequencer) now moves the Amen knob's Turing loop level, and CC 24
+  (upstream's random jump) the attenuverter's mutation rate (64 = locked).
+  Upstream's random sequences and random jumps would undo the fork's Amen
+  design.
+- Not changed: under MIDI clock, upstream resets the pulse count every 16
+  beats, so bars stay aligned in 4/4 and 2/4 but drift in 3/4 until the next
+  reset. Under the analog clock input the bars run from the clock start.
+
 ## 0.14.0
 
 - **Clean downbeats.** BREAK effects now keep off the first slice of the
