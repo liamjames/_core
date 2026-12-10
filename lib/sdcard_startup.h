@@ -448,6 +448,8 @@ void update_fx(uint8_t fx_num) {
         // halves the window)
         static const uint8_t tr_shift[4] = {0, 0, 1, 2};
         uint8_t slices = break_repeat_slices() > 1 ? 2 : 1;
+        // it starts on the next slice; mostly not over a barline (0.14.0)
+        slices = break_bar_clip(slices, 1);
         TripletRepeat_trigger(tripletrepeat, slices, (uint16_t)slice_ticks,
                               tr_shift[break_pick(4, 2)]);
       }

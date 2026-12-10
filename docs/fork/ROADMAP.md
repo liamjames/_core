@@ -177,6 +177,20 @@ Most should be one slice, and only very rarely more than two.
 - [x] Confirm 0.13.3 on the module with the stock loops under the external
       clock. Passed on hardware (10 December 2026).
 
+## 0.14.0: clean downbeats
+
+Requested after 0.13.3 passed on the module: BREAK effects should avoid
+the first slice of the bar in most instances. Option B of the scope: lower
+start odds on the downbeat, and effects end at the barline.
+
+- [x] Bar position of each published slice (`lib/break_bar.h`), on the
+      external clock and the internal one.
+- [x] Start odds 8 times lower on the downbeat; effects end at the barline
+      7 times in 8. Model: `dev/fork-sim/downbeat.py`.
+- [ ] Listen on the module under the external clock at 10, 2 o'clock and
+      fully right: downbeats mostly dry, nothing cut harshly at the barline,
+      the knob still busy enough.
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock

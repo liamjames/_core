@@ -37,6 +37,9 @@ document. [ROADMAP.md](ROADMAP.md) lists the planned work, and
 7. **RP2040 budget.** The audio path uses integer DSP, with no per-sample
    floats. Work runs at control rate (every 16 frames) where possible. Each
    new buffer's RAM cost is noted in its header.
+8. **Clean downbeats.** The bar's first slice mostly plays dry: BREAK
+   effects rarely start on it and mostly end at the barline (0.14.0,
+   `lib/break_bar.h`). Edits are fills into the downbeat, not over it.
 
 ## Knob positions
 

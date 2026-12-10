@@ -21,6 +21,7 @@ this folder, for example `python tg.py`.
 | `replen.py` | Lengths of the repeat-type BREAK edits (beat repeat, retriggers, extreme bursts, triplet repeat): 0.12.0 against 0.13.0 at each knob zone |
 | `clockstart.py` | Boot under a running external clock: the first slices played when pulses arrive before the sample is ready (0.13.0 against 0.13.1) |
 | `clockslice.py` | External clock pulse to slice mapping: upstream's rounding (a pulse early with two pulses per slice) against the fork's (0.13.3) |
+| `downbeat.py` | Clean downbeats (0.14.0): how often BREAK effects play on the bar's first slice, before and after |
 | `xfade.py` | The playback crossfade on slice jumps and the beat repeat fades, against each hit's attack |
 
 Keep a model in step with its C header when either changes.

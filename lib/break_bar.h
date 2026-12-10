@@ -1,0 +1,87 @@
+// Clean downbeats for the BREAK knob (Ectocore fork, 0.14.0). See
+// docs/fork/DESIGN.md.
+//
+// BREAK effects keep off the first slice of the bar most of the time:
+//
+//   - an effect is BREAK_BAR_START_DIVIDE times less likely to start when
+//     the first slice it plays on is a downbeat;
+//   - an effect that would run over a barline ends at it, except one time
+//     in BREAK_BAR_CROSS_ONE_IN (so the downbeat is not rigidly bare).
+//
+// The bar is 4/4: 768 timer ticks (192 per quarter note). The timer notes
+// where each published slice starts (break_bar_note): on the external clock
+// in pulses since the clock started (96 ticks each, so TAP+MODE's reset to
+// beat 1 also moves the bar), otherwise in timer ticks since playback
+// restarted. A slice is a downbeat when it starts within a quarter of its
+// length (at most half a pulse) of a barline.
+//
+// Steps are counted from the slice now playing: 0 is the current slice, 1
+// the next. Effects that start at once begin on step 0; the triplet repeat,
+// slice tunnel and rhythmic edits begin on step 1.
+//
+// Model: dev/fork-sim/downbeat.py.
+
+#ifndef BREAK_BAR_LIB
+#define BREAK_BAR_LIB 1
+#ifdef INCLUDE_ECTOCORE
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define BREAK_BAR_TICKS 768
+// a downbeat start is this many times less likely
+#define BREAK_BAR_START_DIVIDE 8
+// one effect in this many still runs over the barline
+#define BREAK_BAR_CROSS_ONE_IN 8
+
+// start of the slice now playing, in ticks (-1: not known yet), and its
+// length in ticks. Written by the timer, read by the main loop.
+volatile int32_t break_bar_tick = -1;
+volatile int32_t break_bar_slice = 0;
+
+// Timer: a slice was published that starts at `tick` and lasts `slice`.
+static inline void break_bar_note(int64_t tick, int32_t slice) {
+  if (tick < 0 || slice <= 0) {
+    break_bar_tick = -1;
+    return;
+  }
+  break_bar_slice = slice;
+  break_bar_tick = (int32_t)(tick % BREAK_BAR_TICKS);
+}
+
+// Does step `d` (0 = the slice now playing) start on a barline?
+static inline bool break_bar_downbeat(int32_t d) {
+  int32_t tick = break_bar_tick;
+  int32_t slice = break_bar_slice;
+  if (tick < 0 || slice <= 0) return false;
+  int32_t tol = slice / 4;
+  if (tol > 48) tol = 48;
+  int64_t start = (int64_t)tick + (int64_t)d * slice;
+  int32_t pos = (int32_t)(start % BREAK_BAR_TICKS);
+  return pos <= tol || pos >= BREAK_BAR_TICKS - tol;
+}
+
+// A start chance, lowered when the effect's first slice (step `first`) is a
+// downbeat.
+static inline int32_t break_bar_start_chance(int32_t chance, int32_t first) {
+  if (break_bar_downbeat(first)) return chance / BREAK_BAR_START_DIVIDE;
+  return chance;
+}
+
+// An effect playing steps first .. first + n - 1: the number of those steps
+// before the first barline inside them, or n (no barline, or one time in
+// BREAK_BAR_CROSS_ONE_IN when it runs over anyway).
+static inline uint8_t break_bar_clip(uint8_t n, int32_t first) {
+  for (int32_t d = 1; d < n; d++) {
+    if (break_bar_downbeat(first + d)) {
+      if (random_integer_in_range(0, BREAK_BAR_CROSS_ONE_IN - 1) == 0) {
+        return n;
+      }
+      return (uint8_t)d;
+    }
+  }
+  return n;
+}
+
+#endif  // INCLUDE_ECTOCORE
+#endif  // BREAK_BAR_LIB

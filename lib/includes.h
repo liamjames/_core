@@ -162,6 +162,7 @@ bool usb_midi_present = false;
 #include "clock_debug.h"
 #include "globals.h"
 #include "break_intensity.h"
+#include "break_bar.h"
 #include "retrig_extreme.h"
 #include "audio_media.h"
 #include "sdcard.h"

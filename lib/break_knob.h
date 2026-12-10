@@ -613,6 +613,7 @@ void do_do_retrigger(uint8_t effect, bool on, bool pitch_changes) {
     uint8_t slices = (break_slice_type_next & BREAK_SLICE_KICK)
                          ? 1
                          : (break_repeat_slices() > 1 ? 2 : 1);
+    slices = break_bar_clip(slices, 0);  // clean downbeats (0.14.0)
     if (RetrigExtreme_start(pitch_changes, slices)) return;
   }
   // pitched retriggers bend further per step further right
@@ -682,6 +683,13 @@ void break_fx_toggle(uint8_t effect, bool on) {
     } else if (effect == 13 || effect == 14) {
       break_fx_beat_activated[effect] =
           break_repeat_slices() + (break_chance(256, -192) ? 1 : 0);
+    }
+    // clean downbeats (0.14.0): most effects end at the barline. The time
+    // stretch, triplet repeat, slice tunnel and rhythmic edits time
+    // themselves and are clipped where they start.
+    if (effect != 4 && effect != 5 && effect != 8 && effect != 9) {
+      break_fx_beat_activated[effect] =
+          break_bar_clip(break_fx_beat_activated[effect], 0);
     }
 #endif
     // char fx_string[16];
@@ -824,6 +832,8 @@ void break_fx_toggle(uint8_t effect, bool on) {
           break_stretch_slices = (break_slice_type_next & BREAK_SLICE_KICK)
                                      ? 1
                                      : random_integer_in_range(1, 2);
+          // and not over a barline, most of the time (0.14.0)
+          break_stretch_slices = break_bar_clip(break_stretch_slices, 0);
           // 2-4x slower at 10 o'clock, 8-16x fully right (0.9.0)
           realtime_stretch_effect_q8 =
               REALTIME_STRETCH_Q8_ONE *
@@ -920,6 +930,9 @@ void break_fx_toggle(uint8_t effect, bool on) {
       // itself (lib/break_rhythm.h) and starts on the next slice; the slot
       // stays on until it has ended
       if (on) {
+        // clean downbeats (0.14.0): the edit starts on the next slice and
+        // mostly ends at the barline
+        break_rhythm_max_slices = break_bar_clip(16, 1);
         uint8_t slices = break_rhythm_arm();
         break_fx_beat_activated[effect] = slices + 1;
       } else {
@@ -1193,6 +1206,10 @@ void break_fx_update() {
                        break_fx_probability_scaling[effect] / 1024;
 #ifdef INCLUDE_ECTOCORE
       chance = break_fx_drum_weight(effect, chance);
+      // clean downbeats (0.14.0): rarely start on the bar's first slice.
+      // The triplet repeat, tunnel and rhythmic edits start on the next one.
+      chance = break_bar_start_chance(
+          chance, (effect == 5 || effect == 8 || effect == 9) ? 1 : 0);
       // pitch up mostly in the breakcore zone: a quarter as likely at
       // 10 o'clock, as before at 2 o'clock, half as likely again fully right
       if (effect == 11) chance = chance * break_lerp(64, 384) / 256;

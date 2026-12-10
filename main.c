@@ -865,6 +865,20 @@ bool __not_in_flash_func(timer_step)() {
           if (stepped && variable_reset)
             variable_splice_reset = VARIABLE_SPLICE_RESET_NONE;
 #ifdef INCLUDE_ECTOCORE
+          // where this slice sits in the bar, for clean BREAK downbeats
+          // (lib/break_bar.h): on the external clock in pulses since it
+          // started, otherwise in timer ticks since playback restarted
+          if (stepped) {
+            if (clock_in_do && !variable_splicing) {
+              break_bar_note((int64_t)clock_in_beat_total * 96,
+                             (int32_t)sample_info->splice_trigger);
+            } else {
+              break_bar_note(bpm_timer_counter,
+                             variable_splicing
+                                 ? (int32_t)variable_splice_ticks(sample_info)
+                                 : (int32_t)sample_info->splice_trigger);
+            }
+          }
           // an armed rhythmic edit starts on the step just published
           if (stepped) BreakRhythm_stepped();
 #endif

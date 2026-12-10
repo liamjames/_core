@@ -5,6 +5,27 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.14.0
+
+- **Clean downbeats.** BREAK effects now keep off the first slice of the
+  bar most of the time (`lib/break_bar.h`):
+  - an effect is 8 times less likely to start when its first slice is a
+    downbeat (`BREAK_BAR_START_DIVIDE`);
+  - an effect that would run over a barline ends at it, except one time in
+    8 (`BREAK_BAR_CROSS_ONE_IN`). This covers every effect: the tone
+    effects, pitch, reverse, tape stop, beat repeat and retriggers through
+    their run length, and the time stretch, extreme bursts, triplet repeat
+    and rhythmic edits through their own lengths (a rhythmic edit drops the
+    moves after the barline and rejoins the pattern there).
+- The bar is 4/4 (768 ticks). On the external clock it counts from when the
+  clock starts, in pulses, so TAP+MODE's reset to beat 1 also moves it; on
+  the internal clock it counts from playback start.
+- How often effects fire elsewhere is unchanged, so slightly fewer
+  effect-slices play overall (effects are cut at barlines).
+- Model: `dev/fork-sim/downbeat.py`. Downbeats with no effect go from about
+  23 % to 84 % in a busy setting; effects per downbeat slice drop from 1.2
+  to 0.17.
+
 ## 0.13.3
 
 - **Loops stay on the external clock's grid.** On samples whose slices

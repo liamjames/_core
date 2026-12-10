@@ -99,6 +99,9 @@ typedef struct {
 
 static BreakRhythmSeg break_rhythm_seg[BREAK_RHYTHM_SEGS];
 static uint8_t break_rhythm_nseg = 0;
+// the longest the next edit may run, in slices (clean downbeats, 0.14.0:
+// break_knob.h sets it before arming so an edit mostly ends at the barline)
+uint8_t break_rhythm_max_slices = 16;
 
 void break_rhythm_add(int32_t t, int32_t p, uint8_t rate, uint8_t vol,
                              int16_t slice) {
@@ -230,6 +233,21 @@ uint8_t BreakRhythm_finish(uint8_t kind, int32_t n16q8) {
                              ((int64_t)st * 256));
   if (slices < 1) slices = 1;
   if (slices > 16) slices = 16;
+  if (break_rhythm_max_slices >= 1 && slices > break_rhythm_max_slices) {
+    // cut at the barline: drop the segments that start after it, and the
+    // pattern rejoins there
+    slices = break_rhythm_max_slices;
+    int32_t end_q8 =
+        (int32_t)((int64_t)slices * st * 256 / BREAK_RHYTHM_SIXTEENTH);
+    uint8_t keep = 0;
+    for (uint8_t i = 0; i < break_rhythm_nseg; i++) {
+      if (break_rhythm_seg[i].t < end_q8) {
+        break_rhythm_seg[keep++] = break_rhythm_seg[i];
+      }
+    }
+    break_rhythm_nseg = keep;
+  }
+  break_rhythm_max_slices = 16;
   r->kind = kind;
   r->slices = (uint8_t)slices;
   break_rhythm_build((int32_t)((int64_t)slices * st * 256 /

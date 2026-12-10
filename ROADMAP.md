@@ -1,6 +1,6 @@
 # Ectocore fork: status and roadmap
 
-Status as of 10 December 2026, fork **0.13.3** on upstream core **8.1.0**,
+Status as of 10 December 2026, fork **0.14.0** on upstream core **8.1.0**,
 branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
@@ -42,7 +42,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
   the end, so sums above full scale no longer wrap.
 - Turning the BREAK knob down now stops running grimoire effects.
 
-### The fork, 0.1.0 to 0.13.3 (3–10 December)
+### The fork, 0.1.0 to 0.14.0 (3–10 December)
 
 | Version | What changed |
 |---|---|
@@ -58,6 +58,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.11.0 | OTT rebuilt as a two-band upward compressor that never turns a hit down. |
 | 0.11.1 | OTT on by default after a listen on the module. |
 | 0.12.0 | Fork version on the boot LEDs, CPU headroom report build, release workflow for `fx-v*` tags. **Tested on the module.** |
+| 0.14.0 | Clean downbeats: BREAK effects rarely start on the bar's first slice and mostly end at the barline. Not yet played on the module. |
 | 0.13.3 | Loops stay on the external clock's grid: with two pulses per slice they ran a pulse early (upstream rounding). Clock trace debug build (`_clk`). **Tested on the module.** |
 | 0.13.2 | Withdraws 0.13.1 (back to 0.13.0 behaviour). |
 | 0.13.1 | Tried to start loops on slice 1 at boot under an external clock; withdrawn, it could put the loop a pulse late. |
@@ -67,8 +68,8 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 
 From [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
 
-0. **Clean downbeats:** BREAK effects should avoid the first slice of the
-   bar in most instances (requested after 0.13.3; being scoped).
+0. **Listen to 0.14.0** (clean downbeats) under the external clock: downbeats
+   mostly dry, nothing cut harshly at the barline.
 1. **Record the CPU budget (0.12.0).** Run the `_cpu` build at 180 BPM with
    BREAK fully right, and note each effect's mean and max load in
    `docs/fork/REVIEW.md`.
