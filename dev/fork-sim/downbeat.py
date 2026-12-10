@@ -5,7 +5,9 @@
 # period. Plain Python 3: python downbeat.py
 import random
 
-BAR = 768
+BEATS = 4      # break_bar_beats (runtime in the firmware)
+PHRASE = 1     # break_bar_phrase
+BAR = 192 * BEATS * PHRASE
 START_DIVIDE = 8
 CROSS_ONE_IN = 8
 

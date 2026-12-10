@@ -8,7 +8,11 @@
 //   - an effect that would run over a barline ends at it, except one time
 //     in BREAK_BAR_CROSS_ONE_IN (so the downbeat is not rigidly bare).
 //
-// The bar is 4/4: 768 timer ticks (192 per quarter note). The timer notes
+// The bar is break_bar_beats quarter notes (4 by default, 192 timer ticks
+// each), and only the first bar of every break_bar_phrase bars is protected
+// (1 by default: every bar). Both are runtime settings, so a control (a
+// MIDI CC, say) can change them later; the bar count runs from the same
+// start whatever they are set to. The timer notes
 // where each published slice starts (break_bar_note): on the external clock
 // in pulses since the clock started (96 ticks each, so TAP+MODE's reset to
 // beat 1 also moves the bar), otherwise in timer ticks since playback
@@ -28,14 +32,20 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define BREAK_BAR_TICKS 768
+#define BREAK_BAR_QUARTER 192
 // a downbeat start is this many times less likely
 #define BREAK_BAR_START_DIVIDE 8
 // one effect in this many still runs over the barline
 #define BREAK_BAR_CROSS_ONE_IN 8
 
-// start of the slice now playing, in ticks (-1: not known yet), and its
-// length in ticks. Written by the timer, read by the main loop.
+// beats (quarter notes) per bar, 1-16, and bars per protected downbeat
+// (1 = every bar, 4 = the start of every 4-bar phrase), 1-16
+volatile uint8_t break_bar_beats = 4;
+volatile uint8_t break_bar_phrase = 1;
+
+// start of the slice now playing, in ticks since the clock or playback
+// started (-1: not known yet; wraps after about 40 days), and its length in
+// ticks. Written by the timer, read by the main loop.
 volatile int32_t break_bar_tick = -1;
 volatile int32_t break_bar_slice = 0;
 
@@ -46,7 +56,7 @@ static inline void break_bar_note(int64_t tick, int32_t slice) {
     return;
   }
   break_bar_slice = slice;
-  break_bar_tick = (int32_t)(tick % BREAK_BAR_TICKS);
+  break_bar_tick = (int32_t)(tick & 0x7FFFFFFF);
 }
 
 // Does step `d` (0 = the slice now playing) start on a barline?
@@ -56,9 +66,16 @@ static inline bool break_bar_downbeat(int32_t d) {
   if (tick < 0 || slice <= 0) return false;
   int32_t tol = slice / 4;
   if (tol > 48) tol = 48;
+  uint8_t beats = break_bar_beats;
+  uint8_t phrase = break_bar_phrase;
+  if (beats < 1) beats = 1;
+  if (beats > 16) beats = 16;
+  if (phrase < 1) phrase = 1;
+  if (phrase > 16) phrase = 16;
+  int64_t period = (int64_t)BREAK_BAR_QUARTER * beats * phrase;
   int64_t start = (int64_t)tick + (int64_t)d * slice;
-  int32_t pos = (int32_t)(start % BREAK_BAR_TICKS);
-  return pos <= tol || pos >= BREAK_BAR_TICKS - tol;
+  int64_t pos = start % period;
+  return pos <= tol || pos >= period - tol;
 }
 
 // A start chance, lowered when the effect's first slice (step `first`) is a

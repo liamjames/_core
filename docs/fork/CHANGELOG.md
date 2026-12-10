@@ -17,9 +17,12 @@ builds carry the old name `ectocore_beta_hardware_v8.1.0`.
     their run length, and the time stretch, extreme bursts, triplet repeat
     and rhythmic edits through their own lengths (a rhythmic edit drops the
     moves after the barline and rejoins the pattern there).
-- The bar is 4/4 (768 ticks). On the external clock it counts from when the
-  clock starts, in pulses, so TAP+MODE's reset to beat 1 also moves it; on
-  the internal clock it counts from playback start.
+- The bar is 4/4 by default. Beats per bar (`break_bar_beats`, 1-16) and
+  how many bars between protected downbeats (`break_bar_phrase`, 1 = every
+  bar, 4 = every 4-bar phrase) are runtime settings, ready for a MIDI CC
+  later. On the external clock the bars count from when the clock starts,
+  in pulses, so TAP+MODE's reset to beat 1 also moves them; on the internal
+  clock they count from playback start.
 - How often effects fire elsewhere is unchanged, so slightly fewer
   effect-slices play overall (effects are cut at barlines).
 - Model: `dev/fork-sim/downbeat.py`. Downbeats with no effect go from about

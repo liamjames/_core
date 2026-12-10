@@ -190,6 +190,9 @@ start odds on the downbeat, and effects end at the barline.
 - [ ] Listen on the module under the external clock at 10, 2 o'clock and
       fully right: downbeats mostly dry, nothing cut harshly at the barline,
       the knob still busy enough.
+- [ ] Later: set the time signature (`break_bar_beats`) and phrase length
+      (`break_bar_phrase`) from a MIDI CC. MIDI is not built into the v0.3
+      BETA build yet (`INCLUDE_MIDI` is off in its cmake file).
 
 ## 1.0.0: hardware-verified
 
