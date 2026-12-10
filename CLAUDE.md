@@ -73,7 +73,7 @@ the production Ectocore builds:
   on a serial monitor.
 - At boot the fork version shows on the LEDs for 2.5 s: green ring LEDs for
   MINOR, blue for PATCH, red mode LEDs for MAJOR (from 1.0.0). It is also
-  printed over serial (`[ectocore] fork fx-v0.12.0`).
+  printed over serial (for example `[ectocore] fork fx-v0.13.0`).
 
 ## Where the fork's code lives
 

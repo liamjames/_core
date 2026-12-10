@@ -17,7 +17,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
   bugs heard.
 - **Tags:** none yet (no `fx-v*` tags, so no GitHub Releases). 0.12.0 is the
   first candidate for one; only the owner tags.
-- **0.13.0** (shorter repeats) is built by CI but not yet played on the
+- **0.13.0** (shorter repeats) builds in CI (`52da5b7`) but has not yet been played on the
   module.
 - **Branch size:** 26 commits and about 6,700 added lines over upstream
   v8.1.0, across 51 files, all behind `INCLUDE_ECTOCORE`.
