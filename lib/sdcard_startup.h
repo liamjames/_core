@@ -443,10 +443,11 @@ void update_fx(uint8_t fx_num) {
             si->splice_variable ? variable_splice_ticks(si) : si->splice_trigger;
         if (slice_ticks < 8) slice_ticks = 8;
         if (slice_ticks > 1536) slice_ticks = 1536;
-        // further right on the BREAK knob: two-slice bursts more often, and
-        // smaller triplets (each step of `shift` halves the window)
+        // mostly one-slice bursts, two one time in five (0.13.0); further
+        // right on the BREAK knob, smaller triplets (each step of `shift`
+        // halves the window)
         static const uint8_t tr_shift[4] = {0, 0, 1, 2};
-        uint8_t slices = break_chance(110, 200) ? 2 : 1;
+        uint8_t slices = break_repeat_slices() > 1 ? 2 : 1;
         TripletRepeat_trigger(tripletrepeat, slices, (uint16_t)slice_ticks,
                               tr_shift[break_pick(4, 2)]);
       }

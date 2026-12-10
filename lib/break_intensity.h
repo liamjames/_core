@@ -54,5 +54,20 @@ static inline bool break_chance(int32_t a, int32_t b) {
   return random_integer_in_range(0, 255) < break_lerp(a, b);
 }
 
+// Length in slices of a repeat-type BREAK edit: the beat repeat, the
+// retriggers, the extreme retrigger bursts and the triplet repeat (0.13.0,
+// after listening to 0.12.0 on the module, where they ran far too long fully
+// right). One slice about four times in five at every knob position, two
+// slices one time in five, and three only rarely: never at 10 o'clock, about
+// one in fifty fully right. The knob makes these edits faster and smaller,
+// not longer. Model: dev/fork-sim/replen.py.
+static inline uint8_t break_repeat_slices(void) {
+  int32_t r = random_integer_in_range(0, 255);
+  int32_t three = break_lerp(0, 5);
+  if (r < three) return 3;
+  if (r < three + 51) return 2;
+  return 1;
+}
+
 #endif  // INCLUDE_ECTOCORE
 #endif  // BREAK_INTENSITY_LIB

@@ -609,10 +609,10 @@ void do_do_retrigger(uint8_t effect, bool on, bool pitch_changes) {
   // in three at 10 o'clock, nearly always fully right
   if (on && retrig_beat_num == 0 && break_slice_tight_now &&
       break_chance(RETRIG_X_CHANCE_JUNGLE, RETRIG_X_CHANCE_FULL)) {
-    // two slices more often further right, never over a kick
+    // mostly one slice, two one time in five (0.13.0), never over a kick
     uint8_t slices = (break_slice_type_next & BREAK_SLICE_KICK)
                          ? 1
-                         : (break_chance(64, 192) ? 2 : 1);
+                         : (break_repeat_slices() > 1 ? 2 : 1);
     if (RetrigExtreme_start(pitch_changes, slices)) return;
   }
   // pitched retriggers bend further per step further right
@@ -674,14 +674,14 @@ void break_fx_toggle(uint8_t effect, bool on) {
     break_fx_beat_activated[effect] =
         break_skew(break_fx_beat_duration_min_max[effect * 2],
                    break_fx_beat_duration_min_max[effect * 2 + 1]);
-    // beat repeat and retriggers: short edits at 10 o'clock, long rolls
-    // fully right (in slices)
+    // beat repeat and retriggers (in slices): mostly one slice, rarely
+    // more than two (0.13.0, break_repeat_slices). Retriggers keep an extra
+    // slice for the slower rolls at 10 o'clock; it is gone by 2 o'clock.
     if (effect == 7) {
-      break_fx_beat_activated[effect] =
-          break_skew(break_lerp(1, 2), break_lerp(2, 8));
+      break_fx_beat_activated[effect] = break_repeat_slices();
     } else if (effect == 13 || effect == 14) {
       break_fx_beat_activated[effect] =
-          break_skew(break_lerp(2, 4), break_lerp(4, 12));
+          break_repeat_slices() + (break_chance(256, -192) ? 1 : 0);
     }
 #endif
     // char fx_string[16];

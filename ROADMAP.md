@@ -1,7 +1,7 @@
 # Ectocore fork: status and roadmap
 
-Status as of 10 December 2026, fork **0.12.0** on upstream core **8.1.0**,
-branch `ectocore-fx-triplet-tunnel` (last commit `4d27cb4`, 6 December 2026).
+Status as of 10 December 2026, fork **0.13.0** on upstream core **8.1.0**,
+branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
 [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md), the full history is
@@ -10,11 +10,15 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 
 ## Where things stand
 
-- **Builds:** the CI build of `4d27cb4` succeeds
-  (`ectocore_beta_hardware_fx-v0.12.0-dev.4d27cb4_core-8.1.0`).
-- **Hardware:** 0.9.0, 0.10.0 and the 0.11.0 OTT have been listened to on the
-  v0.3 module with no bugs heard. Nothing is tagged as hardware-verified yet
-  (no `fx-v*` tags, so no GitHub Releases).
+- **Hardware:** **0.12.0 is tested on the v0.3 module**: played for several
+  days in December 2026 with no breaking issues. The only request was that
+  repeat-type effects ran far too long at high BREAK settings, which 0.13.0
+  changes. 0.9.0, 0.10.0 and the 0.11.0 OTT were also listened to with no
+  bugs heard.
+- **Tags:** none yet (no `fx-v*` tags, so no GitHub Releases). 0.12.0 is the
+  first candidate for one; only the owner tags.
+- **0.13.0** (shorter repeats) is built by CI but not yet played on the
+  module.
 - **Branch size:** 26 commits and about 6,700 added lines over upstream
   v8.1.0, across 51 files, all behind `INCLUDE_ECTOCORE`.
 - **Upstream drift:** `main` has 14 upstream commits since v8.1.0 (VCV Rack
@@ -32,7 +36,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
   the end, so sums above full scale no longer wrap.
 - Turning the BREAK knob down now stops running grimoire effects.
 
-### The fork, 0.1.0 to 0.12.0 (3–6 December)
+### The fork, 0.1.0 to 0.13.0 (3–10 December)
 
 | Version | What changed |
 |---|---|
@@ -47,12 +51,15 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.10.0 | Rhythmic BREAK edits (swing, double, skip, ghost, half time, double speed, regroup) replace the autopan. Comb kept as it is. |
 | 0.11.0 | OTT rebuilt as a two-band upward compressor that never turns a hit down. |
 | 0.11.1 | OTT on by default after a listen on the module. |
-| 0.12.0 | Fork version on the boot LEDs, CPU headroom report build, release workflow for `fx-v*` tags. |
+| 0.12.0 | Fork version on the boot LEDs, CPU headroom report build, release workflow for `fx-v*` tags. **Tested on the module.** |
+| 0.13.0 | Beat repeat, retriggers, extreme bursts and triplet repeat mostly one slice long (two about 20 %, three rarely), at every BREAK position. Fully right they were 2–12 slices. |
 
 ## Open items
 
 From [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
 
+0. **Listen to 0.13.0** at 12, 2 o'clock and fully right: repeats mostly a
+   single slice, the knob still busier further right.
 1. **Record the CPU budget (0.12.0).** Run the `_cpu` build at 180 BPM with
    BREAK fully right, and note each effect's mean and max load in
    `docs/fork/REVIEW.md`.
@@ -71,15 +78,15 @@ From [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
 
 In order:
 
-1. **Flash 0.12.0 and check the boot LEDs** show twelve green ring LEDs. That
-   confirms the version display and that the module runs the latest build.
-2. **Run the `_cpu` build** and record the budget (open item 1). It tells
+1. **Tag `fx-v0.12.0`** (owner only) now that it has been played on the
+   module, so there is a known-good .uf2 to fall back to.
+2. **Flash 0.13.0** (thirteen green LEDs at boot) and check the repeat
+   lengths by ear.
+3. **Run the `_cpu` build** and record the budget (open item 1). It tells
    us how much room is left before adding anything, and whether the 1.0.0
    "every effect at once" test can pass.
-3. **Do the 1.0.0 listening pass** (open item 3) and note anything heard in
+4. **Do the 1.0.0 listening pass** (open item 3) and note anything heard in
    `docs/fork/REVIEW.md`. Fix in PATCH releases.
-4. **Tag the first tested version** (owner only), even before 1.0.0, so that
-   there is a known-good .uf2 to fall back to.
 5. **Later, from the roadmap:**
    - grimoire rune presets for the zones ("jungle", "breakcore") in the web
      tool;

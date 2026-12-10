@@ -1,8 +1,34 @@
 # Changelog
 
-All versions are on core 8.1.0 and none is hardware-verified yet (no
-`fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
+All versions are on core 8.1.0. 0.12.0 was played on the module for
+several days with no breaking issues (December 2026); no version is tagged
+yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
+
+## 0.13.0
+
+- **Repeat-type BREAK edits are much shorter.** After days on the module
+  with 0.12.0, the beat repeat, retriggers, extreme retrigger bursts and
+  triplet repeat ran far too long at high BREAK settings. They now share
+  one length rule (`break_repeat_slices` in `lib/break_intensity.h`): one
+  slice about 80 % of the time at every knob position, two slices about
+  20 %, and three only rarely (never at 10 o'clock, about 2 % fully right).
+  The knob still makes them faster and smaller; it no longer makes them
+  longer.
+  - **Beat repeat (7):** fully right was 2–8 slices (mean 3.9), never one.
+    Now mean 1.2 slices.
+  - **Retriggers (13, 14):** fully right was 4–12 slices (mean 6.5). Now
+    mean 1.2. At 10 o'clock the slower rolls keep an extra slice (mostly
+    two slices, was 2–4); that extra slice is gone by 2 o'clock.
+  - **Extreme bursts:** two slices 75 % of the time fully right before, now
+    about 20 % at every position.
+  - **Triplet repeat (5):** two-slice bursts 43–78 % before, now about
+    20 %.
+- How often the effects fire is unchanged, so the knob gives more, shorter
+  edits per bar than before. The beat repeat's accelerating roll needs two
+  slices, so it is heard less often.
+- Model: `dev/fork-sim/replen.py` (0.12.0 against 0.13.0 lengths at 10, 12,
+  2 o'clock and fully right).
 
 ## 0.12.0
 

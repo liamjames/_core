@@ -18,6 +18,7 @@ this folder, for example `python tg.py`.
 | `brep.py` | The beat repeat inside the playback engine: run on both streams of a slice jump (0.8.1) against once per block (0.8.2) |
 | `tone.py` | `lib/break_tone.h` and the 0.9.0 variations: distortion and loss loudness and gains, bitcrush error, duration skew, variation odds |
 | `rhythm.py` | `lib/break_rhythm.h`: the rhythmic edits against the block-quantised playback engine; flams, cut attacks and rejoin, with and without the pre-roll |
+| `replen.py` | Lengths of the repeat-type BREAK edits (beat repeat, retriggers, extreme bursts, triplet repeat): 0.12.0 against 0.13.0 at each knob zone |
 | `xfade.py` | The playback crossfade on slice jumps and the beat repeat fades, against each hit's attack |
 
 Keep a model in step with its C header when either changes.

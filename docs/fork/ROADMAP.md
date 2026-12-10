@@ -145,6 +145,19 @@ Bring the OTT back only once it passes a listening test on the module.
       knob fully right and note each effect's mean and max load in
       [REVIEW.md](REVIEW.md).
 
+## 0.13.0: shorter repeats (from listening to 0.12.0)
+
+0.12.0 played on the module for several days with no breaking issues. The
+one request: repeat-type effects last far too long at high BREAK settings.
+Most should be one slice, and only very rarely more than two.
+
+- [x] One length rule for the beat repeat, retriggers, extreme bursts and
+      triplet repeat (`break_repeat_slices`): one slice about 80 %, two
+      about 20 %, three at most about 2 % fully right.
+      Model: `dev/fork-sim/replen.py`.
+- [ ] Listen on the module at 12, 2 o'clock and fully right: edits mostly a
+      single slice, the knob still busier further right.
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock
