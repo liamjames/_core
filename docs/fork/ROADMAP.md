@@ -171,7 +171,11 @@ Most should be one slice, and only very rarely more than two.
       the clock for the whole run, or does it only begin on slice 2 and then
       run in time? On the module: one slice EARLY for the whole run, also
       with BREAK fully left; clock started after boot. A `_clk` debug build
-      (`lib/clock_debug.h`) traces it over USB serial.
+      (`lib/clock_debug.h`) traces it over USB serial. **Found from the
+      trace and fixed in 0.13.3:** with two pulses per slice, upstream's
+      rounding moved to the next slice on each slice's second pulse.
+- [ ] Confirm 0.13.3 on the module with the stock loops under the external
+      clock.
 
 ## 1.0.0: hardware-verified
 

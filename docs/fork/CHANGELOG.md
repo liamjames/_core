@@ -5,6 +5,22 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.13.3
+
+- **Loops stay on the external clock's grid.** On samples whose slices
+  last two clock pulses (`splice_trigger` 192, a quarter note per slice,
+  as many stock loops are), each slice was replaced by the next one on its
+  second pulse, so the whole loop ran a pulse (half a slice) early and
+  seemed to start on slice 2. Found with the `_clk` serial trace on the
+  module: pulse 1 published slice 1, pulse 3 slice 2, and so on. The cause
+  is upstream's rounding of pulses × 96 / `splice_trigger` to the nearest
+  slice (halves round up). The fork now takes the slice the pulse falls in,
+  with a tolerance just under half a pulse for a `splice_trigger` a few
+  ticks long. Samples with one pulse per slice (`splice_trigger` 96) were
+  already right and are unchanged.
+- Model: `dev/fork-sim/clockslice.py` (upstream against fork mapping for
+  48 to 384 ticks per slice).
+
 ## 0.13.2
 
 - **0.13.1's clock-start change is withdrawn.** It made the first pulse

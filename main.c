@@ -693,9 +693,26 @@ bool __not_in_flash_func(timer_step)() {
           // Convert: clock_in_beat_total (2 PPQN) -> internal ticks (192 PPQN)
           // -> slices clock_in_beat_total * (192/2) / splice_trigger =
           // clock_in_beat_total * 96 / splice_trigger
+#ifdef INCLUDE_ECTOCORE
+          // Ectocore fork (0.13.3): the slice the pulse falls in. Rounding to
+          // the nearest slice (upstream) jumped to the next slice half way
+          // through it when a slice lasts two pulses (splice_trigger 192),
+          // so the loop ran a pulse early against the clock. A tolerance
+          // just under half a pulse (and half a slice) absorbs a
+          // splice_trigger a few ticks long. dev/fork-sim/clockslice.py
+          int64_t clk_ticks =
+              (int64_t)(clock_in_beat_total > 0 ? clock_in_beat_total : 0) * 96;
+          int64_t clk_slice = splice_trigger_val > 0 ? splice_trigger_val : 1;
+          int64_t clk_tol = (clk_slice < 96 ? clk_slice : 96) / 2 - 1;
+          if (clk_tol < 0) clk_tol = 0;
+          int new_beat_current =
+              (int)(((clk_ticks + clk_tol) / clk_slice) %
+                    (slice_num_val > 0 ? slice_num_val : 1));
+#else
           float raw_calc =
               (float)clock_in_beat_total * 96.0f / (float)splice_trigger_val;
           int new_beat_current = (int)roundf(raw_calc) % slice_num_val;
+#endif
 
           // Only update if beat_current actually changed
           static int last_beat_current = -1;

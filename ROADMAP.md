@@ -1,6 +1,6 @@
 # Ectocore fork: status and roadmap
 
-Status as of 10 December 2026, fork **0.13.2** on upstream core **8.1.0**,
+Status as of 10 December 2026, fork **0.13.3** on upstream core **8.1.0**,
 branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
@@ -21,7 +21,9 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
   showed most loops starting on their second slice at boot under an
   external clock. 0.13.1 tried a fix that would have put the loop a pulse
   late against the clock; **0.13.2** withdraws it (same behaviour as
-  0.13.0) while the cause is diagnosed.
+  0.13.0). A USB serial trace found the cause: with two clock pulses per
+  slice, each slice was replaced on its second pulse. **0.13.3** fixes it
+  (not yet played on the module).
 - **Branch size:** 26 commits and about 6,700 added lines over upstream
   v8.1.0, across 51 files, all behind `INCLUDE_ECTOCORE`.
 - **Upstream drift:** `main` has 14 upstream commits since v8.1.0 (VCV Rack
@@ -39,7 +41,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
   the end, so sums above full scale no longer wrap.
 - Turning the BREAK knob down now stops running grimoire effects.
 
-### The fork, 0.1.0 to 0.13.1 (3–10 December)
+### The fork, 0.1.0 to 0.13.3 (3–10 December)
 
 | Version | What changed |
 |---|---|
@@ -55,6 +57,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.11.0 | OTT rebuilt as a two-band upward compressor that never turns a hit down. |
 | 0.11.1 | OTT on by default after a listen on the module. |
 | 0.12.0 | Fork version on the boot LEDs, CPU headroom report build, release workflow for `fx-v*` tags. **Tested on the module.** |
+| 0.13.3 | Loops stay on the external clock's grid: with two pulses per slice they ran a pulse early (upstream rounding). Clock trace debug build (`_clk`). |
 | 0.13.2 | Withdraws 0.13.1 (back to 0.13.0 behaviour). |
 | 0.13.1 | Tried to start loops on slice 1 at boot under an external clock; withdrawn, it could put the loop a pulse late. |
 | 0.13.0 | Beat repeat, retriggers, extreme bursts and triplet repeat mostly one slice long (two about 20 %, three rarely), at every BREAK position. Fully right they were 2–12 slices. |
@@ -63,8 +66,8 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 
 From [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
 
-0. **Diagnose the boot offset** under an external clock (see
-   docs/fork/ROADMAP.md, 0.13.1).
+0. **Check 0.13.3** under the external clock with the stock loops: each
+   slice changes on the pulse it starts on.
 1. **Record the CPU budget (0.12.0).** Run the `_cpu` build at 180 BPM with
    BREAK fully right, and note each effect's mean and max load in
    `docs/fork/REVIEW.md`.
@@ -85,7 +88,7 @@ In order:
 
 1. **Tag `fx-v0.12.0`** (owner only) now that it has been played on the
    module, so there is a known-good .uf2 to fall back to.
-2. **Flash 0.13.2** (thirteen green LEDs and two blue at boot).
+2. **Flash 0.13.3** (thirteen green LEDs and three blue at boot).
 3. **Run the `_cpu` build** and record the budget (open item 1). It tells
    us how much room is left before adding anything, and whether the 1.0.0
    "every effect at once" test can pass.
