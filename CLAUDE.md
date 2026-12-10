@@ -15,8 +15,7 @@ specific to the owner's v0.3 BETA module. For status and next steps, read
 - The fork is for **one module: the owner's Ectocore v0.3 BETA hardware**,
   for personal use. It turns the Ectocore into a jungle and breakcore
   break-mangling instrument (see `docs/fork/DESIGN.md`).
-- Upstream core: **8.1.0** (`VERSION`). Fork version: `FORK_VERSION`
-  (0.13.0 at the time of writing).
+- Upstream core: **8.1.0** (`VERSION`). Fork version: `FORK_VERSION`.
 
 ## Branches
 

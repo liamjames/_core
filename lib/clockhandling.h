@@ -65,6 +65,9 @@ void clock_handling_start() {
     clock_in_last_last_time = clock_in_last_time;
     clock_in_last_time = time_us_32();
     clock_in_beat_total = 0;
+#ifdef INCLUDE_ECTOCORE
+    clock_restart_unplayed = true;
+#endif
     // Until the first complete interval arrives, the held tempo must also
     // provide the clock-loss timeout. A zero timeout would mute the first slice.
     if (clock_in_diff_2x == 0)

@@ -19,6 +19,7 @@ this folder, for example `python tg.py`.
 | `tone.py` | `lib/break_tone.h` and the 0.9.0 variations: distortion and loss loudness and gains, bitcrush error, duration skew, variation odds |
 | `rhythm.py` | `lib/break_rhythm.h`: the rhythmic edits against the block-quantised playback engine; flams, cut attacks and rejoin, with and without the pre-roll |
 | `replen.py` | Lengths of the repeat-type BREAK edits (beat repeat, retriggers, extreme bursts, triplet repeat): 0.12.0 against 0.13.0 at each knob zone |
+| `clockstart.py` | Boot under a running external clock: the first slices played when pulses arrive before the sample is ready (0.13.0 against 0.13.1) |
 | `xfade.py` | The playback crossfade on slice jumps and the beat repeat fades, against each hit's attack |
 
 Keep a model in step with its C header when either changes.

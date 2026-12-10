@@ -5,6 +5,21 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.13.1
+
+- **Loops start on their first slice at boot under an external clock.** On
+  the module most loops started on their second slice after power-on with a
+  running external clock (Amen fully left); the 8.1.0 base build did it
+  with one sample. The clock's first edge resets the pulse count and asks
+  for slice 0, but while the sample is still loading the timer skips its
+  work, so that slice never plays and the pulses counted meanwhile shift the
+  loop. Now the first pulse that can play after a clock start plays slice 0,
+  and the count runs on from there (`clock_restart_unplayed`). A slower
+  startup in the fork is the likely reason it hit more samples; this fix
+  does not depend on startup time.
+- Model: `dev/fork-sim/clockstart.py` (first slices with 0 to 3 pulses
+  before the sample is ready).
+
 ## 0.13.0
 
 - **Repeat-type BREAK edits are much shorter.** After days on the module

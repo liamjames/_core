@@ -155,8 +155,18 @@ Most should be one slice, and only very rarely more than two.
       triplet repeat (`break_repeat_slices`): one slice about 80 %, two
       about 20 %, three at most about 2 % fully right.
       Model: `dev/fork-sim/replen.py`.
-- [ ] Listen on the module at 12, 2 o'clock and fully right: edits mostly a
-      single slice, the knob still busier further right.
+- [x] Listen on the module at 12, 2 o'clock and fully right: edits mostly a
+      single slice, the knob still busier further right. Effects fine on
+      0.13.0.
+
+## 0.13.1: loops start on slice 1 at boot
+
+- [x] Under an external clock, most loops started on their second slice
+      after power-on (Amen fully left). The clock start's slice 0 was lost
+      while the sample loaded. Fixed: the first playable pulse after a clock
+      start plays slice 0. Model: `dev/fork-sim/clockstart.py`.
+- [ ] Confirm on the module: power on with the clock running, several
+      stock loops, each starts on its first slice.
 
 ## 1.0.0: hardware-verified
 

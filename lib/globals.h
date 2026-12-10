@@ -263,6 +263,13 @@ volatile bool clock_in_do = false;
 bool clock_input_absent_zeptocore = false;
 bool clock_in_ready = false;
 uint8_t clock_in_activator = 0;
+#ifdef INCLUDE_ECTOCORE
+// Ectocore fork (0.13.1): set by a clock start (clock_handling_start) until
+// the clock path plays a slice. While it is set, pulses counted while the
+// sample could not play yet (at boot: SD card and metadata loading) do not
+// move the loop: the first pulse that plays is its first slice.
+volatile bool clock_restart_unplayed = false;
+#endif
 int32_t clock_in_beat_total = 0;
 // Pattern reset requests are separate from ordinary tempo clock edges.
 enum {
