@@ -174,8 +174,8 @@ Most should be one slice, and only very rarely more than two.
       (`lib/clock_debug.h`) traces it over USB serial. **Found from the
       trace and fixed in 0.13.3:** with two pulses per slice, upstream's
       rounding moved to the next slice on each slice's second pulse.
-- [ ] Confirm 0.13.3 on the module with the stock loops under the external
-      clock.
+- [x] Confirm 0.13.3 on the module with the stock loops under the external
+      clock. Passed on hardware (10 December 2026).
 
 ## 1.0.0: hardware-verified
 
