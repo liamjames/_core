@@ -676,17 +676,6 @@ bool __not_in_flash_func(timer_step)() {
                                       ->sample[sel_sample_cur]
                                       .snd[FILEZERO]
                                       ->slice_num;
-#ifdef INCLUDE_ECTOCORE
-          if (clock_restart_unplayed) {
-            // The clock started before the sample could play (at boot the
-            // SD card and metadata are still loading, and timer_step returns
-            // early), so the start's slice 0 was never played and the pulses
-            // since have counted on. Play the loop from its first slice on
-            // this pulse (0.13.1, dev/fork-sim/clockstart.py).
-            clock_in_beat_total = 0;
-            clock_restart_unplayed = false;
-          }
-#endif
           // External clock is 2 pulses per beat (quarter note)
           // Convert: clock_in_beat_total (2 PPQN) -> internal ticks (192 PPQN)
           // -> slices clock_in_beat_total * (192/2) / splice_trigger =

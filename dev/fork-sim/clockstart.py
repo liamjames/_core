@@ -1,4 +1,4 @@
-# Boot under a running external clock: which slice plays first (0.13.1).
+# Boot under a running external clock: which slice plays first. 0.13.1 (fix=True) was withdrawn in 0.13.2: it re-anchors the loop and puts it a pulse late.
 # Ports the clock path of main.c and lib/clockhandling.h. The first edge
 # after a gap is a transport start (clock_in_beat_total = 0, restart);
 # later edges count up. timer_step returns early until the sample is ready

@@ -5,7 +5,18 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
-## 0.13.1
+## 0.13.2
+
+- **0.13.1's clock-start change is withdrawn.** It made the first pulse
+  that could play after a clock start play slice 0. If loading missed the
+  start pulse, pulse 2 then played slice 0, and the whole loop ran one
+  pulse late against the clock. The clock mapping is back to upstream's:
+  pulse N plays slice N - 1 (slices of one pulse), counted from the clock
+  start, so the loop stays on the clock's grid even when the first slice
+  is missed. Behaviour is the same as 0.13.0. The boot offset is still
+  being diagnosed.
+
+## 0.13.1 (withdrawn in 0.13.2)
 
 - **Loops start on their first slice at boot under an external clock.** On
   the module most loops started on their second slice after power-on with a

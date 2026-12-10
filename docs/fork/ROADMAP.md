@@ -165,8 +165,11 @@ Most should be one slice, and only very rarely more than two.
       after power-on (Amen fully left). The clock start's slice 0 was lost
       while the sample loaded. Fixed: the first playable pulse after a clock
       start plays slice 0. Model: `dev/fork-sim/clockstart.py`.
-- [ ] Confirm on the module: power on with the clock running, several
-      stock loops, each starts on its first slice.
+      **Withdrawn in 0.13.2:** it put the loop a pulse late against the
+      clock when loading missed the start pulse.
+- [ ] Find the real cause of the boot offset: is the loop out of time with
+      the clock for the whole run, or does it only begin on slice 2 and then
+      run in time?
 
 ## 1.0.0: hardware-verified
 
