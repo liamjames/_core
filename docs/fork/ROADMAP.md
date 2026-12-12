@@ -221,6 +221,12 @@ start odds on the downbeat, and effects end at the barline.
 - [x] On the module in 5/4 (CC 85 = 5): the 4-bar realign works (owner,
       12 December 2026). 0.16.0 also fixed the 0.15.0 crashes.
 
+## 0.17.1: MODE effects before the limiter
+
+- [x] The MODE layer's digital effects run before the OTT and the limiter.
+- [ ] On the module: each MODE effect fully right sounds as strong as in
+      0.17.0 but never hard-clips; fully left is off.
+
 ## 0.17.0: time signatures
 
 - [x] CC 87 sets the beat unit; `break_bar_ticks()` is the one bar length.

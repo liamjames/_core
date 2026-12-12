@@ -5,6 +5,20 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.17.1
+
+- **The MODE layer's digital effects run before the limiter.** Wavefold,
+  smear, 8-bit, jitter, tremble and the sub boost (MODE held) ran after the
+  output limiter (upstream), so they could clip the output and bypassed its
+  loudness control. They now run on the mix bus before the OTT and the
+  limiter (`lib/audio_callback.h`). The bus runs 6 dB low there
+  (`OUTPUT_LIMITER_HEADROOM_SHIFT`), so the wavefold's fold point and the
+  8-bit grid are scaled to match: each sounds as before against the output
+  level, without the clipping.
+- Not changed: the planned TAP + BREAK-attenuverter stutter may land on
+  downbeats (owner's decision); the clean downbeats only govern the BREAK
+  knob's own effects.
+
 ## 0.17.0
 
 Time signatures. The fork has one bar, set over MIDI, and everything that

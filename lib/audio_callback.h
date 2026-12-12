@@ -1118,17 +1118,10 @@ AUDIO_SOURCE_RENDERED:
   }
 #endif
 
-#ifdef ECTOCORE_OTT
-  // OTT (BREAK knob), last before the limiter (timed under the reverb
-  // profiler slot, which the reverb no longer uses on this fork)
-  AP_MEASURE(AP_REVERB, Ott_process(ott, samples, buffer->max_sample_count));
-#endif
-
-#ifdef OUTPUT_LIMITER
-  // restore level from the headroom-scaled mix bus and limit the output
-  output_limiter_process(samples, buffer->max_sample_count);
-#endif
-
+  // Ectocore fork (0.17.1): the MODE layer's digital effects run here,
+  // before the OTT and the output limiter (upstream ran them after the
+  // limiter, so they could clip the output and skipped its loudness
+  // control). They now see the headroom-scaled mix bus.
   AP_START(ap_digital);
 #ifdef INCLUDE_EZEPTOCORE
   if (mode_amiga_index > 5) {
@@ -1139,7 +1132,14 @@ AUDIO_SOURCE_RENDERED:
         // compute new filtered value
         for (uint8_t j = 0; j < 2; j++) {
           // convert 32-bit to 8-bit (Amiga-style)
+#ifdef OUTPUT_LIMITER
+          // the bus runs OUTPUT_LIMITER_HEADROOM_SHIFT bits low here, so
+          // the 8-bit grid is that much finer: 8 bits at the output level
+          held[j] = (samples[i * 2 + j] >> (24 - OUTPUT_LIMITER_HEADROOM_SHIFT))
+                    << (24 - OUTPUT_LIMITER_HEADROOM_SHIFT);
+#else
           held[j] = (int32_t)((int8_t)(samples[i * 2 + j] >> 24)) << 24;
+#endif
         }
       }
 
@@ -1163,6 +1163,10 @@ AUDIO_SOURCE_RENDERED:
       Use a nonlinear curve so low values are gentle
     */
     int32_t thresh = 0x7FFF0000 >> (1 + (amt * 5) / 100);  // shift 1..6
+#ifdef OUTPUT_LIMITER
+    // the same fold point against the output level on the headroom bus
+    thresh >>= OUTPUT_LIMITER_HEADROOM_SHIFT;
+#endif
 
     for (uint16_t i = 0; i < buffer->max_sample_count; i++) {
       for (uint8_t j = 0; j < 2; j++) {
@@ -1345,6 +1349,19 @@ AUDIO_SOURCE_RENDERED:
 #endif
 
   AP_END(AP_DIGITAL,ap_digital);
+
+#ifdef ECTOCORE_OTT
+  // OTT (BREAK knob), last before the limiter (timed under the reverb
+  // profiler slot, which the reverb no longer uses on this fork)
+  AP_MEASURE(AP_REVERB, Ott_process(ott, samples, buffer->max_sample_count));
+#endif
+
+#ifdef OUTPUT_LIMITER
+  // restore level from the headroom-scaled mix bus and limit the output,
+  // after every effect including the MODE layer (0.17.1)
+  output_limiter_process(samples, buffer->max_sample_count);
+#endif
+
   buffer->sample_count = buffer->max_sample_count;
   AP_START(ap_convert);
   t0 = time_us_32();

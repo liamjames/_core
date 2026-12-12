@@ -369,7 +369,7 @@ const C={
 const L={
  play:['Quick reference','Turn and press as normal.'],
  tap:['Hold TAP','The sound layer. Everything you set here stays after you let go of TAP.'],
- mode:['Hold MODE','Five digital effects, ring turns red. They stay on after you let go: turn a knob fully left to switch its effect off. Upstream extras: they run after the output limiter, so they can clip and are not loudness matched.'],
+ mode:['Hold MODE','Five digital effects, ring turns red. They stay on after you let go: turn a knob fully left to switch its effect off. Upstream extras. Since 0.17.1 they run before the output limiter, so they no longer clip the output.'],
  bank:['Hold BANK','Choose a bank with SAMPLE. At power-on with TAP also held, BANK calibrates.']
 };
 const jacks=[['BREAK','CV'],['AMEN','CV'],['SAMPLE','CV'],['CLOCK','IN'],['MIDI','IN'],['CLOCK','OUT'],['TRIG','OUT'],['AUDIO','OUT']];
