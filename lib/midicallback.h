@@ -17,6 +17,15 @@ uint32_t midi_delta_count = 0;
 #define MIDI_DELTA_COUNT_MAX 32
 uint32_t midi_timing_count = 0;
 const uint8_t midi_timing_modulus = 24;
+#ifdef INCLUDE_ECTOCORE
+// Ectocore fork (0.16.0): under MIDI clock the loop realigns to its first
+// slice every MIDI_PHRASE_BARS bars of break_bar_beats (CC 85) beats,
+// instead of upstream's fixed 16 beats. 4/4 is unchanged (16 beats); 5/4
+// realigns every 20. MIDI clocks since the last realign, 0 = realign on the
+// next clock.
+#define MIDI_PHRASE_BARS 4
+uint32_t midi_phrase_ticks = 0;
+#endif
 
 #include "midi_note_key.h"
 
@@ -28,6 +37,7 @@ void midi_start() {
   // interleave (as timer_step does when it runs in its own interrupt).
   uint32_t irq = save_and_disable_interrupts();
   clock_in_bar_pulses = -1;  // the first pulse after start is pulse 0
+  midi_phrase_ticks = 0;     // realign on the first clock
   ecto_stop_skip_state_save = false;
 #endif
   midi_timing_count = 24 * MIDI_RESET_EVERY_BEAT - 1;
@@ -47,6 +57,7 @@ void midi_stop() {
   uint32_t irq = save_and_disable_interrupts();
   // no flash save on a MIDI stop (main.c, 0.15.1)
   if (!playback_stopped) ecto_stop_skip_state_save = true;
+  midi_phrase_ticks = 0;
 #endif
   midi_timing_count = 24 * MIDI_RESET_EVERY_BEAT - 1;
   trigger_button_mute = true;
@@ -318,10 +329,24 @@ void midi_timing() {
   uint32_t irq = save_and_disable_interrupts();
 #endif
   midi_timing_count++;
+#ifdef INCLUDE_ECTOCORE
+  {
+    uint8_t beats = break_bar_beats;
+    if (beats < 1) beats = 1;
+    if (beats > 16) beats = 16;
+    uint32_t phrase = 24u * MIDI_PHRASE_BARS * beats;
+    if (midi_phrase_ticks == 0) {
+      // realign: the next pulse is the loop's first
+      clock_in_beat_total = -1;
+    }
+    if (++midi_phrase_ticks >= phrase) midi_phrase_ticks = 0;
+  }
+#else
   if (midi_timing_count % (24 * MIDI_RESET_EVERY_BEAT) == 0) {
     // reset
     clock_in_beat_total = -1;
   }
+#endif
   if (midi_timing_count % (midi_timing_modulus / MIDI_CLOCK_MULTIPLIER) == 0) {
     // soft sync
     clock_in_do_update();

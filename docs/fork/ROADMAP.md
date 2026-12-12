@@ -215,6 +215,12 @@ start odds on the downbeat, and effects end at the barline.
 - [ ] On the module: start and stop the sequencer 20 times with no hang or
       crash; CC 85 = 3 or 5 moves the clean downbeats.
 
+## 0.16.0: loop phrase from CC 85
+
+- [x] Under MIDI clock, the loop realigns every 4 bars of CC 85 beats.
+- [ ] On the module in 5/4 (CC 85 = 5): the loop's first slice lands on
+      the downbeat every 4 bars.
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock

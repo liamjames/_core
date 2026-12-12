@@ -5,6 +5,15 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.16.0
+
+- **CC 85 sets the loop's phrase under MIDI clock.** The loop realigns to
+  its first slice every 4 bars of CC 85 beats (`MIDI_PHRASE_BARS` in
+  `lib/midicallback.h`) instead of upstream's fixed 16 beats: 4/4 is
+  unchanged (16 beats), 5/4 realigns every 20 beats, 3/4 every 12. The
+  realign follows a new CC 85 value from the next phrase. The analog clock
+  input is unchanged.
+
 ## 0.15.1
 
 MIDI stability. 0.15.0 could hang or crash the module when a sequencer
