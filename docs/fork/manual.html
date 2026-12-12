@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ectocore fork manual</title>
+<meta name="claude:search" content="A player's manual and quick reference for a custom firmware on the Ectocore break-slicing Eurorack sampler. It opens on a schematic module panel whose labels switch between the normal layer and the layers reached by holding TAP, MODE or BANK, followed by a printable cheat sheet, button combos, MIDI CC chart, clock and time-signature guide and LED colour key. Black panel on white with magenta, blue and red layer colours; also called a cheat sheet or controls card.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#111214);--ink:light-dark(#141516,#eceef0);--soft:light-dark(#5b6066,#a3a9b0);
+--line:light-dark(#dcdfe3,#2c2f33);--band:light-dark(#f1f2f4,#191b1e);
+--panel:#18191b;--panel2:#232528;--plabel:#f2f3f4;
+--play:light-dark(#c4106f,#ff4fa8);--tap:light-dark(#1764d6,#5aa2ff);--mode:light-dark(#d4231a,#ff6a5c);--bank:light-dark(#5a24e0,#a88bff);
+--accent:var(--play)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;font-stretch:80%;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5.4vw,52px);font-weight:800}
+h2{font-size:clamp(28px,3.6vw,40px);font-weight:800;margin-bottom:.4em}
+h3{font-size:21px;font-weight:700;margin:1.4em 0 .4em}
+p{margin:.5em 0;max-width:70ch}
+a{color:inherit;text-decoration-color:var(--accent);text-underline-offset:3px}
+code{font:14px/1.4 ui-monospace,Menlo,Consolas,monospace;background:var(--band);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.band>*{max-width:1240px;margin-inline:auto}
+.alt{background:var(--band)}
+.scroll{overflow-x:auto}
+.muted{color:var(--soft)}
+.small{font-size:14px}
+
+/* header */
+header.band{padding-bottom:18px}
+.meta{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px;color:var(--soft);font-size:15px}
+nav.band{padding-block:10px;border-block:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+nav .row{display:flex;gap:18px;white-space:nowrap}
+nav a{text-decoration:none;font-weight:600;font-size:15px;padding:8px 0;flex:none}
+nav a:hover,nav a:focus-visible{color:var(--accent)}
+@media(max-width:900px){nav.band{position:static}}
+
+/* badges */
+.b{display:inline-block;font:600 13px/1 Inter,sans-serif;padding:4px 7px;border-radius:99px;border:1.5px solid currentColor;white-space:nowrap;vertical-align:2px}
+.b.ok{color:var(--ink)}
+.b.pend{color:var(--play)}
+.b.new{color:#fff;background:var(--play);border-color:var(--play)}
+.b.up{color:var(--soft)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:14px;color:var(--soft);margin-top:14px}
+
+/* quick reference: panel + list */
+.qr{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(20px,3vw,44px);align-items:start}
+@media(max-width:760px){.qr{grid-template-columns:minmax(0,1fr)}}
+.panelwrap{background:var(--panel);border-radius:14px;padding:14px;box-shadow:0 10px 28px rgba(0,0,0,.18)}
+svg#panel{display:block;width:100%;height:auto}
+.layers{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.layers button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:99px;border:2px solid var(--lc);background:transparent;color:var(--ink);cursor:pointer}
+.layers button[aria-pressed=true]{background:var(--lc);color:#fff}
+.layers button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.fn{list-style:none;margin:0;padding:0;border-top:2px solid var(--lc)}
+.fn li{display:grid;grid-template-columns:8.2em minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.fn li.off{display:none}
+.fn b{font-family:Archivo,sans-serif;font-stretch:80%;font-size:18px;line-height:1.2}
+.fn span{font-size:15.5px}
+.fn li.hi{background:color-mix(in srgb,var(--lc) 10%,transparent)}
+.layernote{font-size:14.5px;color:var(--soft);margin-top:10px}
+
+/* cheat sheet table */
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)}
+thead th{font-family:Archivo,sans-serif;font-stretch:80%;font-size:17px;border-bottom:2px solid var(--ink)}
+th.c-tap{color:var(--tap)}th.c-mode{color:var(--mode)}th.c-play{color:var(--play)}
+tbody th{font-family:Archivo,sans-serif;font-stretch:80%;font-size:17px;white-space:nowrap}
+
+/* combos */
+.combos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin-top:10px}
+.combo{border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--bg)}
+.keys{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+.k{font:700 14px/1 Archivo,sans-serif;font-stretch:85%;letter-spacing:.02em;padding:7px 10px;border-radius:7px;background:var(--panel);color:var(--plabel)}
+.plus{color:var(--soft);font-weight:600}
+.combo p{margin:0;font-size:15.5px}
+
+/* zones */
+.zones{display:flex;height:46px;border-radius:8px;overflow:hidden;margin:14px 0 6px;font:600 13.5px/1.15 Inter,sans-serif}
+.zones div{display:flex;align-items:center;justify-content:center;text-align:center;padding:0 6px;color:#fff}
+.ticks{display:flex;justify-content:space-between;font-size:13px;color:var(--soft)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:clamp(20px,3vw,44px)}
+
+/* steps (clock out) */
+.steps{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0 4px}
+.steps div{background:var(--band);border-radius:6px;padding:8px 2px;text-align:center;font-size:14px;font-weight:600}
+.alt .steps div{background:var(--bg)}
+.steps div.def{background:var(--tap);color:#fff}
+.arrows{display:flex;justify-content:space-between;font-size:13.5px;color:var(--soft)}
+
+/* meters */
+.meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}
+.meter{border-top:3px solid var(--ink);padding-top:10px}
+.meter h3{margin:0 0 4px;font-size:26px}
+.beats{display:flex;gap:3px;margin:8px 0}
+.beats i{flex:1;height:14px;border-radius:3px;background:var(--line)}
+.beats i:first-child{background:var(--play)}
+
+/* LED swatches */
+.leds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:4px 28px}
+.led{display:grid;grid-template-columns:118px minmax(0,1fr);gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.ring{display:flex;gap:3px;background:var(--panel);padding:6px;border-radius:99px}
+.ring i{flex:1;aspect-ratio:1;border-radius:50%;background:#333}
+
+/* effects list */
+.fx{columns:2 300px;column-gap:32px;padding:0;margin:8px 0 0;list-style:none}
+.fx li{break-inside:avoid;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px;display:grid;grid-template-columns:2.2em minmax(0,1fr)}
+.fx b{font-family:Archivo,sans-serif;font-stretch:80%;font-size:17px;color:var(--play)}
+
+footer.band{font-size:14px;color:var(--soft)}
+@media(max-width:600px){table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack th,.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.2em;text-align:start}.stack tbody th{padding-inline-start:0;font-size:19px}.stack td::before{content:attr(data-l);float:inline-start;width:6.8em;margin-inline-start:-7.2em;white-space:normal;font-weight:600;color:var(--soft)}.stack td:empty{display:none}}
+@media print{nav,.layers{display:none}.band{padding-block:14px}.alt{background:none}body{font-size:12.5px}.panelwrap{box-shadow:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+  <div>
+    <h1>Ectocore fork manual</h1>
+    <p style="font-size:18px;margin-top:10px">How to play the jungle and breakcore firmware on the v0.3 BETA module: every knob, every held-button layer and combo, the clock, the bar and MIDI.</p>
+    <div class="meta"><span>Firmware fx-v0.17.0 on core 8.1.0</span><span>Ectocore v0.3 BETA</span><span>Read from the source at <code>2d8686c</code>, 12 December 2026</span></div>
+    <div class="legend">
+      <span><span class="b ok">Tested</span> played on the module</span>
+      <span><span class="b pend">Listen pending</span> built, not yet heard</span>
+      <span><span class="b new">Untested</span> 0.17.0, awaiting hardware</span>
+      <span><span class="b up">Upstream</span> unchanged from core 8.1.0, not checked by the fork</span>
+    </div>
+  </div>
+</header>
+
+<nav class="band" aria-label="Sections"><div class="row scroll">
+  <a href="#quick">Quick reference</a><a href="#sheet">Cheat sheet</a><a href="#combos">Combos</a><a href="#break">BREAK</a><a href="#amen">AMEN</a><a href="#clock">Clock and bar</a><a href="#midi">MIDI</a><a href="#jacks">CV and jacks</a><a href="#leds">LEDs</a><a href="#system">Boot and care</a><a href="#status">Test status</a>
+</div></nav>
+
+<section class="band" id="quick">
+  <div class="qr">
+    <div>
+      <div class="layers" role="group" aria-label="Layer">
+        <button id="l-play" data-l="play" aria-pressed="true" style="--lc:var(--play)">Play</button>
+        <button id="l-tap" data-l="tap" aria-pressed="false" style="--lc:var(--tap)">Hold TAP</button>
+        <button id="l-mode" data-l="mode" aria-pressed="false" style="--lc:var(--mode)">Hold MODE</button>
+        <button id="l-bank" data-l="bank" aria-pressed="false" style="--lc:var(--bank)">Hold BANK</button>
+      </div>
+      <div class="panelwrap"><svg id="panel" viewBox="0 0 360 500" role="img" aria-label="Schematic of the module's controls, labelled for the chosen layer"></svg></div>
+      <p class="small muted" style="margin-top:8px">Schematic: the controls are grouped by job, not placed where they sit on the panel. Tap a control to find its line.</p>
+    </div>
+    <div>
+      <h2 id="qtitle">Quick reference</h2>
+      <ul class="fn" id="fnlist"></ul>
+      <p class="layernote" id="lnote"></p>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="sheet">
+  <div>
+    <h2>Cheat sheet</h2>
+    <p>Every control in every layer on one card. Settings made in a held layer stay where you leave them after you let go; turn the knob back to undo.</p>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Control</th><th class="c-play">Alone</th><th class="c-tap">TAP held</th><th class="c-mode">MODE held</th></tr></thead>
+      <tbody id="sheetbody"></tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="band" id="combos">
+  <div>
+    <h2>Button combos</h2>
+    <p>Press the buttons together, in the order shown: hold the first, then press the next.</p>
+    <div class="combos" id="combolist"></div>
+  </div>
+</section>
+
+<section class="band alt" id="break">
+  <div>
+    <h2>BREAK mangles the break, then hands it back</h2>
+    <p>BREAK sets how often effects fire and how hard they hit. It is stochastic: a position sets the odds, not a fixed pattern. Every edit stays on the clock grid, keeps kicks and snares whole and rejoins the loop where it would have been.</p>
+    <div class="zones" aria-label="BREAK knob zones from 7 to 5 o'clock">
+      <div style="flex:25;background:#6b7178">Off</div>
+      <div style="flex:5;background:#a0386f">Lead-in</div>
+      <div style="flex:40;background:linear-gradient(90deg,#c4106f,#e8251a)">Jungle at 10, getting denser and harder</div>
+      <div style="flex:30;background:#9e0f0f">Breakcore from 2</div>
+    </div>
+    <div class="ticks"><span>7:00</span><span>9:30</span><span>10:00</span><span>12:00</span><span>2:00</span><span>5:00</span></div>
+    <div class="two" style="margin-top:18px">
+      <div>
+        <h3>What you hear <span class="b ok">Tested</span></h3>
+        <p><b>10 o'clock, jungle:</b> one or two edits a bar. 1/16 and 1/32 rolls, short beat repeats, reverses, pitch-downs, filter moves, tape stops, the odd time-stretched slice or triplet fill. Tone runs clean to sampler grit.</p>
+        <p><b>2 o'clock and on, breakcore:</b> constant edits. 1/64 to 1/128 retrigger buzz, rolls that bend in pitch or speed, smaller triplets, heavy distortion and bitcrush. Repeats are mostly one slice long (0.13.0).</p>
+        <p><b>Fully right:</b> maximum chaos, still on the grid.</p>
+        <h3>Clean downbeats <span class="b pend">Listen pending</span></h3>
+        <p>Beat 1 of the bar mostly plays dry. An effect is 8 times less likely to start on the bar's first beat, and one that would run over the barline ends at it 7 times in 8. The bar comes from CC 85 and CC 87 (see <a href="#clock">Clock and bar</a>), so in 7/8 it spares the first 1/8 of each bar. CC 86 can protect only every 2nd, 4th or nth bar.</p>
+      </div>
+      <div>
+        <h3>The grimoire picks which effects can fire</h3>
+        <p>The BREAK attenuverter selects one of 7 runes. Each rune switches any of the 16 effect slots on or off, and the ring shows the rune's slots in pink as you turn. Runes are set per bank in the sample manager. A rune with only time stretch in it turns BREAK into a manual stretch knob.</p>
+        <ul class="fx" id="fxlist"></ul>
+        <p class="small muted">Slot numbers are the rune bits. The OTT (upward compressor) is always on and follows BREAK; it ignores runes.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="amen">
+  <div>
+    <h2>AMEN evolves the loop, and repeats it exactly</h2>
+    <div class="two">
+      <div>
+        <h3>The knob <span class="b ok">Tested</span></h3>
+        <p><b>Fully left</b> (below about 6 %, just past 7 o'clock) plays the original loop. Arriving there rerolls the variations: the ring flashes all pink.</p>
+        <p><b>Turning right</b> only ever adds changed steps, and turning back takes the same ones away. Off-beats change first, downbeats and backbeat last. In order:</p>
+        <p>1. <b>Shuffles:</b> a step swaps with its neighbour 1/16, slips one 1/16, or borrows the same spot a beat or half a bar away.<br>2. <b>Kicks</b> from about 11 o'clock: double kicks after kicks, then rolls of up to three kicks into a snare, using the sample's own kick slices.<br>3. <b>Jumps anywhere</b> from a Turing-style register, rising towards fully right, with changed steps snapping to snares (up to 40 %).</p>
+        <p>Moving the knob shows the first 16 steps on the ring (see <a href="#leds">LEDs</a>). Samples with no kick and snare tags get no kick insertion and no snare snapping.</p>
+      </div>
+      <div>
+        <h3>The attenuverter is the mutation rate <span class="b ok">Tested</span></h3>
+        <p><b>12 o'clock is locked:</b> the loop repeats forever. Turn either way and, at the start of each pass, one changed step may get a new move. Fully left or right is up to two per pass. Every pass between mutations repeats exactly.</p>
+        <h3>Whole bars <span class="b new">Untested</span></h3>
+        <p>From 0.17.0, once AMEN is off its original loop the loop is the most whole bars of the CC 85/87 bar that fit in the sample. A 16-beat break loops 16 quarters in 4/4, 15 in 5/4 and 14 in 7/8. Shuffle moves stay inside the bar and treat the beat unit as a beat, so in 7/8 a beat is an 1/8. Fully left still plays the sample's own length.</p>
+        <h3>With CV in the AMEN jack <span class="b up">Upstream</span></h3>
+        <p>The knob and attenuverter change job: AMEN sets the start of the slice range the CV covers, the attenuverter its end, and left of 12 adds random spread to the CV. Jump, repeat or split behaviour is a sample manager setting.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="clock">
+  <div>
+    <h2>Clock and bar</h2>
+    <div class="two">
+      <div>
+        <h3>Where time comes from</h3>
+        <p><b>Internal:</b> tap TAP to set the tempo. TAP + MODE puts it back to the sample's own BPM.</p>
+        <p><b>Analog clock in, 2 PPQN</b> <span class="b ok">Tested</span>: loops stay on the clock's grid (0.13.3). Bars count from when the clock starts. TAP + MODE moves beat 1 to the nearer pulse, and the bar with it. Alone, TAP does nothing while a clock is running. If the clock goes away, one tap returns to the internal clock.</p>
+        <p><b>MIDI clock</b> (jack or USB, channel 1) <span class="b ok">Tested</span>: start and stop follow the sequencer. The loop realigns to its first slice every 4 bars of the CC 85/87 bar: 16 beats in 4/4, 20 in 5/4 (heard on the module in 0.16.0). A MIDI stop does not save the bank and sample; TAP + MULT does.</p>
+        <h3>Clock out (MULT)</h3>
+        <p>Tap MULT for a faster clock out, hold it to step slower once a second. It starts on 1/8 notes, which is 2 PPQN.</p>
+        <div class="steps" id="steps"></div>
+        <div class="arrows"><span>tap MULT: faster</span><span>hold MULT: slower</span></div>
+        <p class="small muted">With "clock out follows slices" on in the sample manager, the steps are multiples of the slice length instead. Trig (50 ms) or gate is a setting too.</p>
+      </div>
+      <div>
+        <h3>The bar <span class="b new">Untested</span></h3>
+        <p>One bar length drives three things: clean downbeats, AMEN's whole-bar loops and the MIDI realign. Set it over MIDI on channel 1, where the CC value is the number itself:</p>
+        <p><b>CC 85</b> beats per bar, 1 to 16. <b>CC 87</b> the beat's note value: 2, 4, 8 or 16 (0.17.0). <b>CC 86</b> bars per protected downbeat, 1 to 16. Defaults are 4, 4 and 1. Sending CC 85 once a bar, as the Performer does, is fine.</p>
+        <div class="meters" id="meters"></div>
+        <p class="small muted">Loop lengths are for a 16-quarter-note break with AMEN off its original loop. 4/4 and the 5/4 realign are as tested; the 7/8 rows and whole-bar loops arrive with 0.17.0.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="midi">
+  <div>
+    <h2>MIDI</h2>
+    <p>The MIDI jack and USB both listen on <b>channel 1 only</b>. CCs on the jack work since 0.15.1. Notes do nothing on the Ectocore. CC 0 (bank select) is ignored, so a sequencer can no longer reboot the module into the loader; CC 0 and 1 stay USB-only web tool commands.</p>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>CC</th><th>Controls</th><th>Values</th><th>Status</th></tr></thead>
+      <tbody id="ccbody"></tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="band alt" id="jacks">
+  <div>
+    <h2>CV and jacks</h2>
+    <div class="two">
+      <div>
+        <p><b>BREAK CV</b> sets the BREAK amount and overrides the knob; it ignores TAP. <b>SAMPLE CV</b> picks the sample in the bank, or works 1V/oct if set. <b>AMEN CV</b> picks slices (see <a href="#amen">AMEN</a>). Each can be unipolar or bipolar, and any CV jack or the clock jack can be made a reset input instead. All CV behaviour is <span class="b up">Upstream</span>.</p>
+      </div>
+      <div>
+        <p><b>Clock in:</b> 2 PPQN. <b>MIDI in:</b> channel 1. <b>Clock out:</b> MULT divisions. <b>Trig out:</b> fires on kick, snare or other transients, or at random, chosen with MODE and shown on the two mode LEDs. Transient positions come from the sample manager's analysis.</p>
+        <p class="small muted">Sample manager settings on the card: clock stop behaviour, clock out trig or gate, clock out follows slices, AMEN CV jump, repeat or split, CV polarity per jack, reset input, sample CV 1V/oct, startup playback.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="leds">
+  <div>
+    <h2>What the lights say</h2>
+    <div class="leds" id="ledlist"></div>
+    <h3>Mode LEDs (trig out)</h3>
+    <p>The v0.3 board shows the trig mode as a two-LED code: <b>Kick</b> both lit, <b>Snare</b> B lit, <b>Transient</b> A lit, <b>Random</b> both dark. This assumes the LEDs light when driven low, as the TAP LED and the production board do; check it on the module. The TAP LED lights while TAP is held.</p>
+  </div>
+</section>
+
+<section class="band alt" id="system">
+  <div>
+    <div class="two">
+      <div>
+        <h2>Boot, save and flash</h2>
+        <p><b>Boot:</b> the fork version shows on the ring for 2.5 s. Green from the start counts the MINOR version, blue from the end the PATCH, cyan where they meet, and red mode LEDs mean 1.0.0 or later. The count stops at 16, so 0.16.0 and 0.17.0 both show 16 green; check the serial line (<code>[ectocore] fork fx-v0.17.0</code>) to tell them apart.</p>
+        <p><b>Saving:</b> TAP + MULT to stop saves the bank and sample to flash, and the module comes back to them at power-on. A MIDI stop does not save.</p>
+        <p><b>Silent power-up:</b> set Startup playback to "Wait for clock or button" in the sample manager.</p>
+        <p><b>Flashing:</b> hold the back-panel BOOTSEL button while resetting, then copy the .uf2 to the RPI-RP2 drive. Builds come from GitHub Actions.</p>
+      </div>
+      <div>
+        <h2>Calibrate and reboot</h2>
+        <p><b>Calibrate</b> when knobs feel off-centre: set every knob and attenuverter to 12 o'clock, hold BANK and TAP, and reset or power on. Keep holding for about 1.5 s until the ring flashes; the module saves the centres and reboots.</p>
+        <p><b>Reboot:</b> press BANK, MODE and MULT together.</p>
+        <p><b>Debug builds:</b> the <code>_cpu</code> and <code>_clk</code> builds print over USB serial at 115200 and leave MIDI out. The normal build has MIDI and prints over UART only.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="status">
+  <div>
+    <h2>Test status at 0.17.0</h2>
+    <p>Everything up to 0.13.3 has been played on the module, and the 0.16.0 MIDI fixes and 5/4 realign were confirmed on 12 December. Waiting on hardware:</p>
+    <p><span class="b pend">Listen pending</span> clean downbeats (0.14.0) under the external clock.<br>
+    <span class="b new">Untested</span> CC 87 and 7/8; AMEN loops of whole bars and meter-aware shuffles; the 4-bar realign in 7/8; CC 18 and CC 24 driving AMEN over MIDI.<br>
+    <span class="b up">Upstream</span> the MODE layer effects, TAP + grimoire stutter, CV modes and the cheat sheet's other upstream lines have not been checked against the fork's design.</p>
+    <p>Release history and next steps live in <code>ROADMAP.md</code> and <code>docs/fork/CHANGELOG.md</code>; this manual only covers how to play.</p>
+  </div>
+</section>
+
+<footer class="band"><div>Source: <code>lib/ectocore.h</code>, <code>lib/midicallback.h</code>, <code>lib/break_bar.h</code>, <code>lib/amen_turing.h</code>, <code>main.c</code> on branch <code>ectocore-fx-triplet-tunnel</code>. Kept in the repo as <code>docs/fork/manual.html</code>; update it with any change to a control.</div></footer>
+
+<script>
+{
+const C={
+ BREAK:{x:96,y:92,r:46,t:'knob',name:'BREAK',
+  play:['Effects','How often effects fire and how hard. Off below 9:30, jungle at 10, breakcore from 2.'],
+  tap:['Volume / drive','Volume up to 12 o\'clock, then saturation, then fuzz from about 2:30.'],
+  mode:['Wavefold','Digital wavefold, more to the right. Fully left is off.']},
+ GRIM:{x:96,y:212,r:24,t:'knob',name:'BREAK atten',
+  play:['Rune','Grimoire: which of 7 runes, so which of the 16 effects BREAK can fire.'],
+  tap:['Stutter','Planned stutters: chance per 4 slices of a 1 to 16 slice stutter with random rate, pitch and volume. Ignores clean downbeats.'],
+  mode:['Smear','Short delay smear that sweeps up and down; sets the sweep speed.']},
+ AMEN:{x:264,y:92,r:46,t:'knob',name:'AMEN',
+  play:['Groove','Fully left: original loop, rerolled. Right: shuffles, then kicks from 11, then jumps.'],
+  tap:['Filter','DJ filter: low-pass left of 12, high-pass right, off at 12.'],
+  mode:['8-bit','Amiga-style 8-bit sample and hold, from just before 8 o\'clock.']},
+ ATTN:{x:264,y:212,r:24,t:'knob',name:'AMEN atten',
+  play:['Mutation','Locked at 12. Either way: how often the loop drifts, up to 2 steps a pass.'],
+  tap:['Pitch','Pitch down left of 12, up right of 12.'],
+  mode:['Jitter','Random sample slips, like an unstable clock.']},
+ SAMPLE:{x:180,y:212,r:36,t:'knob',name:'SAMPLE',
+  play:['Sample','Picks the sample in the bank.'],
+  tap:['Gate','Gating off below about 7:30, more to the right.'],
+  mode:['Tremble','Random level wobble, deeper to the right.'],
+  bank:['Bank','Picks the bank.']},
+ BANK:{x:54,y:350,r:20,t:'btn',name:'BANK',
+  play:['Next bank','Tap for the next bank. Hold for its layer.'],
+  bank:['held','Shows the current bank on the ring.']},
+ MODE:{x:138,y:350,r:20,t:'btn',name:'MODE',
+  play:['Trig mode','Tap: kick, snare, transient, random. Hold 0.3 s for its layer.'],
+  tap:['Beat 1 / BPM','With a clock: next pulse is beat 1. Without: tempo back to the sample BPM.'],
+  mode:['held','Holding past 0.3 s undoes the trig mode step.'],
+  bank:['+ MULT','BANK + MODE + MULT reboots.']},
+ MULT:{x:222,y:350,r:20,t:'btn',name:'MULT',
+  play:['Clock out','Tap: faster clock out. Hold: one step slower each second.'],
+  tap:['Stop / start','Stop saves bank and sample for the next boot.'],
+  mode:['nothing','Voice clips are off in this build.'],
+  bank:['+ MODE','BANK + MODE + MULT reboots.']},
+ TAP:{x:306,y:350,r:20,t:'btn',name:'TAP',
+  play:['Tap tempo','Tap tempo on the internal clock. Starts playback when stopped.'],
+  tap:['held','Its LED lights while held.']}
+};
+const L={
+ play:['Quick reference','Turn and press as normal.'],
+ tap:['Hold TAP','The sound layer. Everything you set here stays after you let go of TAP.'],
+ mode:['Hold MODE','Five digital effects, ring turns red. They stay on after you let go: turn a knob fully left to switch its effect off. Upstream extras: they run after the output limiter, so they can clip and are not loudness matched.'],
+ bank:['Hold BANK','Choose a bank with SAMPLE. At power-on with TAP also held, BANK calibrates.']
+};
+const jacks=[['BREAK','CV'],['AMEN','CV'],['SAMPLE','CV'],['CLOCK','IN'],['MIDI','IN'],['CLOCK','OUT'],['TRIG','OUT'],['AUDIO','OUT']];
+const svg=document.getElementById('panel');
+const list=document.getElementById('fnlist');
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const col=l=>({play:'var(--play)',tap:'var(--tap)',mode:'var(--mode)',bank:'var(--bank)'}[l]);
+let layer='play',pick=null;
+
+function draw(){
+ const lc=col(layer);let s='<rect x="2" y="2" width="356" height="496" rx="10" fill="#202225" stroke="#2f3236"/>';
+ s+='<text x="20" y="30" fill="#8d939a" font-family="Archivo,sans-serif" font-stretch="80%" font-size="13" font-weight="700">ECTOCORE v0.3 BETA · fx-v0.17.0</text>';
+ for(const [k,c] of Object.entries(C)){
+  const f=c[layer],held=f&&f[0]==='held',on=!!f,sel=pick===k;
+  const op=on?1:.28,st=on?(held?'#ffffff':lc):'#555a60';
+  if(c.t==='knob'){
+   s+=`<g opacity="${op}" data-k="${k}" style="cursor:pointer"><circle cx="${c.x}" cy="${c.y}" r="${c.r+6}" fill="none" stroke="${st}" stroke-width="${sel?4:2.5}"/><circle cx="${c.x}" cy="${c.y}" r="${c.r}" fill="#0f1011"/><circle cx="${c.x}" cy="${c.y}" r="${c.r*.78}" fill="#2a2d31"/><line x1="${c.x}" y1="${c.y}" x2="${c.x}" y2="${c.y-c.r*.7}" stroke="#f2f3f4" stroke-width="3" stroke-linecap="round"/>`;
+  }else{
+   s+=`<g opacity="${op}" data-k="${k}" style="cursor:pointer"><circle cx="${c.x}" cy="${c.y}" r="${c.r+5}" fill="none" stroke="${st}" stroke-width="${sel?4:2.5}"/><circle cx="${c.x}" cy="${c.y}" r="${c.r}" fill="${held?'#f2f3f4':'#3a3e43'}"/>`;
+  }
+  const ly=c.y+c.r+(c.t==='knob'?24:22);
+  s+=`<text x="${c.x}" y="${ly}" text-anchor="middle" fill="#f2f3f4" font-family="Archivo,sans-serif" font-stretch="80%" font-size="${c.r>30?17:14}" font-weight="800">${esc(c.name)}</text>`;
+  if(on&&!held) s+=`<text x="${c.x}" y="${ly+17}" text-anchor="middle" fill="${lc}" font-family="Inter,sans-serif" font-size="13" font-weight="600">${esc(f[0])}</text>`;
+  if(held) s+=`<text x="${c.x}" y="${ly+17}" text-anchor="middle" fill="#ffffff" font-family="Inter,sans-serif" font-size="13" font-weight="600">held</text>`;
+  s+='</g>';
+ }
+ jacks.forEach((j,i)=>{const xx=26+i*44.5;
+  s+=`<g opacity=".8"><circle cx="${xx}" cy="460" r="10" fill="#0f1011" stroke="#6f757c" stroke-width="2.5"/><text x="${xx}" y="436" text-anchor="middle" fill="#c9cdd2" font-family="Archivo,sans-serif" font-stretch="75%" font-size="10.5" font-weight="700">${j[0]}</text><text x="${xx}" y="486" text-anchor="middle" fill="#8d939a" font-family="Inter,sans-serif" font-size="10">${j[1]}</text></g>`;});
+ svg.innerHTML=s;
+ document.getElementById('qtitle').textContent=L[layer][0];
+ document.getElementById('lnote').textContent=L[layer][1];
+ list.style.setProperty('--lc',lc);
+ list.innerHTML=Object.entries(C).filter(([k,c])=>c[layer]).map(([k,c])=>`<li id="f-${k}" class="${pick===k?'hi':''}"><b>${esc(c.name)}</b><span><strong>${esc(c[layer][0]==='held'?'Held':c[layer][0])}.</strong> ${esc(c[layer][1])}</span></li>`).join('');
+}
+document.querySelectorAll('.layers button').forEach(b=>b.addEventListener('click',()=>{
+ layer=b.dataset.l;pick=null;
+ document.querySelectorAll('.layers button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+ draw();
+}));
+svg.addEventListener('click',e=>{const g=e.target.closest('g[data-k]');if(!g)return;pick=g.dataset.k;draw();const li=document.getElementById('f-'+pick);if(li)li.scrollIntoView({block:'nearest',behavior:'smooth'});});
+draw();
+
+// cheat sheet
+const rows=['BREAK','GRIM','AMEN','ATTN','SAMPLE','BANK','MODE','MULT','TAP'];
+const cell=(c,l)=>c[l]?(c[l][0]==='held'?'':`<b>${esc(c[l][0])}.</b> ${esc(c[l][1])}`):'';
+document.getElementById('sheetbody').innerHTML=rows.map(k=>{const c=C[k];
+ let a=cell(c,'play');if(c.bank&&k==='SAMPLE')a+=` <span style="color:var(--bank)"><b>BANK held:</b> picks the bank.</span>`;
+ return `<tr><th>${esc(c.name)}</th><td>${a}</td><td>${cell(c,'tap')}</td><td>${cell(c,'mode')}</td></tr>`;}).join('');
+
+// combos
+const combos=[
+ [['TAP','MODE'],'With a clock running, the next pulse becomes beat 1 (it picks the nearer pulse), and the bar count moves with it. With no clock, the tempo goes back to the sample\'s BPM.','ok'],
+ [['TAP','MULT'],'Stop, or start again. Stopping saves the bank and sample for the next power-on and clears tap tempo.','ok'],
+ [['BANK','SAMPLE knob'],'Choose a bank. A quick tap of BANK steps to the next bank instead.','ok'],
+ [['MODE held','any knob'],'The digital effects layer (wavefold, smear, 8-bit, jitter, tremble). Values stay after release.','up'],
+ [['BANK','MODE','MULT'],'Reboot the module.','up'],
+ [['BANK','TAP','power on'],'Calibrate knob centres: every knob at 12 o\'clock first. The ring flashes, then the module reboots.','up'],
+ [['MODE','MULT'],'Nothing in this build (it plays a voice clip upstream; voice clips stay off).','up'],
+ [['BOOTSEL','reset'],'Firmware loader: the RPI-RP2 drive appears. MIDI CC 0 no longer does this.','up']
+];
+const bl={ok:'<span class="b ok">Tested</span>',up:'<span class="b up">Upstream</span>'};
+document.getElementById('combolist').innerHTML=combos.map(([k,t,s])=>`<div class="combo"><div class="keys">${k.map(x=>`<span class="k">${esc(x)}</span>`).join('<span class="plus">+</span>')}</div><p>${esc(t)}</p><p style="margin-top:8px">${bl[s]}</p></div>`).join('');
+
+// effects
+const fx=['Distortion: drive to full fuzz','Loss: lo-fi shaper','Bitcrush: 13-bit grit to 4 bits','Filter sweeps, to rhythmic wah','Time stretch: 2x to 16x, avoids kicks','Triplet beat repeat','Comb: metallic, kept as is','Beat repeat: 1/4 down to 1/64','Slice tunnel: one slice from another sample','Rhythmic edits: swing, doubles, skips, half time','Pitch down: semitones to an octave','Pitch up','Reverse: the most frequent','Retrigger: 1/8 rolls to 1/128 buzz','Retrigger with pitch bends','Tape stop, often spins back up'];
+document.getElementById('fxlist').innerHTML=fx.map((t,i)=>`<li><b>${i}</b><span>${esc(t)}</span></li>`).join('');
+
+// clock out steps
+const st=['1/32','1/16','1/8','1/4','1/2','1 bar','2 bars'];
+document.getElementById('steps').innerHTML=st.map((t,i)=>`<div class="${i===2?'def':''}">${t}</div>`).join('');
+
+// meters
+const m=[['4/4','CC 85 = 4, CC 87 = 4',4,'Loop 16 quarters. Realign every 16.','ok'],['5/4','CC 85 = 5, CC 87 = 4',5,'Loop 15 quarters. Realign every 20.','ok'],['7/8','CC 85 = 7, CC 87 = 8',7,'Loop 14 quarters (4 bars). Realign every 14.','new'],['3/4','CC 85 = 3, CC 87 = 4',3,'Loop 15 quarters. Realign every 12.','new']];
+document.getElementById('meters').innerHTML=m.map(([n,cc,b,t,s])=>`<div class="meter"><h3>${n}</h3><div class="small"><b>${cc}</b></div><div class="beats">${'<i></i>'.repeat(b)}</div><div class="small">${t}</div><div style="margin-top:6px">${s==='ok'?'<span class="b ok">Tested realign</span>':'<span class="b new">Untested</span>'}</div></div>`).join('');
+
+// CCs
+const cc=[
+ ['85','Beats per bar','1 to 16','fork','ok'],
+ ['87','Beat note value (0.17.0)','2, 4, 8 or 16','fork','new'],
+ ['86','Bars per protected downbeat','1 to 16','fork','pend'],
+ ['18','AMEN knob (Turing loop level)','0 original, 127 fully right','fork','new'],
+ ['24','AMEN attenuverter (mutation)','64 locked','fork','new'],
+ ['25','BREAK amount','0 to 127','up','up'],
+ ['26','Grimoire rune','0 to 127 over 7 runes','up','up'],
+ ['7','Volume','value × 2','up','up'],
+ ['15','Tempo (internal clock)','BPM = value × 2','up','up'],
+ ['16','Pitch','about 64 is normal','up','up'],
+ ['19','DJ filter','low-pass, off near 64, high-pass','up','up'],
+ ['20','Time stretch (manual)','0 to 127','up','up'],
+ ['21','Sample, across all banks','0 to 127','up','up'],
+ ['22','Random slice tunnel chance','below 10 off','up','up'],
+ ['23','Sequencer quantize (zeptocore)','no use expected here','up','up']
+];
+const sb={ok:'<span class="b ok">Tested</span>',pend:'<span class="b pend">Listen pending</span>',new:'<span class="b new">Untested</span>',up:'<span class="b up">Upstream</span>'};
+document.getElementById('ccbody').innerHTML=cc.map(([n,w,v,o,s])=>`<tr><td><b style="font-family:Archivo,sans-serif;font-size:18px">${n}</b></td><td>${esc(w)}${o==='fork'?' <span class="small muted">fork</span>':''}</td><td>${esc(v)}</td><td>${sb[s]}</td></tr>`).join('');
+
+// LEDs
+const R=(arr)=>`<div class="ring">${arr.map(c=>`<i style="background:${c}"></i>`).join('')}</div>`;
+const fill=(n,c,o='#333')=>Array.from({length:8},(_,i)=>i<n?c:o);
+const leds=[
+ [fill(8,'#ff4fa8'),'AMEN fully left: original loop, variations rerolled.'],
+ [['#3a1a2a','#ff9a1e','#3a1a2a','#ff2f9b','#ff2b2b','#3a1a2a','#ff9a1e','#3a1a2a'],'AMEN moved: first 16 steps. Dim original, orange shuffle, magenta jump, red added kick.'],
+ [['#ff2f9b','#ff5a3c','#ffb21e','#d8e81a','#333','#333','#333','#333'],'BREAK: position on a colour wheel.'],
+ [['#ff9090','#333','#ff9090','#ff9090','#333','#333','#ff9090','#333'],'BREAK atten: the rune\'s effect slots in pink.'],
+ [['#2a6bff','#2a6bff','#2a6bff','#333','#333','#333','#333','#333'],'SAMPLE: blue up to the sample\'s place in the bank.'],
+ [['#333','#333','#5a1aff','#5a1aff','#333','#333','#333','#333'],'BANK: a violet section for the bank.'],
+ [['#2bd16b','#2bd16b','#f5d90a','#f5d90a','#ff3b2b','#333','#333','#333'],'TAP + BREAK: green, yellow, red as volume turns to drive.'],
+ [fill(4,'#f5d90a'),'TAP + SAMPLE: gate in yellow. TAP + BREAK atten: stutter chance in blue.'],
+ [fill(3,'#ff2b2b'),'MODE held: any knob shows red.'],
+ [['#2bd16b','#2bd16b','#2bd16b','#2bd16b','#2bd16b','#2bd16b','#2bd16b','#2bd16b'],'Boot: green count is the MINOR version (16 at most), blue from the end the PATCH.']
+];
+document.getElementById('ledlist').innerHTML=leds.map(([a,t])=>`<div class="led">${R(a)}<span>${esc(t)}</span></div>`).join('');
+}
+</script>
+</body>
+</html>

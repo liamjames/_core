@@ -121,3 +121,6 @@ rune bit, so runes can switch single effects on and off for testing.
   per-release checklist) and update the status in `ROADMAP.md`.
 - A changed effect: update its row in `docs/fork/REVIEW.md`, and its Python
   model in `dev/fork-sim/`.
+- A changed control, combo, CC or LED: update the player's manual and quick
+  reference, `docs/fork/manual.html` (one self-contained page; its status
+  badges mark what is tested on the module).
