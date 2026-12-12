@@ -22,10 +22,17 @@ specific to the owner's v0.3 BETA module. For status and next steps, read
 | Branch | What it is |
 |---|---|
 | `ectocore-fx-triplet-tunnel` | **The working branch.** All fork work since 0.7.0. Commit here. |
-| `ectocore-beta-8.1.0` | The fork's base: upstream v8.1.0 plus the v0.3 CI build, the output limiter and the BREAK turn-down fix. Fully contained in the working branch. CI builds on every push to it. |
-| `ectocore-beta` | Older line on upstream core 7.1.2 (`v7.1.2.1`). Superseded; do not build on it. |
 | `main` | Since `fx-v0.17.1` (12 December 2026): the fork's tested releases, merged from the working branch, on top of upstream's commits after v8.1.0 (VCV Rack toolchain, sample manager fixes; none touch the firmware sources). Merge the working branch in after each approved release. To take later upstream work, merge `upstream/main` into the working branch first. |
-| `zack/*` | Upstream feature branches. Not fork work. |
+
+Older branches were deleted on 12 December 2026. Their history is still reachable:
+
+- `ectocore-beta-8.1.0`, the fork's base (upstream v8.1.0 plus the v0.3 CI
+  build, the output limiter and the BREAK turn-down fix), ends at `6be2c14`,
+  which is in `main`.
+- `ectocore-beta`, the older line on upstream core 7.1.2, is the tag
+  `v7.1.2.1`. Superseded; do not build on it.
+- `zack/*` were copies of upstream feature branches, not fork work. See
+  `schollz/_core`.
 
 ## Building
 
