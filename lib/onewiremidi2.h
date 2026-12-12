@@ -103,10 +103,22 @@ void Onewiremidi_receive_(Onewiremidi *self) {
     return;
   }
   uint32_t t = time_us_32();
+#ifdef INCLUDE_ECTOCORE
+  // Ectocore fork (0.15.1): bytes are read from the main loop, so the gap
+  // between two reads is the loop time, not the wire time. Clearing the
+  // running status after 1 ms dropped messages split across loop passes and
+  // every running-status message (a CC sent once a bar between clock
+  // bytes). Running status never times out in MIDI; only a half-received
+  // message is dropped, after a long gap.
+  if (t - self->last_time > 50000) {
+    self->previous = 0;
+  }
+#else
   if (t - self->last_time > 1000) {
     self->status = 0;
     self->previous = 0;
   }
+#endif
   self->last_time = t;
   uint8_t b = uart_rx_program_getc(self->pio, self->sm);
   //   b = ~b;
@@ -151,6 +163,15 @@ void Onewiremidi_receive_(Onewiremidi *self) {
         self->midi_note_off(msg.data[0]);
       }
     }
+#ifdef INCLUDE_ECTOCORE
+    // Ectocore fork (0.15.1): CCs on the MIDI input, channel 1 as on USB
+    // (they were never passed on before). CC 0 and 1 stay USB-only commands.
+    else if (msg.status == MIDI_CONTROL_CHANGE && msg.data[0] > 1) {
+      if (self->midi_control_change != NULL) {
+        self->midi_control_change(0, msg.data[0], msg.data[1]);
+      }
+    }
+#endif
   } else {
     self->previous = b | DATA0_PRESENT;
   }
@@ -159,7 +180,12 @@ void Onewiremidi_receive_(Onewiremidi *self) {
 }
 
 void Onewiremidi_receive(void *self) {
+#ifdef INCLUDE_ECTOCORE
+  // drain the whole (joined, 8-byte) RX FIFO each loop pass (0.15.1)
+  for (uint8_t i = 0; i < 8; i++) {
+#else
   for (uint8_t i = 0; i < 4; i++) {
+#endif
     Onewiremidi_receive_(self);
   }
 }

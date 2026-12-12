@@ -267,12 +267,18 @@ bool __not_in_flash_func(timer_step)() {
       send_midi_stop();
 #endif
 #ifdef INCLUDE_ECTOCORE
-      // Save current bank and sample to flash when playback stops
-      PersistentState_save(sel_bank_cur,
-                           slice_tunnel_state == SLICE_TUNNEL_PLAYING &&
-                                   sel_bank_cur == slice_tunnel_bank
-                               ? slice_tunnel_original
-                               : sel_sample_cur);
+      // Save current bank and sample to flash when playback stops; not on
+      // a MIDI stop (0.15.1): sequencers stop often, and erasing flash
+      // while core 1 renders audio can crash the module
+      if (ecto_stop_skip_state_save) {
+        ecto_stop_skip_state_save = false;
+      } else {
+        PersistentState_save(sel_bank_cur,
+                             slice_tunnel_state == SLICE_TUNNEL_PLAYING &&
+                                     sel_bank_cur == slice_tunnel_bank
+                                 ? slice_tunnel_original
+                                 : sel_sample_cur);
+      }
 #endif
     }
     return true;
@@ -867,10 +873,11 @@ bool __not_in_flash_func(timer_step)() {
 #ifdef INCLUDE_ECTOCORE
           // where this slice sits in the bar, for clean BREAK downbeats
           // (lib/break_bar.h): on the external clock in pulses since it
-          // started, otherwise in timer ticks since playback restarted
+          // started (not reset every 16 beats under MIDI clock, 0.15.1),
+          // otherwise in timer ticks since playback restarted
           if (stepped) {
             if (clock_in_do && !variable_splicing) {
-              break_bar_note((int64_t)clock_in_beat_total * 96,
+              break_bar_note((int64_t)clock_in_bar_pulses * 96,
                              (int32_t)sample_info->splice_trigger);
             } else {
               break_bar_note(bpm_timer_counter,

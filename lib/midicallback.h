@@ -21,6 +21,15 @@ const uint8_t midi_timing_modulus = 24;
 #include "midi_note_key.h"
 
 void midi_start() {
+#ifdef INCLUDE_ECTOCORE
+  // Ectocore fork (0.15.1): this runs in the main loop, but the clock input
+  // interrupt and the timer also step and restart the timer. Keep them out
+  // while the timer is cancelled, stepped and re-armed, so the two cannot
+  // interleave (as timer_step does when it runs in its own interrupt).
+  uint32_t irq = save_and_disable_interrupts();
+  clock_in_bar_pulses = -1;  // the first pulse after start is pulse 0
+  ecto_stop_skip_state_save = false;
+#endif
   midi_timing_count = 24 * MIDI_RESET_EVERY_BEAT - 1;
   cancel_repeating_timer(&timer);
   do_restart_playback = true;
@@ -28,12 +37,23 @@ void midi_start() {
   update_repeating_timer_to_bpm(sf->bpm_tempo);
   button_mute = false;
   trigger_button_mute = false;
+#ifdef INCLUDE_ECTOCORE
+  restore_interrupts(irq);
+#endif
 }
 void midi_continue() { midi_start(); }
 void midi_stop() {
+#ifdef INCLUDE_ECTOCORE
+  uint32_t irq = save_and_disable_interrupts();
+  // no flash save on a MIDI stop (main.c, 0.15.1)
+  if (!playback_stopped) ecto_stop_skip_state_save = true;
+#endif
   midi_timing_count = 24 * MIDI_RESET_EVERY_BEAT - 1;
   trigger_button_mute = true;
   do_stop_playback = true;
+#ifdef INCLUDE_ECTOCORE
+  restore_interrupts(irq);
+#endif
 }
 
 void midi_control_change (uint8_t channel, uint8_t control, uint8_t value) {
@@ -293,6 +313,10 @@ int findMedian(int arr[], uint8_t size) {
 }
 
 void midi_timing() {
+#ifdef INCLUDE_ECTOCORE
+  // the clock input interrupt updates the same pulse count (0.15.1)
+  uint32_t irq = save_and_disable_interrupts();
+#endif
   midi_timing_count++;
   if (midi_timing_count % (24 * MIDI_RESET_EVERY_BEAT) == 0) {
     // reset
@@ -302,6 +326,9 @@ void midi_timing() {
     // soft sync
     clock_in_do_update();
   }
+#ifdef INCLUDE_ECTOCORE
+  restore_interrupts(irq);
+#endif
   uint32_t now_time = time_us_32();
   if (midi_last_time > 0) {
     midi_delta_sum += now_time - midi_last_time;

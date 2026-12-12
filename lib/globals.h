@@ -269,6 +269,15 @@ bool clock_input_absent_zeptocore = false;
 bool clock_in_ready = false;
 uint8_t clock_in_activator = 0;
 int32_t clock_in_beat_total = 0;
+#ifdef INCLUDE_ECTOCORE
+// Ectocore fork (0.15.1): clock pulses since the clock (or MIDI) started,
+// like clock_in_beat_total but not reset every 16 beats under MIDI clock,
+// so the clean-downbeat bars (lib/break_bar.h) keep any bar length.
+volatile int32_t clock_in_bar_pulses = 0;
+// Set by a MIDI stop: the timer skips the flash save of bank/sample on this
+// stop (a flash erase while core 1 renders audio can crash the module).
+volatile bool ecto_stop_skip_state_save = false;
+#endif
 // Pattern reset requests are separate from ordinary tempo clock edges.
 enum {
   VARIABLE_SPLICE_RESET_NONE,

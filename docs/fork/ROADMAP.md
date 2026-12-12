@@ -202,8 +202,18 @@ start odds on the downbeat, and effects end at the barline.
 - [x] CC 18 and 24 drive the fork's Amen knob and attenuverter.
 - [ ] On the module: the web tool connects over USB MIDI; CC 85 = 3 moves
       the clean downbeat to every third beat; MIDI clock drives playback.
-- [ ] Decide: under MIDI clock, reset the pulse count on whole bars of
-      `break_bar_beats` instead of upstream's 16 beats (matters for 3/4).
+- [x] Under MIDI clock, bars count from the MIDI start instead of
+      upstream's 16-beat reset (0.15.1, `clock_in_bar_pulses`).
+
+## 0.15.1: MIDI stability
+
+- [x] MIDI clock/start/stop out queued for the main loop, never sent to
+      TinyUSB from an interrupt.
+- [x] No flash save on a MIDI stop.
+- [x] CC 0 on channel 1 (Bank Select) no longer reboots into the loader.
+- [x] CCs on the MIDI input jack; running status kept.
+- [ ] On the module: start and stop the sequencer 20 times with no hang or
+      crash; CC 85 = 3 or 5 moves the clean downbeats.
 
 ## 1.0.0: hardware-verified
 

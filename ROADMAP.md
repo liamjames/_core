@@ -1,6 +1,6 @@
 # Ectocore fork: status and roadmap
 
-Status as of 10 December 2026, fork **0.15.0** on upstream core **8.1.0**,
+Status as of 12 December 2026, fork **0.15.1** on upstream core **8.1.0**,
 branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
@@ -58,7 +58,8 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.11.0 | OTT rebuilt as a two-band upward compressor that never turns a hit down. |
 | 0.11.1 | OTT on by default after a listen on the module. |
 | 0.12.0 | Fork version on the boot LEDs, CPU headroom report build, release workflow for `fx-v*` tags. **Tested on the module.** |
-| 0.15.0 | MIDI on in the v0.3 build (USB and the MIDI input). CC 85 beats per bar, CC 86 bars per protected downbeat; CC 18 and 24 drive the Amen Turing controls. Not yet played on the module. |
+| 0.15.1 | MIDI stability: clock/start/stop out queued for the main loop instead of entering USB from interrupts; no flash save on a MIDI stop; CC 0 (Bank Select) no longer reboots into the loader; CCs on the MIDI input jack; bars under MIDI clock count from the start. Not yet played on the module. |
+| 0.15.0 | MIDI on in the v0.3 build (USB and the MIDI input). CC 85 beats per bar, CC 86 bars per protected downbeat; CC 18 and 24 drive the Amen Turing controls. On the module: start/stop hangs and crashes, CC 85 had no audible effect (fixed in 0.15.1). |
 | 0.14.0 | Clean downbeats: BREAK effects rarely start on the bar's first slice and mostly end at the barline. Not yet played on the module. |
 | 0.13.3 | Loops stay on the external clock's grid: with two pulses per slice they ran a pulse early (upstream rounding). Clock trace debug build (`_clk`). **Tested on the module.** |
 | 0.13.2 | Withdraws 0.13.1 (back to 0.13.0 behaviour). |

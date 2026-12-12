@@ -5,6 +5,41 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.15.1
+
+MIDI stability. 0.15.0 could hang or crash the module when a sequencer
+started and stopped, and CC 85 seemed to do nothing.
+
+- **MIDI clock, start and stop out no longer touch USB from an interrupt.**
+  The timer and the clock input sent them straight into TinyUSB, which may
+  only be entered from the main loop (upstream only guards this in its
+  visualizer build). A write from the interrupt could deadlock or corrupt
+  the USB stack while the main loop was reading incoming MIDI. They now go
+  through a 32-byte queue that the main loop sends (`midi_rt_flush` in
+  `lib/midi_comm.h`).
+- **A MIDI stop no longer writes flash.** Every stop saved the bank and
+  sample by erasing a flash sector from the timer interrupt while core 1
+  kept rendering audio from flash, which can crash the module. A MIDI stop
+  now skips the save (the TAP+MULT stop still saves, as before).
+- **CC 0 on channel 1 (Bank Select) no longer reboots into the firmware
+  loader.** Upstream uses it as the web tool's bootloader command, but DAWs
+  and sequencers send it on their own, often at start. Flash by holding
+  BOOTSEL.
+- **MIDI start, stop and clock run with interrupts held off** for their few
+  microseconds, so they cannot interleave with the clock input interrupt or
+  the timer (both restart and step the same timer).
+- **CCs on the MIDI input jack work.** The serial parser never passed CCs
+  on (only notes), so CC 85, 86, 18 and 24 only worked over USB. It now
+  passes channel-1 CCs, as USB does. Running status no longer times out
+  after 1 ms of loop time, which dropped a CC sent once a bar between clock
+  bytes, and the whole 8-byte input FIFO is read each loop pass.
+- **Bars under MIDI clock count from the MIDI start**
+  (`clock_in_bar_pulses`), not from upstream's 16-beat pulse reset, so
+  CC 85 = 3 or 5 keeps its bars. The loop itself still realigns every 16
+  beats, as upstream.
+- CC 85 sets beats per bar for the clean downbeats only (where BREAK
+  effects hold off); it does not change the loop's length.
+
 ## 0.15.0
 
 - **MIDI is on in the v0.3 BETA build.** USB MIDI (the web tool, MIDI

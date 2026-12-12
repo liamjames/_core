@@ -65,8 +65,10 @@ the production Ectocore builds:
 - Knobs and CV through an ADS7830 ADC (Amen, BREAK, Sample knobs, the two
   attenuverters and their CV inputs).
 - MIDI is on since 0.15.0 (`INCLUDE_MIDI`): USB MIDI and the MIDI input on
-  GPIO 15. Fork CCs: 85 beats per bar, 86 bars per protected downbeat; 18
-  and 24 drive the Amen knob and attenuverter.
+  GPIO 15. Fork CCs (channel 1, USB or the jack): 85 beats per bar, 86 bars
+  per protected downbeat; 18 and 24 drive the Amen knob and attenuverter.
+  Since 0.15.1, CC 0 no longer reboots into the loader, and USB writes
+  happen only in the main loop (interrupts queue MIDI clock/start/stop).
 - WS2812 ring LEDs on GPIO 7 (the 16 slice LEDs).
 - Clock in GPIO 14, clock out 19, trigger out 18.
 - `INCLUDE_CUEDSOUNDS` is commented out: the voice clips stay off in this

@@ -78,6 +78,25 @@ static bool tud_midi_n_packet_read(uint8_t itf, uint8_t packet[4])
   memcpy(packet, packets[packet_index++], 4);
   return true;
 }
+static unsigned irq_depth;
+static uint32_t save_and_disable_interrupts(void) { return irq_depth++; }
+static void restore_interrupts(uint32_t status)
+{
+  assert(irq_depth == status + 1);
+  irq_depth = status;
+}
+static uint8_t rt_written[64];
+static unsigned rt_count;
+static bool rt_busy;
+static bool tud_midi_packet_write(const uint8_t packet[4])
+{
+  if (rt_busy)
+    return false;
+  assert(packet[0] == 0x0f && packet[2] == 0 && packet[3] == 0);
+  assert(rt_count < sizeof rt_written);
+  rt_written[rt_count++] = packet[1];
+  return true;
+}
 static void sleep_ms(unsigned ms) { assert(ms == 10); }
 static void reset_usb_boot(unsigned a, unsigned b)
 {
@@ -309,7 +328,12 @@ static void test_usb(void)
   queue(0x0b, 0xb0, 0, 0);
 #endif
   drain();
+#if defined(INCLUDE_ECTOCORE) && !defined(INCLUDE_ZEPTOCORE)
+  // Ectocore fork: CC 0 (Bank Select) never reboots into the loader.
+  assert(resets == 0 && strcmp(sysex, "version=v8.1.0") == 0);
+#else
   assert(resets == 1 && strcmp(sysex, "command=reset") == 0);
+#endif
 
   unsigned on_before = note_ons, off_before = note_offs, cc_before = ccs;
   unsigned generic_before = generic_count;
@@ -468,6 +492,22 @@ static void test_clock_output(void)
   assert(stream_writes == before); // Timer calls never enter TinyUSB.
   zv_realtime_service(true, realtime_sink);
   assert(realtime_written == 3);
+#elif defined(INCLUDE_ECTOCORE)
+  // Ectocore fork: queued from the interrupts, sent from the main loop.
+  assert(stream_writes == before && irq_depth == 0);
+  rt_busy = true;  // host busy: nothing is lost
+  midi_rt_flush();
+  assert(rt_count == 0);
+  rt_busy = false;
+  midi_rt_flush();
+  assert(rt_count == 3 && rt_written[0] == 0xfa && rt_written[1] == 0xf8 &&
+         rt_written[2] == 0xfc);
+  for (unsigned i = 0; i < 100; ++i)
+    send_midi_clock();  // a full queue drops bytes, never overruns
+  midi_rt_flush();
+  assert(rt_count == 3 + MIDI_RT_QUEUE - 1);
+  midi_rt_flush();
+  assert(rt_count == 3 + MIDI_RT_QUEUE - 1);
 #else
   assert(stream_writes == before + 3); // Other devices preserve their behavior.
 #endif

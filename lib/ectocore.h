@@ -836,6 +836,9 @@ void __not_in_flash_func(input_handling)() {
 #ifdef INCLUDE_MIDI
     tud_task();
     ZV_CALL(zv_realtime_service(tud_mounted(), tud_midi_packet_write));
+#if !ZV_ENABLED
+    midi_rt_flush();  // clock/start/stop queued by the interrupts (0.15.1)
+#endif
 #if ZV_ENABLED
     // Defer USB commands that can emit SysEx until this frame is complete.
     // Hardware MIDI and the physical controls still run under backpressure.
@@ -1648,6 +1651,7 @@ void __not_in_flash_func(input_handling)() {
                 // the next clock is going to be the first beat
                 // reset it to -1, so that when it increments it will be at 0
                 clock_in_beat_total = -1;
+                clock_in_bar_pulses = -1;
                 if (banks[sel_bank_cur]->sample[sel_sample_cur]
                         .snd[FILEZERO]->splice_variable)
                   variable_splice_reset = VARIABLE_SPLICE_RESET_CLOCK;
@@ -1656,6 +1660,7 @@ void __not_in_flash_func(input_handling)() {
                 // the next clock is going to be the second beat
                 // reset it to 0, so that when it increments it will be at 1
                 clock_in_beat_total = 0;
+                clock_in_bar_pulses = 0;
                 if (banks[sel_bank_cur]->sample[sel_sample_cur]
                         .snd[FILEZERO]->splice_variable)
                   variable_splice_reset = VARIABLE_SPLICE_RESET_READY;
