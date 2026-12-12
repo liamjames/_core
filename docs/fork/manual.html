@@ -125,11 +125,11 @@ footer.band{font-size:14px;color:var(--soft)}
   <div>
     <h1>Ectocore fork manual</h1>
     <p style="font-size:18px;margin-top:10px">How to play the jungle and breakcore firmware on the v0.3 BETA module: every knob, every held-button layer and combo, the clock, the bar and MIDI.</p>
-    <div class="meta"><span>Firmware fx-v0.17.0 on core 8.1.0</span><span>Ectocore v0.3 BETA</span><span>Read from the source at <code>2d8686c</code>, 12 December 2026</span></div>
+    <div class="meta"><span>Firmware fx-v0.17.1 on core 8.1.0</span><span>Ectocore v0.3 BETA</span><span>Read from the source at <code>31d634a</code>, 12 December 2026</span></div>
     <div class="legend">
       <span><span class="b ok">Tested</span> played on the module</span>
       <span><span class="b pend">Listen pending</span> built, not yet heard</span>
-      <span><span class="b new">Untested</span> 0.17.0, awaiting hardware</span>
+      <span><span class="b new">Untested</span> built, awaiting hardware</span>
       <span><span class="b up">Upstream</span> unchanged from core 8.1.0, not checked by the fork</span>
     </div>
   </div>
@@ -195,7 +195,7 @@ footer.band{font-size:14px;color:var(--soft)}
         <p><b>10 o'clock, jungle:</b> one or two edits a bar. 1/16 and 1/32 rolls, short beat repeats, reverses, pitch-downs, filter moves, tape stops, the odd time-stretched slice or triplet fill. Tone runs clean to sampler grit.</p>
         <p><b>2 o'clock and on, breakcore:</b> constant edits. 1/64 to 1/128 retrigger buzz, rolls that bend in pitch or speed, smaller triplets, heavy distortion and bitcrush. Repeats are mostly one slice long (0.13.0).</p>
         <p><b>Fully right:</b> maximum chaos, still on the grid.</p>
-        <h3>Clean downbeats <span class="b pend">Listen pending</span></h3>
+        <h3>Clean downbeats <span class="b ok">Tested</span></h3>
         <p>Beat 1 of the bar mostly plays dry. An effect is 8 times less likely to start on the bar's first beat, and one that would run over the barline ends at it 7 times in 8. The bar comes from CC 85 and CC 87 (see <a href="#clock">Clock and bar</a>), so in 7/8 it spares the first 1/8 of each bar. CC 86 can protect only every 2nd, 4th or nth bar.</p>
       </div>
       <div>
@@ -222,7 +222,7 @@ footer.band{font-size:14px;color:var(--soft)}
       <div>
         <h3>The attenuverter is the mutation rate <span class="b ok">Tested</span></h3>
         <p><b>12 o'clock is locked:</b> the loop repeats forever. Turn either way and, at the start of each pass, one changed step may get a new move. Fully left or right is up to two per pass. Every pass between mutations repeats exactly.</p>
-        <h3>Whole bars <span class="b new">Untested</span></h3>
+        <h3>Whole bars <span class="b ok">Tested</span></h3>
         <p>From 0.17.0, once AMEN is off its original loop the loop is the most whole bars of the CC 85/87 bar that fit in the sample. A 16-beat break loops 16 quarters in 4/4, 15 in 5/4 and 14 in 7/8. Shuffle moves stay inside the bar and treat the beat unit as a beat, so in 7/8 a beat is an 1/8. Fully left still plays the sample's own length.</p>
         <h3>With CV in the AMEN jack <span class="b up">Upstream</span></h3>
         <p>The knob and attenuverter change job: AMEN sets the start of the slice range the CV covers, the attenuverter its end, and left of 12 adds random spread to the CV. Jump, repeat or split behaviour is a sample manager setting.</p>
@@ -247,11 +247,11 @@ footer.band{font-size:14px;color:var(--soft)}
         <p class="small muted">With "clock out follows slices" on in the sample manager, the steps are multiples of the slice length instead. Trig (50 ms) or gate is a setting too.</p>
       </div>
       <div>
-        <h3>The bar <span class="b new">Untested</span></h3>
+        <h3>The bar <span class="b ok">Tested</span></h3>
         <p>One bar length drives three things: clean downbeats, AMEN's whole-bar loops and the MIDI realign. Set it over MIDI on channel 1, where the CC value is the number itself:</p>
         <p><b>CC 85</b> beats per bar, 1 to 16. <b>CC 87</b> the beat's note value: 2, 4, 8 or 16 (0.17.0). <b>CC 86</b> bars per protected downbeat, 1 to 16. Defaults are 4, 4 and 1. Sending CC 85 once a bar, as the Performer does, is fine.</p>
         <div class="meters" id="meters"></div>
-        <p class="small muted">Loop lengths are for a 16-quarter-note break with AMEN off its original loop. 4/4 and the 5/4 realign are as tested; the 7/8 rows and whole-bar loops arrive with 0.17.0.</p>
+        <p class="small muted">Loop lengths are for a 16-quarter-note break with AMEN off its original loop. All four rows are tested on the module (0.17.1).</p>
       </div>
     </div>
   </div>
@@ -297,7 +297,7 @@ footer.band{font-size:14px;color:var(--soft)}
     <div class="two">
       <div>
         <h2>Boot, save and flash</h2>
-        <p><b>Boot:</b> the fork version shows on the ring for 2.5 s. Green from the start counts the MINOR version, blue from the end the PATCH, cyan where they meet, and red mode LEDs mean 1.0.0 or later. The count stops at 16, so 0.16.0 and 0.17.0 both show 16 green; check the serial line (<code>[ectocore] fork fx-v0.17.0</code>) to tell them apart.</p>
+        <p><b>Boot:</b> the fork version shows on the ring for 2.5 s. Green from the start counts the MINOR version, blue from the end the PATCH, cyan where they meet, and red mode LEDs mean 1.0.0 or later. The count stops at 16, so 0.16.0 and 0.17.0 both show 16 green; check the serial line (<code>[ectocore] fork fx-v0.17.1</code>) to tell them apart.</p>
         <p><b>Saving:</b> TAP + MULT to stop saves the bank and sample to flash, and the module comes back to them at power-on. A MIDI stop does not save.</p>
         <p><b>Silent power-up:</b> set Startup playback to "Wait for clock or button" in the sample manager.</p>
         <p><b>Flashing:</b> hold the back-panel BOOTSEL button while resetting, then copy the .uf2 to the RPI-RP2 drive. Builds come from GitHub Actions.</p>
@@ -314,11 +314,9 @@ footer.band{font-size:14px;color:var(--soft)}
 
 <section class="band" id="status">
   <div>
-    <h2>Test status at 0.17.0</h2>
-    <p>Everything up to 0.13.3 has been played on the module, and the 0.16.0 MIDI fixes and 5/4 realign were confirmed on 12 December. Waiting on hardware:</p>
-    <p><span class="b pend">Listen pending</span> clean downbeats (0.14.0) under the external clock.<br>
-    <span class="b new">Untested</span> CC 87 and 7/8; AMEN loops of whole bars and meter-aware shuffles; the 4-bar realign in 7/8; CC 18 and CC 24 driving AMEN over MIDI.<br>
-    <span class="b up">Upstream</span> the MODE layer effects, TAP + grimoire stutter, CV modes and the cheat sheet's other upstream lines have not been checked against the fork's design.</p>
+    <h2>Test status at 0.17.1</h2>
+    <p>Everything up to 0.17.1 has been played on the module and approved (12 December 2026): clean downbeats, MIDI over the jack (start/stop, CC 18, 24, 85, 86, 87), the 4-bar realign, 5/4 and 7/8, AMEN loops of whole bars, and the MODE layer before the limiter.</p>
+    <p><span class="b up">Upstream</span> TAP + grimoire stutter, CV modes and the cheat sheet's other upstream lines have not been checked against the fork's design.</p>
     <p>Release history and next steps live in <code>ROADMAP.md</code> and <code>docs/fork/CHANGELOG.md</code>; this manual only covers how to play.</p>
   </div>
 </section>
@@ -381,7 +379,7 @@ let layer='play',pick=null;
 
 function draw(){
  const lc=col(layer);let s='<rect x="2" y="2" width="356" height="496" rx="10" fill="#202225" stroke="#2f3236"/>';
- s+='<text x="20" y="30" fill="#8d939a" font-family="Archivo,sans-serif" font-stretch="80%" font-size="13" font-weight="700">ECTOCORE v0.3 BETA · fx-v0.17.0</text>';
+ s+='<text x="20" y="30" fill="#8d939a" font-family="Archivo,sans-serif" font-stretch="80%" font-size="13" font-weight="700">ECTOCORE v0.3 BETA · fx-v0.17.1</text>';
  for(const [k,c] of Object.entries(C)){
   const f=c[layer],held=f&&f[0]==='held',on=!!f,sel=pick===k;
   const op=on?1:.28,st=on?(held?'#ffffff':lc):'#555a60';
@@ -442,16 +440,16 @@ const st=['1/32','1/16','1/8','1/4','1/2','1 bar','2 bars'];
 document.getElementById('steps').innerHTML=st.map((t,i)=>`<div class="${i===2?'def':''}">${t}</div>`).join('');
 
 // meters
-const m=[['4/4','CC 85 = 4, CC 87 = 4',4,'Loop 16 quarters. Realign every 16.','ok'],['5/4','CC 85 = 5, CC 87 = 4',5,'Loop 15 quarters. Realign every 20.','ok'],['7/8','CC 85 = 7, CC 87 = 8',7,'Loop 14 quarters (4 bars). Realign every 14.','new'],['3/4','CC 85 = 3, CC 87 = 4',3,'Loop 15 quarters. Realign every 12.','new']];
-document.getElementById('meters').innerHTML=m.map(([n,cc,b,t,s])=>`<div class="meter"><h3>${n}</h3><div class="small"><b>${cc}</b></div><div class="beats">${'<i></i>'.repeat(b)}</div><div class="small">${t}</div><div style="margin-top:6px">${s==='ok'?'<span class="b ok">Tested realign</span>':'<span class="b new">Untested</span>'}</div></div>`).join('');
+const m=[['4/4','CC 85 = 4, CC 87 = 4',4,'Loop 16 quarters. Realign every 16.','ok'],['5/4','CC 85 = 5, CC 87 = 4',5,'Loop 15 quarters. Realign every 20.','ok'],['7/8','CC 85 = 7, CC 87 = 8',7,'Loop 14 quarters (4 bars). Realign every 14.','ok'],['3/4','CC 85 = 3, CC 87 = 4',3,'Loop 15 quarters. Realign every 12.','ok']];
+document.getElementById('meters').innerHTML=m.map(([n,cc,b,t,s])=>`<div class="meter"><h3>${n}</h3><div class="small"><b>${cc}</b></div><div class="beats">${'<i></i>'.repeat(b)}</div><div class="small">${t}</div><div style="margin-top:6px">${s==='ok'?'<span class="b ok">Tested</span>':'<span class="b new">Untested</span>'}</div></div>`).join('');
 
 // CCs
 const cc=[
  ['85','Beats per bar','1 to 16','fork','ok'],
- ['87','Beat note value (0.17.0)','2, 4, 8 or 16','fork','new'],
- ['86','Bars per protected downbeat','1 to 16','fork','pend'],
- ['18','AMEN knob (Turing loop level)','0 original, 127 fully right','fork','new'],
- ['24','AMEN attenuverter (mutation)','64 locked','fork','new'],
+ ['87','Beat note value (0.17.0)','2, 4, 8 or 16','fork','ok'],
+ ['86','Bars per protected downbeat','1 to 16','fork','ok'],
+ ['18','AMEN knob (Turing loop level)','0 original, 127 fully right','fork','ok'],
+ ['24','AMEN attenuverter (mutation)','64 locked','fork','ok'],
  ['25','BREAK amount','0 to 127','up','up'],
  ['26','Grimoire rune','0 to 127 over 7 runes','up','up'],
  ['7','Volume','value × 2','up','up'],

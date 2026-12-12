@@ -7,6 +7,28 @@ builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
 ## 0.17.1
 
+**Release `fx-v0.17.1`**: tested on the module and approved, 12 December
+2026. Everything since `fx-v0.13.3`:
+
+- **Clean downbeats** (0.14.0): BREAK effects rarely start on the bar's
+  first slice and mostly end at the barline.
+- **MIDI** (0.15.0, 0.15.1): MIDI clock, start/stop and CCs over the MIDI
+  jack (and USB). Fixes for the start/stop crashes and hangs: no flash
+  write on a MIDI stop, no USB writes from interrupts, start/stop/clock
+  kept apart from the clock interrupt. CC 0 (Bank Select) no longer reboots
+  into the loader.
+- **Time signatures** (0.16.0, 0.17.0): CC 85 beats per bar and CC 87 the
+  beat's note value (7/8 = 7 and 8); CC 86 bars per protected downbeat.
+  Under MIDI clock the loop realigns every 4 bars. Amen loops are whole
+  bars, and the Amen knob's thresholds and shuffles read the meter.
+- **Amen over MIDI**: CC 18 drives the Amen knob, CC 24 its attenuverter.
+- **MODE effects before the limiter** (this version, below).
+
+Flash: hold BOOTSEL, copy the .uf2 to RPI-RP2. At boot the ring shows 16
+green (the count stops at 16), the last one cyan (PATCH 1).
+
+### 0.17.1 changes
+
 - **The MODE layer's digital effects run before the limiter.** Wavefold,
   smear, 8-bit, jitter, tremble and the sub boost (MODE held) ran after the
   output limiter (upstream), so they could clip the output and bypassed its

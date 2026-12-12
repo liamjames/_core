@@ -15,9 +15,12 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
   repeat-type effects ran far too long at high BREAK settings, which 0.13.0
   changes. 0.9.0, 0.10.0 and the 0.11.0 OTT were also listened to with no
   bugs heard.
-- **Tags:** none yet. 0.13.3 is tested on the module and approved for the
-  first tag (`fx-v0.13.3` on `3beaaef`); the push from the agent's
-  environment was refused, so the owner pushes it.
+- **Tags:** `fx-v0.13.3` (10 December 2026). **0.17.1 is tested on the
+  module and approved** (12 December 2026): everything from 0.14.0 to
+  0.17.1 (clean downbeats, MIDI over the jack, the crash fixes, time
+  signatures, whole-bar Amen loops, MODE effects before the limiter). It
+  is the next release, `fx-v0.17.1`, and is merged into `main`, which from
+  here carries the fork's tested releases.
 - **0.13.0** (shorter repeats) played on the module: effects fine. It
   showed most loops starting on their second slice at boot under an
   external clock. 0.13.1 tried a fix that would have put the loop a pulse
@@ -58,12 +61,12 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.11.0 | OTT rebuilt as a two-band upward compressor that never turns a hit down. |
 | 0.11.1 | OTT on by default after a listen on the module. |
 | 0.12.0 | Fork version on the boot LEDs, CPU headroom report build, release workflow for `fx-v*` tags. **Tested on the module.** |
-| 0.17.1 | MODE layer digital effects (wavefold, smear, 8-bit, jitter, tremble, sub) run before the OTT and the output limiter. Not yet played on the module. |
-| 0.17.0 | Time signatures: CC 87 sets the beat unit (7/8 = CC 85 7, CC 87 8); one bar length for clean downbeats, the MIDI realign and the Amen knob, whose loops are whole bars and whose moves read the meter. Not yet played on the module. |
-| 0.16.0 | Under MIDI clock the loop realigns every 4 bars of CC 85 beats (20 in 5/4) instead of every 16 beats. Not yet played on the module. |
-| 0.15.1 | MIDI stability: clock/start/stop out queued for the main loop instead of entering USB from interrupts; no flash save on a MIDI stop; CC 0 (Bank Select) no longer reboots into the loader; CCs on the MIDI input jack; bars under MIDI clock count from the start. Not yet played on the module. |
+| 0.17.1 | MODE layer digital effects (wavefold, smear, 8-bit, jitter, tremble, sub) run before the OTT and the output limiter. **Tested on the module; release `fx-v0.17.1`** with 0.14.0–0.17.0. |
+| 0.17.0 | Time signatures: CC 87 sets the beat unit (7/8 = CC 85 7, CC 87 8); one bar length for clean downbeats, the MIDI realign and the Amen knob, whose loops are whole bars and whose moves read the meter. Tested with 0.17.1. |
+| 0.16.0 | Under MIDI clock the loop realigns every 4 bars of CC 85 beats (20 in 5/4) instead of every 16 beats. Tested with 0.17.1. |
+| 0.15.1 | MIDI stability: clock/start/stop out queued for the main loop instead of entering USB from interrupts; no flash save on a MIDI stop; CC 0 (Bank Select) no longer reboots into the loader; CCs on the MIDI input jack; bars under MIDI clock count from the start. Tested with 0.17.1. |
 | 0.15.0 | MIDI on in the v0.3 build (USB and the MIDI input). CC 85 beats per bar, CC 86 bars per protected downbeat; CC 18 and 24 drive the Amen Turing controls. On the module: start/stop hangs and crashes, CC 85 had no audible effect (fixed in 0.15.1). |
-| 0.14.0 | Clean downbeats: BREAK effects rarely start on the bar's first slice and mostly end at the barline. Not yet played on the module. |
+| 0.14.0 | Clean downbeats: BREAK effects rarely start on the bar's first slice and mostly end at the barline. Tested with 0.17.1. |
 | 0.13.3 | Loops stay on the external clock's grid: with two pulses per slice they ran a pulse early (upstream rounding). Clock trace debug build (`_clk`). **Tested on the module.** |
 | 0.13.2 | Withdraws 0.13.1 (back to 0.13.0 behaviour). |
 | 0.13.1 | Tried to start loops on slice 1 at boot under an external clock; withdrawn, it could put the loop a pulse late. |

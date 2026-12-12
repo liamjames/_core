@@ -187,9 +187,9 @@ start odds on the downbeat, and effects end at the barline.
       external clock and the internal one.
 - [x] Start odds 8 times lower on the downbeat; effects end at the barline
       7 times in 8. Model: `dev/fork-sim/downbeat.py`.
-- [ ] Listen on the module under the external clock at 10, 2 o'clock and
-      fully right: downbeats mostly dry, nothing cut harshly at the barline,
-      the knob still busy enough.
+- [x] Listen on the module at 10, 2 o'clock and fully right: downbeats
+      mostly dry, nothing cut harshly at the barline, the knob still busy
+      enough. Approved with 0.17.1 (owner, 12 December 2026).
 - [x] Set the time signature (`break_bar_beats`) and phrase length
       (`break_bar_phrase`) from a MIDI CC: CC 85 and 86 in 0.15.0, with MIDI
       on in the v0.3 build.
@@ -200,8 +200,9 @@ start odds on the downbeat, and effects end at the barline.
       Debug builds keep USB serial without MIDI.
 - [x] CC 85 beats per bar, CC 86 bars per protected downbeat.
 - [x] CC 18 and 24 drive the fork's Amen knob and attenuverter.
-- [ ] On the module: the web tool connects over USB MIDI; CC 85 = 3 moves
-      the clean downbeat to every third beat; MIDI clock drives playback.
+- [x] On the module over the MIDI jack: MIDI clock drives playback, CC 85
+      moves the clean downbeats, CC 18 and 24 drive Amen (owner, 12 December 2026).
+- [ ] On the module: the web tool connects over USB MIDI (not used yet).
 - [x] Under MIDI clock, bars count from the MIDI start instead of
       upstream's 16-beat reset (0.15.1, `clock_in_bar_pulses`).
 
@@ -212,8 +213,8 @@ start odds on the downbeat, and effects end at the barline.
 - [x] No flash save on a MIDI stop.
 - [x] CC 0 on channel 1 (Bank Select) no longer reboots into the loader.
 - [x] CCs on the MIDI input jack; running status kept.
-- [ ] On the module: start and stop the sequencer 20 times with no hang or
-      crash; CC 85 = 3 or 5 moves the clean downbeats.
+- [x] On the module: start and stop the sequencer with no hang or crash;
+      CC 85 moves the clean downbeats (owner, 12 December 2026).
 
 ## 0.16.0: loop phrase from CC 85
 
@@ -224,17 +225,19 @@ start odds on the downbeat, and effects end at the barline.
 ## 0.17.1: MODE effects before the limiter
 
 - [x] The MODE layer's digital effects run before the OTT and the limiter.
-- [ ] On the module: each MODE effect fully right sounds as strong as in
-      0.17.0 but never hard-clips; fully left is off.
+- [x] On the module: each MODE effect fully right sounds as strong as in
+      0.17.0 but never hard-clips; fully left is off (owner, 12 December 2026).
 
 ## 0.17.0: time signatures
 
 - [x] CC 87 sets the beat unit; `break_bar_ticks()` is the one bar length.
 - [x] Amen loops are whole bars; thresholds and shuffle moves read the
       meter (model `dev/fork-sim/amen4.py`).
-- [ ] On the module: 7/8 (CC 85 = 7, CC 87 = 8) and 5/4 with the Amen knob
+- [x] On the module: 7/8 (CC 85 = 7, CC 87 = 8) and 5/4 with the Amen knob
       at 10 o'clock and 2 o'clock: the loop turns over on the bar, BREAK
-      effects keep off each bar's first 1/8.
+      effects keep off each bar's first 1/8 (owner, 12 December 2026).
+- [ ] Owner tags `fx-v0.17.1` (approved for release and the merge into
+      `main`).
 
 ## 1.0.0: hardware-verified
 
