@@ -76,7 +76,9 @@ static void consume_phase(void) {
   bool do_crossfade = false;
 #define CL_CALL(...)
 #define AR_CALL(...)
+#define CLOCK_DEBUG(...)
 #include "consume_phase.h"
+#undef CLOCK_DEBUG
 #undef CL_CALL
 #undef AR_CALL
   assert(do_crossfade && !phase_change);
