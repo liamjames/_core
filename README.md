@@ -1,7 +1,106 @@
-# `_core`
+# `_core`: Ectocore jungle and breakcore fork
 
-[![build workflow](https://github.com/schollz/_core/actions/workflows/build.yml/badge.svg)](https://github.com/schollz/_core/actions/workflows/build.yml) [![GitHub Release](https://img.shields.io/github/v/release/schollz/_core)](https://github.com/schollz/_core/releases/latest)
+[![Ectocore BETA build](https://github.com/liamjames/_core/actions/workflows/build-ectocore-beta.yml/badge.svg?branch=ectocore-fx-triplet-tunnel)](https://github.com/liamjames/_core/actions/workflows/build-ectocore-beta.yml) [![Latest fork release](https://img.shields.io/github/v/release/liamjames/_core)](https://github.com/liamjames/_core/releases/latest)
 
+This is a personal fork of [schollz/_core](https://github.com/schollz/_core)
+for **one module: an Ectocore v0.3 BETA**. It turns the module into a
+break-mangling instrument for jungle and breakcore. Each knob has one job:
+
+- **BREAK** goes from jungle edits at 10 o'clock to breakcore at 2 o'clock
+  and beyond;
+- **AMEN** evolves the groove away from the original loop, and repeats
+  exactly until you reroll it.
+
+Everything the fork changes sits behind `INCLUDE_ECTOCORE`, so the
+zeptocore builds stay as upstream made them. The fork is built on upstream
+core **8.1.0**.
+
+**Current release: [`fx-v0.17.1`](https://github.com/liamjames/_core/releases)**,
+tested on the module on 12 December 2026.
+
+## What the fork adds
+
+- **The BREAK knob** (`lib/break_knob.h`, `lib/break_intensity.h`): one
+  intensity curve from jungle to breakcore drives every effect:
+  - distortion, loss, bitcrush, comb and filter sweeps;
+  - a triplet beat repeat in place of the delay, and a slice tunnel in
+    place of the reverb;
+  - beat repeats, retriggers and extreme retrigger bursts;
+  - rhythmic edits (swing, double, skip, ghost, half time, double speed,
+    regroup) in place of the autopan;
+  - pitch, reverse and tape stop, and a hard-limited time stretch.
+
+  All edits stay on the clock grid and rejoin the pattern where it would
+  have been. Retriggered hits keep their attacks, thanks to 0.7–1.5 ms fades
+  on slice jumps.
+- **Clean downbeats**: BREAK effects rarely start on the bar's first slice
+  and mostly end at the barline.
+- **The AMEN knob** (`lib/amen_turing.h`): Turing-machine style slice
+  loops, weighted by the sample's kick and snare tags:
+  - shuffle moves, jumps, kick doubles and rolls into snares;
+  - downbeats change last;
+  - the attenuverter sets the mutation rate (locked at 12 o'clock).
+- **Time signatures**: one bar length set over MIDI (CC 85 beats, CC 87 the
+  beat's note value, so 7/8 is 7 and 8). The clean downbeats, the MIDI clock
+  realign and the AMEN loops all follow it, and AMEN loops are always whole
+  bars.
+- **MIDI** on the v0.3 build, over the MIDI jack and USB: clock,
+  start/stop, the fork's CCs, and CC 18/24 for AMEN. Start/stop is safe:
+  there are no flash writes or USB writes from interrupts.
+- **Output stage**:
+  - a two-band upward compressor (OTT) that never turns a hit down;
+  - an analog-style output limiter, so sums no longer wrap;
+  - the MODE layer's digital effects run before both.
+- **Clock**: loops stay on an external 2 PPQN clock's grid. The fork
+  version shows on the ring LEDs at boot.
+
+## Documentation
+
+| Read | For |
+|---|---|
+| [Player's manual and quick reference](docs/fork/manual.html) | Every knob, held-button layer, combo, CC, clock setting and LED, with what is tested on the module. Download the file and open it in a browser. |
+| [ROADMAP.md](ROADMAP.md) | Status, release history and next steps |
+| [docs/fork/CHANGELOG.md](docs/fork/CHANGELOG.md) | Every version, in detail |
+| [docs/fork/DESIGN.md](docs/fork/DESIGN.md) | The design rules every change has to fit |
+| [docs/fork/REVIEW.md](docs/fork/REVIEW.md) | Where each effect stands against the design |
+| [docs/fork/VERSIONING.md](docs/fork/VERSIONING.md) | Version numbers, builds and tags |
+| [dev/fork-sim/](dev/fork-sim/) | Python models of the fork's DSP and pattern logic |
+| [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) | Rules and a code map for coding agents |
+
+## Install
+
+1. Download the `.uf2` from the [latest release](https://github.com/liamjames/_core/releases/latest),
+   or a test build from the
+   [build workflow](https://github.com/liamjames/_core/actions/workflows/build-ectocore-beta.yml)
+   (look under Artifacts).
+2. Hold BOOTSEL on the module while powering it, so it shows up as the
+   RPI-RP2 drive.
+3. Copy the `.uf2` onto the drive.
+4. At boot, the ring shows the fork version: green for MINOR, blue for
+   PATCH.
+
+These builds are for the v0.3 BETA hardware only. Production Ectocores
+need upstream's firmware (below).
+
+## Build
+
+There's no local toolchain in use. Firmware builds run in GitHub Actions
+(`make ectocore_beta_hardware`):
+
+```
+gh workflow run build-ectocore-beta.yml --repo liamjames/_core --ref ectocore-fx-triplet-tunnel
+```
+
+All fork work happens on `ectocore-fx-triplet-tunnel`. `main` carries the
+fork's tested releases. An `fx-v*` tag means the owner has played that
+version on the module, and the tag publishes a GitHub Release.
+
+---
+
+# Upstream `_core`
+
+The rest of this page is upstream's README, kept for its devices, tools and
+credits. Links point to upstream's own releases and guides.
 
 this is the monorepo for [zeptocore](https://shop.infinitedigits.co/collections/zeptocore/), [zeptoboard](https://shop.infinitedigits.co/guides/zeptocore/#zeptocore-zeptoboard), ectocore, and [ezeptocore](https://get.ezeptocore.com) music devices, their firmware, and the tools to interact with them.
 
