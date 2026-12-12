@@ -230,6 +230,8 @@ const uint8_t cc_randfxbank = 26;
 // Ectocore fork (0.15.0): clean-downbeat bar settings (lib/break_bar.h)
 const uint8_t cc_fork_bar_beats = 85;
 const uint8_t cc_fork_bar_phrase = 86;
+// Ectocore fork (0.17.0): the beat's note value (4 = 1/4, 8 = 1/8)
+const uint8_t cc_fork_bar_unit = 87;
 #endif
 
 bool toggle_chain_play = false;
@@ -666,6 +668,20 @@ static int64_t variable_splice_ticks(const SampleInfo *sample_info) {
   return ticks > 1.0 ? (int64_t)ticks : 1;
 }
 
+#ifdef INCLUDE_ECTOCORE
+// Steps in the loop the timer counts for this sample (0.17.0): with the
+// Amen knob on, the most whole bars that fit (lib/amen_turing.h), so loops
+// follow CC 85/87; otherwise the sample's slices. Timer.
+static uint16_t ecto_loop_steps(SampleInfo *si) {
+  if (si == NULL || si->slice_num == 0) return 1;
+  AmenTuring_meter(si->splice_variable ? 0 : si->splice_trigger);
+  if (amen_turing_level == 0 || random_sequence_length > 0) {
+    return si->slice_num;
+  }
+  return AmenTuring_loop(si->slice_num);
+}
+#endif
+
 bool do_update_phase_from_beat_current() {
   if (!metadata_ready(sel_bank_cur) || !audio_media_timer_allowed()) return false;
   // printf("[do_update_phase_from_beat_current] beat_current: %d\n",
@@ -682,8 +698,15 @@ bool do_update_phase_from_beat_current() {
       slice = random_sequence_arr[beat_current % random_sequence_length];
 #ifdef INCLUDE_ECTOCORE
     } else if (amen_turing_level > 0) {
-      // Amen knob: full-length Turing loop over the sample's slices. Each
+      // Amen knob: Turing loop of whole bars over the sample's slices. Each
       // pass may mutate it first, at the attenuverter's rate.
+      AmenTuring_meter(banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]
+                               ->splice_variable
+                           ? 0
+                           : banks[sel_bank_cur]
+                                 ->sample[sel_sample_cur]
+                                 .snd[FILEZERO]
+                                 ->splice_trigger);
       AmenTuring_step(
           beat_current,
           banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_num,

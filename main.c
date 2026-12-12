@@ -711,9 +711,12 @@ bool __not_in_flash_func(timer_step)() {
           int64_t clk_slice = splice_trigger_val > 0 ? splice_trigger_val : 1;
           int64_t clk_tol = (clk_slice < 96 ? clk_slice : 96) / 2 - 1;
           if (clk_tol < 0) clk_tol = 0;
+          // counted in the loop's own length: whole bars with the Amen knob
+          // on (0.17.0), else the sample's slices
+          (void)slice_num_val;
           int new_beat_current =
               (int)(((clk_ticks + clk_tol) / clk_slice) %
-                    (slice_num_val > 0 ? slice_num_val : 1));
+                    ecto_loop_steps(sample_info));
 #else
           float raw_calc =
               (float)clock_in_beat_total * 96.0f / (float)splice_trigger_val;
@@ -765,6 +768,13 @@ bool __not_in_flash_func(timer_step)() {
                                             .snd[FILEZERO]
                                             ->slice_num;
         } else if (sf->stay_in_sync && !variable_splicing) {
+#ifdef INCLUDE_ECTOCORE
+          // in the loop's own length (whole bars with the Amen knob, 0.17.0)
+          beat_current = beat_total % ecto_loop_steps(sample_info);
+          if (!phase_forward) {
+            beat_current = ecto_loop_steps(sample_info) - beat_current;
+          }
+#else
           beat_current = beat_total % banks[sel_bank_cur]
                                           ->sample[sel_sample_cur]
                                           .snd[FILEZERO]
@@ -776,7 +786,22 @@ bool __not_in_flash_func(timer_step)() {
                                ->slice_num -
                            beat_current;
           }
+#endif
         } else {
+#ifdef INCLUDE_ECTOCORE
+          // in the loop's own length (whole bars with the Amen knob, 0.17.0)
+          if (beat_current == 0 && !phase_forward) {
+            beat_current =
+                ecto_loop_steps(sample_info) - (variable_splicing ? 1 : 0);
+          } else {
+            beat_current += (phase_forward * 2 - 1);
+            if (phase_forward && beat_current >= ecto_loop_steps(sample_info))
+              beat_current = 0;
+          }
+          if (beat_current < 0) {
+            beat_current += ecto_loop_steps(sample_info);
+          }
+#else
           if (beat_current == 0 && !phase_forward) {
             beat_current = banks[sel_bank_cur]
                                ->sample[sel_sample_cur]
@@ -791,14 +816,12 @@ bool __not_in_flash_func(timer_step)() {
                                 .snd[FILEZERO]
                                 ->slice_num;
           }
+#endif
 #ifdef INCLUDE_ECTOCORE
           if (break_stretch_skipped > 0) {
             // back from a BREAK time stretch: rejoin where the pattern
             // would be had it kept going
-            int32_t n = banks[sel_bank_cur]
-                            ->sample[sel_sample_cur]
-                            .snd[FILEZERO]
-                            ->slice_num;
+            int32_t n = ecto_loop_steps(sample_info);
             if (n > 0) {
               int32_t b = beat_current + (phase_forward ? 1 : -1) *
                                              (int32_t)break_stretch_skipped;

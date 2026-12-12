@@ -8,8 +8,10 @@
 //   - an effect that would run over a barline ends at it, except one time
 //     in BREAK_BAR_CROSS_ONE_IN (so the downbeat is not rigidly bare).
 //
-// The bar is break_bar_beats quarter notes (4 by default, 192 timer ticks
-// each), and only the first bar of every break_bar_phrase bars is protected
+// The bar is break_bar_beats beats of 1/break_bar_unit notes (4/4 by
+// default; 0.17.0 added the beat unit, so 7/8 is 7 beats of 1/8 = 672
+// timer ticks; 192 ticks per quarter), and only the first bar of every
+// break_bar_phrase bars is protected
 // (1 by default: every bar). Both are runtime settings, so a control (a
 // MIDI CC, say) can change them later; the bar count runs from the same
 // start whatever they are set to. The timer notes
@@ -38,10 +40,24 @@
 // one effect in this many still runs over the barline
 #define BREAK_BAR_CROSS_ONE_IN 8
 
-// beats (quarter notes) per bar, 1-16, and bars per protected downbeat
-// (1 = every bar, 4 = the start of every 4-bar phrase), 1-16
+// beats per bar, 1-16 (CC 85), the beat's note value, 2, 4, 8 or 16
+// (CC 87, 0.17.0), and bars per protected downbeat (1 = every bar, 4 = the
+// start of every 4-bar phrase), 1-16 (CC 86)
 volatile uint8_t break_bar_beats = 4;
+volatile uint8_t break_bar_unit = 4;
 volatile uint8_t break_bar_phrase = 1;
+
+// The one definition of the bar's length, in timer ticks (192 per quarter
+// note): every bar-aware part of the fork (clean downbeats, the Amen loop,
+// the MIDI clock realign) reads it. Always whole ticks (768 / 16 = 48).
+static inline int32_t break_bar_ticks(void) {
+  uint8_t beats = break_bar_beats;
+  uint8_t unit = break_bar_unit;
+  if (beats < 1) beats = 1;
+  if (beats > 16) beats = 16;
+  if (unit != 2 && unit != 8 && unit != 16) unit = 4;
+  return (int32_t)(4 * BREAK_BAR_QUARTER / unit) * beats;
+}
 
 // start of the slice now playing, in ticks since the clock or playback
 // started (-1: not known yet; wraps after about 40 days), and its length in
@@ -66,13 +82,10 @@ static inline bool break_bar_downbeat(int32_t d) {
   if (tick < 0 || slice <= 0) return false;
   int32_t tol = slice / 4;
   if (tol > 48) tol = 48;
-  uint8_t beats = break_bar_beats;
   uint8_t phrase = break_bar_phrase;
-  if (beats < 1) beats = 1;
-  if (beats > 16) beats = 16;
   if (phrase < 1) phrase = 1;
   if (phrase > 16) phrase = 16;
-  int64_t period = (int64_t)BREAK_BAR_QUARTER * beats * phrase;
+  int64_t period = (int64_t)break_bar_ticks() * phrase;
   int64_t start = (int64_t)tick + (int64_t)d * slice;
   int64_t pos = start % period;
   return pos <= tol || pos >= period - tol;

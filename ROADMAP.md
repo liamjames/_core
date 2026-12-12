@@ -1,6 +1,6 @@
 # Ectocore fork: status and roadmap
 
-Status as of 12 December 2026, fork **0.16.0** on upstream core **8.1.0**,
+Status as of 12 December 2026, fork **0.17.0** on upstream core **8.1.0**,
 branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
@@ -58,6 +58,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.11.0 | OTT rebuilt as a two-band upward compressor that never turns a hit down. |
 | 0.11.1 | OTT on by default after a listen on the module. |
 | 0.12.0 | Fork version on the boot LEDs, CPU headroom report build, release workflow for `fx-v*` tags. **Tested on the module.** |
+| 0.17.0 | Time signatures: CC 87 sets the beat unit (7/8 = CC 85 7, CC 87 8); one bar length for clean downbeats, the MIDI realign and the Amen knob, whose loops are whole bars and whose moves read the meter. Not yet played on the module. |
 | 0.16.0 | Under MIDI clock the loop realigns every 4 bars of CC 85 beats (20 in 5/4) instead of every 16 beats. Not yet played on the module. |
 | 0.15.1 | MIDI stability: clock/start/stop out queued for the main loop instead of entering USB from interrupts; no flash save on a MIDI stop; CC 0 (Bank Select) no longer reboots into the loader; CCs on the MIDI input jack; bars under MIDI clock count from the start. Not yet played on the module. |
 | 0.15.0 | MIDI on in the v0.3 build (USB and the MIDI input). CC 85 beats per bar, CC 86 bars per protected downbeat; CC 18 and 24 drive the Amen Turing controls. On the module: start/stop hangs and crashes, CC 85 had no audible effect (fixed in 0.15.1). |

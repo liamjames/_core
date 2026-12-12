@@ -5,6 +5,33 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.17.0
+
+Time signatures. The fork has one bar, set over MIDI, and everything that
+works in bars follows it.
+
+- **CC 87: the beat's note value** (2, 4, 8 or 16; 4 by default), next to
+  CC 85's beats per bar. 7/8 is CC 85 = 7, CC 87 = 8. `break_bar_ticks()`
+  in `lib/break_bar.h` is the one definition of the bar's length, read by
+  the clean downbeats, the Amen loop and the MIDI clock realign.
+- **Amen loops are whole bars.** With the Amen knob off its original loop
+  (about 6 % and up, as before), the loop is the most whole bars that fit
+  in the sample, at least one bar: a 16-beat break plays 15 quarters in
+  5/4 and 14 in 7/8 (16 in 4/4, as before). The timer counts steps in that
+  length on the internal clock, the analog clock and MIDI clock, and the
+  BREAK rejoins (retrigger bursts, rhythmic edits, time stretch) land in it.
+- **The Amen knob reads the meter.** Change thresholds come from a step's
+  place in its bar (the bar's downbeat and beats change last), and the
+  "same spot" shuffle moves (the other half of the beat, one beat away,
+  half a bar away) stay inside the bar, with a beat being the bar's beat
+  unit (an 1/8 in 7/8). In 4/4 with 1/16 slices every move and threshold
+  class is as before. Model: `dev/fork-sim/amen4.py`; the C matches it on
+  52,640 cases.
+- **The MIDI realign** is 4 bars of the CC 85/87 bar (14 quarters in 7/8),
+  always on a clock pulse.
+- Downbeat protection (BREAK) and its barline cuts use the same bar, so in
+  7/8 they honour the first 1/8 of every bar.
+
 ## 0.16.0
 
 - **CC 85 sets the loop's phrase under MIDI clock.** The loop realigns to

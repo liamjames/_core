@@ -287,7 +287,8 @@ static void break_rhythm_stop(void) {
     int64_t el = (bpm_timer_counter - r->start + r->st - 1) / r->st;
     if (el < 1) el = 1;
     int64_t b = r->step + el - 1;
-    beat_current = (int32_t)(b % si->slice_num);
+    // in the loop's own length (whole bars with the Amen knob, 0.17.0)
+    beat_current = (int32_t)(b % ecto_loop_steps(si));
   }
   r->cancel = false;
   r->state = BREAK_RHYTHM_IDLE;

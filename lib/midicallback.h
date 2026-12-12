@@ -19,10 +19,11 @@ uint32_t midi_timing_count = 0;
 const uint8_t midi_timing_modulus = 24;
 #ifdef INCLUDE_ECTOCORE
 // Ectocore fork (0.16.0): under MIDI clock the loop realigns to its first
-// slice every MIDI_PHRASE_BARS bars of break_bar_beats (CC 85) beats,
-// instead of upstream's fixed 16 beats. 4/4 is unchanged (16 beats); 5/4
-// realigns every 20. MIDI clocks since the last realign, 0 = realign on the
-// next clock.
+// slice every MIDI_PHRASE_BARS bars (break_bar_ticks: CC 85 beats of CC 87
+// notes), instead of upstream's fixed 16 beats. 4/4 is unchanged (16
+// beats); 5/4 realigns every 20 quarters, 7/8 every 14. Always on a 2 PPQN
+// pulse (4 bars of 1/16 beats are whole 1/8s). MIDI clocks since the last
+// realign, 0 = realign on the next clock.
 #define MIDI_PHRASE_BARS 4
 uint32_t midi_phrase_ticks = 0;
 #endif
@@ -254,6 +255,10 @@ void midi_control_change (uint8_t channel, uint8_t control, uint8_t value) {
   case cc_fork_bar_phrase:  // bars per protected downbeat
     if (value >= 1 && value <= 16) break_bar_phrase = value;
     break;
+  case cc_fork_bar_unit:  // the beat's note value: 2, 4, 8 or 16 (0.17.0)
+    if (value == 2 || value == 4 || value == 8 || value == 16)
+      break_bar_unit = value;
+    break;
   // The Amen knob and attenuverter are Turing loops on this fork
   // (lib/amen_turing.h), so their CCs drive those instead of upstream's
   // random sequences and random jumps.
@@ -331,10 +336,8 @@ void midi_timing() {
   midi_timing_count++;
 #ifdef INCLUDE_ECTOCORE
   {
-    uint8_t beats = break_bar_beats;
-    if (beats < 1) beats = 1;
-    if (beats > 16) beats = 16;
-    uint32_t phrase = 24u * MIDI_PHRASE_BARS * beats;
+    // 24 MIDI clocks per 192-tick quarter
+    uint32_t phrase = (uint32_t)break_bar_ticks() * MIDI_PHRASE_BARS / 8;
     if (midi_phrase_ticks == 0) {
       // realign: the next pulse is the loop's first
       clock_in_beat_total = -1;

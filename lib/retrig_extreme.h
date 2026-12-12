@@ -197,7 +197,9 @@ bool RetrigExtreme_tick(void) {
     SampleInfo *si = retrig_x_sample();
     if (si != NULL) {
       if (retrig_x.slices > 1 && !clock_in_do && !sf->stay_in_sync) {
-        beat_current = (beat_current + retrig_x.slices - 1) % si->slice_num;
+        // in the loop's own length (whole bars with the Amen knob, 0.17.0)
+        beat_current =
+            (beat_current + retrig_x.slices - 1) % ecto_loop_steps(si);
       }
       if (si->splice_variable) {
         // the retriggers restarted the variable slice deadline: step now

@@ -108,6 +108,7 @@ bool usb_midi_present = false;
 #include "beatrepeat.h"
 #include "tripletrepeat.h"
 #include "ott.h"
+#include "break_bar.h"  // before amen_turing.h: the bar length (0.17.0)
 #include "amen_turing.h"
 #include "button_change.h"
 #include "buttonmatrix3.h"
@@ -162,7 +163,6 @@ bool usb_midi_present = false;
 #include "clock_debug.h"
 #include "globals.h"
 #include "break_intensity.h"
-#include "break_bar.h"
 #include "retrig_extreme.h"
 #include "audio_media.h"
 #include "sdcard.h"

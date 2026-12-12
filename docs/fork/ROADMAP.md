@@ -218,8 +218,17 @@ start odds on the downbeat, and effects end at the barline.
 ## 0.16.0: loop phrase from CC 85
 
 - [x] Under MIDI clock, the loop realigns every 4 bars of CC 85 beats.
-- [ ] On the module in 5/4 (CC 85 = 5): the loop's first slice lands on
-      the downbeat every 4 bars.
+- [x] On the module in 5/4 (CC 85 = 5): the 4-bar realign works (owner,
+      12 December 2026). 0.16.0 also fixed the 0.15.0 crashes.
+
+## 0.17.0: time signatures
+
+- [x] CC 87 sets the beat unit; `break_bar_ticks()` is the one bar length.
+- [x] Amen loops are whole bars; thresholds and shuffle moves read the
+      meter (model `dev/fork-sim/amen4.py`).
+- [ ] On the module: 7/8 (CC 85 = 7, CC 87 = 8) and 5/4 with the Amen knob
+      at 10 o'clock and 2 o'clock: the loop turns over on the bar, BREAK
+      effects keep off each bar's first 1/8.
 
 ## 1.0.0: hardware-verified
 

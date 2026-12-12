@@ -47,8 +47,23 @@
 // reader during playback), so the timer never reads tables that are being
 // rewritten.
 //
+// The bar (0.17.0). The loop follows the bar set by CC 85 and CC 87
+// (break_bar_ticks in lib/break_bar.h), so odd time signatures fall out of
+// the knob:
+//   - the loop is the most whole bars that fit in the sample (at least one
+//     bar): 16 quarter-note slices make 15 in 5/4 and 14 in 7/8. In 4/4 a
+//     sample of whole bars keeps its own length. The timer counts steps in
+//     this loop length (ecto_loop_steps in lib/globals.h);
+//   - change thresholds come from a step's place in its bar, so the bar's
+//     downbeat and beats change last whatever the meter;
+//   - the "same spot" shuffle moves read the meter: the other half of the
+//     beat, the same spot one beat away (beats paired 1-2, 3-4, ..., an odd
+//     last beat with the one before), half a bar away (beats/2 beats on),
+//     always inside the bar. A beat is the bar's beat unit (an 1/8 in 7/8).
+// In 4/4 with 1/16 slices the moves and threshold classes are as in 0.8.0.
+//
 // RAM: 8 bytes per step for 256 steps (2 KB), plus the registers.
-// Model: dev/fork-sim/amen3.py.
+// Model: dev/fork-sim/amen4.py (amen3.py for 0.8.0).
 
 #ifndef AMEN_TURING_LIB
 #define AMEN_TURING_LIB 1
@@ -87,8 +102,9 @@
 #define AMEN_TURING_NEAR_KINDS 7
 
 typedef struct {
-  uint8_t thr[AMEN_TURING_STEPS];      // level from which the step changes
-  uint8_t far[AMEN_TURING_STEPS];      // level from which it jumps anywhere
+  uint8_t thu[AMEN_TURING_STEPS];      // change threshold, uniform 0..255;
+                                       // its floor comes from the meter
+  uint8_t farx[AMEN_TURING_STEPS];     // levels past it to jump anywhere
   uint8_t near[AMEN_TURING_STEPS];     // which shuffle move, 0..6
   uint8_t snare[AMEN_TURING_STEPS];    // level from which it snaps to a snare
   uint8_t salt[AMEN_TURING_STEPS];     // jump target offset (mutations)
@@ -107,6 +123,71 @@ volatile uint8_t amen_turing_mutation = 0;
 static int16_t amen_turing_knob_last = -1;
 static int32_t amen_turing_step_last = -1;
 
+// The meter, from the slice length and the bar (AmenTuring_meter, timer):
+// steps per beat (0 if a beat is not whole slices) and the shortest loop of
+// whole bars, in steps (0: no bar loop, e.g. variable slices).
+static volatile uint16_t amen_turing_spb = 4;
+static volatile uint16_t amen_turing_unit = 0;
+static volatile uint8_t amen_turing_beats = 4;
+static uint16_t amen_turing_meter_st = 0;
+static int32_t amen_turing_meter_bar = 0;
+
+static inline uint32_t AmenTuring_gcd(uint32_t a, uint32_t b) {
+  while (b) {
+    uint32_t t = a % b;
+    a = b;
+    b = t;
+  }
+  return a;
+}
+
+// Slices of `st` timer ticks (0: variable slices). Timer.
+void AmenTuring_meter(uint16_t st) {
+  int32_t bar = break_bar_ticks();
+  if (st == amen_turing_meter_st && bar == amen_turing_meter_bar) return;
+  amen_turing_meter_st = st;
+  amen_turing_meter_bar = bar;
+  uint8_t unit_note = break_bar_unit;
+  if (unit_note != 2 && unit_note != 8 && unit_note != 16) unit_note = 4;
+  int32_t beat = 4 * BREAK_BAR_QUARTER / unit_note;
+  amen_turing_beats = (uint8_t)(bar / beat);
+  if (st == 0) {
+    amen_turing_unit = 0;
+    amen_turing_spb = 0;
+    return;
+  }
+  uint32_t unit = (uint32_t)bar / AmenTuring_gcd((uint32_t)bar, st);
+  amen_turing_unit = (uint16_t)(unit > AMEN_TURING_STEPS ? 0 : unit);
+  amen_turing_spb = (uint16_t)(beat % st == 0 ? beat / st : 0);
+}
+
+// The loop's length in steps for a sample of n slices: the most whole bars
+// that fit (at least one bar).
+static inline uint16_t AmenTuring_loop(uint16_t n) {
+  uint16_t unit = amen_turing_unit;
+  if (unit == 0 || n == 0) return n;
+  return n >= unit ? (uint16_t)(n / unit * unit) : unit;
+}
+
+// Place of loop step i in its bar (0 = the downbeat); in the whole-bar loop
+// when a bar is not whole steps.
+static inline uint16_t AmenTuring_place(uint16_t i) {
+  uint16_t spb = amen_turing_spb;
+  if (spb) return (uint16_t)(i % (spb * amen_turing_beats));
+  uint16_t unit = amen_turing_unit;
+  return unit ? (uint16_t)(i % unit) : i;
+}
+
+// The level from which loop step i changes: 12-32 on beats, 4-32 on the
+// 1/8s between, 1-32 elsewhere (by place in the bar).
+static inline uint8_t AmenTuring_thr(uint16_t i) {
+  uint16_t q = AmenTuring_place(i);
+  uint8_t lo = (q % 4 == 0) ? 12 : (q % 2 == 0) ? 4 : 1;
+  return (uint8_t)(lo + ((uint16_t)amen_turing.thu[i % AMEN_TURING_STEPS] *
+                         (AMEN_TURING_LEVELS + 1 - lo) >>
+                         8));
+}
+
 void AmenTuring_reroll(void) {
   AmenTuring *t = &amen_turing;
   uint16_t r = (uint16_t)random_integer_in_range(1, 65535);
@@ -120,9 +201,8 @@ void AmenTuring_reroll(void) {
     }
   }
   for (uint16_t i = 0; i < AMEN_TURING_STEPS; i++) {
-    uint8_t lo = (i % 4 == 0) ? 12 : (i % 2 == 0) ? 4 : 1;
-    t->thr[i] = (uint8_t)random_integer_in_range(lo, AMEN_TURING_LEVELS);
-    t->far[i] = t->thr[i] + (uint8_t)random_integer_in_range(2, 20);
+    t->thu[i] = (uint8_t)random_integer_in_range(0, 255);
+    t->farx[i] = (uint8_t)random_integer_in_range(2, 20);
     t->near[i] =
         (uint8_t)random_integer_in_range(0, AMEN_TURING_NEAR_KINDS - 1);
     // none snap at the middle of the knob, 40 % of them fully right
@@ -153,8 +233,9 @@ static inline uint8_t AmenTuring_kind(uint16_t i, uint8_t type) {
   uint16_t k = i % AMEN_TURING_STEPS;
   if (level == 0) return AMEN_TURING_SAME;
   if (type & AMEN_TURING_TYPE_KICK) level -= AMEN_TURING_KICK_SHIFT;
-  if (level <= 0 || level < amen_turing.thr[k]) return AMEN_TURING_SAME;
-  if (level >= amen_turing.far[k]) return AMEN_TURING_FAR;
+  int16_t thr = AmenTuring_thr(i);
+  if (level <= 0 || level < thr) return AMEN_TURING_SAME;
+  if (level >= thr + amen_turing.farx[k]) return AMEN_TURING_FAR;
   return AMEN_TURING_NEAR;
 }
 
@@ -199,9 +280,33 @@ static inline int32_t AmenTuring_kick(uint16_t i, uint16_t n,
   return -1;
 }
 
-// the replacement for changed step i (before snare snapping)
+// A "same spot" shuffle move (0, 1, 4, 5) by the meter, inside the bar;
+// -1 when a beat is not whole slices (the 0.8.0 moves then apply).
+static inline int32_t AmenTuring_metered(uint16_t i, uint8_t move) {
+  uint16_t spb = amen_turing_spb;
+  uint16_t beats = amen_turing_beats;
+  if (spb == 0 || beats == 0) return -1;
+  uint16_t bar = spb * beats;
+  uint16_t q = i % bar;
+  int32_t b0 = (int32_t)i - q;
+  uint16_t beat = q / spb, p = q % spb;
+  if (move <= 1 && spb >= 2) {  // the other half of the beat
+    return b0 + beat * spb + (p + spb / 2) % spb;
+  }
+  if (beats < 2) return b0 + (q + 1) % bar;
+  uint16_t ob;
+  if (move <= 1 || move == 4) {  // the same spot one beat away
+    ob = (beat ^ 1u) < beats ? (uint16_t)(beat ^ 1u) : (uint16_t)(beat - 1);
+  } else {  // the same spot half a bar away
+    ob = (uint16_t)((beat + beats / 2) % beats);
+  }
+  return b0 + ob * spb + p;
+}
+
+// the replacement for changed step i (before snare snapping), in a loop of
+// `loop` steps over n slices
 static inline uint16_t AmenTuring_target(uint16_t i, uint16_t k, uint8_t kind,
-                                         uint16_t n) {
+                                         uint16_t n, uint16_t loop) {
   if (kind == AMEN_TURING_FAR) {
     uint16_t r = amen_turing.reg[k / 16];
     uint8_t s = k % 16;
@@ -209,15 +314,20 @@ static inline uint16_t AmenTuring_target(uint16_t i, uint16_t k, uint8_t kind,
     uint8_t v = (uint8_t)((r >> 8) ^ amen_turing.salt[k]);
     return (uint16_t)(((uint32_t)v * n) >> 8);
   }
-  switch (amen_turing.near[k]) {
+  uint8_t move = amen_turing.near[k];
+  if (move <= 1 || move == 4 || move == 5) {
+    int32_t m = AmenTuring_metered(i, move);
+    if (m >= 0) return AmenTuring_wrap(AmenTuring_wrap(m, loop), n);
+  }
+  switch (move) {
     case 0:
     case 1:  // swapped with the other 16th of its half beat
       return AmenTuring_wrap(
           (int32_t)(i ^ 2u) < n ? (int32_t)(i ^ 2u) : (int32_t)i - 2, n);
     case 2:  // one 16th late: the slice before, again
-      return AmenTuring_wrap((int32_t)i - 1, n);
+      return AmenTuring_wrap(AmenTuring_wrap((int32_t)i - 1, loop), n);
     case 3:  // one 16th early: the next slice
-      return AmenTuring_wrap((int32_t)i + 1, n);
+      return AmenTuring_wrap(AmenTuring_wrap((int32_t)i + 1, loop), n);
     case 4:  // same spot one beat away
       return AmenTuring_wrap(
           (int32_t)(i ^ 4u) < n ? (int32_t)(i ^ 4u) : (int32_t)i - 4, n);
@@ -225,7 +335,7 @@ static inline uint16_t AmenTuring_target(uint16_t i, uint16_t k, uint8_t kind,
       return AmenTuring_wrap(
           (int32_t)(i ^ 8u) < n ? (int32_t)(i ^ 8u) : (int32_t)i - 8, n);
     default:  // two slices back
-      return AmenTuring_wrap((int32_t)i - 2, n);
+      return AmenTuring_wrap(AmenTuring_wrap((int32_t)i - 2, loop), n);
   }
 }
 
@@ -233,14 +343,16 @@ static inline uint16_t AmenTuring_target(uint16_t i, uint16_t k, uint8_t kind,
 // is the sample's slice_type array (may be NULL).
 uint16_t AmenTuring_slice(int32_t step, uint16_t n, const int8_t *types) {
   if (n == 0) return 0;
-  uint16_t i = AmenTuring_wrap(step, n);
+  uint16_t loop = AmenTuring_loop(n);
+  uint16_t i = AmenTuring_wrap(step, loop);
+  if (i >= n) i %= n;  // a bar longer than the sample: start it again
   uint16_t k = i % AMEN_TURING_STEPS;
   int32_t kick = AmenTuring_kick(i, n, types);
   if (kick >= 0) return (uint16_t)kick;
   uint8_t type = AmenTuring_type(types, i, n);
   uint8_t kind = AmenTuring_kind(i, type);
   if (kind == AMEN_TURING_SAME) return i;
-  uint16_t slice = AmenTuring_target(i, k, kind, n);
+  uint16_t slice = AmenTuring_target(i, k, kind, n, loop);
   if (!(type & AMEN_TURING_TYPE_KICK) && types != NULL &&
       amen_turing_level >= amen_turing.snare[k]) {
     // the nearest other snare at or after the target
@@ -291,7 +403,7 @@ static void AmenTuring_mutate_one(uint16_t n, const int8_t *types) {
 // the start of each pass it applies the attenuverter's mutation rate.
 void AmenTuring_step(int32_t step, uint16_t n, const int8_t *types) {
   if (n == 0) return;
-  int32_t i = AmenTuring_wrap(step, n);
+  int32_t i = AmenTuring_wrap(step, AmenTuring_loop(n));
   bool pass = i == 0 && amen_turing_step_last != 0;
   amen_turing_step_last = i;
   if (!pass || amen_turing_level == 0) return;

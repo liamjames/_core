@@ -12,7 +12,8 @@ this folder, for example `python tg.py`.
 | `brk.py` | A synthetic 170 BPM break over hiss, plus measurement helpers |
 | `tr.py` | Transient preservation under retriggers, beat repeats and compression tails (pre-0.11.0 OTT) |
 | `tg.py` | The pre-0.11.0 OTT transient guard against the break: hit level against dry |
-| `amen3.py` | `lib/amen_turing.h` since 0.8.0: kick insertion, shuffle moves, mutation rate, nesting and range checks |
+| `amen4.py` | `lib/amen_turing.h` since 0.17.0: loops of whole bars in any time signature (CC 85/87), meter-aware thresholds and shuffle moves; checks 4/4 against 0.8.0, bars, range, nesting |
+| `amen3.py` | `lib/amen_turing.h` from 0.8.0 to 0.16.0: kick insertion, shuffle moves, mutation rate, nesting and range checks |
 | `amen.py`, `amen2.py` | Earlier versions (0.4.0, 0.5.0) of the Amen loop |
 | `burst.py` | `lib/tripletrepeat.h`: the burst control path, block by block |
 | `brep.py` | The beat repeat inside the playback engine: run on both streams of a slice jump (0.8.1) against once per block (0.8.2) |
