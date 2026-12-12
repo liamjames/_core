@@ -78,10 +78,17 @@ void set_realtime_stretch_q8(uint32_t value) {
 void set_realtime_stretch_knob(uint16_t knob) {
   set_realtime_stretch_q8(realtime_stretch_from_knob_q8(knob));
 }
+#ifdef INCLUDE_ECTOCORE
+// the time stretch effect's amount: the BREAK knob picks it for each stretch
+// (2x at 10 o'clock up to 16x fully right, 0.9.0); upstream always 8x
+uint32_t realtime_stretch_effect_q8 = REALTIME_STRETCH_Q8_EFFECT;
+#else
+#define realtime_stretch_effect_q8 REALTIME_STRETCH_Q8_EFFECT
+#endif
 uint32_t realtime_stretch_effective_q8(void) {
   uint32_t value = realtime_stretch_q8;
-  if (sf->fx_active[FX_TIMESTRETCH] && value < REALTIME_STRETCH_Q8_EFFECT)
-    value = REALTIME_STRETCH_Q8_EFFECT;
+  if (sf->fx_active[FX_TIMESTRETCH] && value < realtime_stretch_effect_q8)
+    value = realtime_stretch_effect_q8;
   return value;
 }
 bool realtime_stretch_is_active(void) { return realtime_stretch_active; }

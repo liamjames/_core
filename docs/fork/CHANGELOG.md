@@ -1,0 +1,566 @@
+# Changelog
+
+All versions are on core 8.1.0. 0.12.0 was played on the module for
+several days with no breaking issues (December 2026); no version is tagged
+yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
+builds carry the old name `ectocore_beta_hardware_v8.1.0`.
+
+## 0.17.1
+
+**Release `fx-v0.17.1`**: tested on the module and approved, 12 December
+2026. Everything since `fx-v0.13.3`:
+
+- **Clean downbeats** (0.14.0): BREAK effects rarely start on the bar's
+  first slice and mostly end at the barline.
+- **MIDI** (0.15.0, 0.15.1): MIDI clock, start/stop and CCs over the MIDI
+  jack (and USB). Fixes for the start/stop crashes and hangs: no flash
+  write on a MIDI stop, no USB writes from interrupts, start/stop/clock
+  kept apart from the clock interrupt. CC 0 (Bank Select) no longer reboots
+  into the loader.
+- **Time signatures** (0.16.0, 0.17.0): CC 85 beats per bar and CC 87 the
+  beat's note value (7/8 = 7 and 8); CC 86 bars per protected downbeat.
+  Under MIDI clock the loop realigns every 4 bars. Amen loops are whole
+  bars, and the Amen knob's thresholds and shuffles read the meter.
+- **Amen over MIDI**: CC 18 drives the Amen knob, CC 24 its attenuverter.
+- **MODE effects before the limiter** (this version, below).
+
+Flash: hold BOOTSEL, copy the .uf2 to RPI-RP2. At boot the ring shows 16
+green (the count stops at 16), the last one cyan (PATCH 1).
+
+### 0.17.1 changes
+
+- **The MODE layer's digital effects run before the limiter.** Wavefold,
+  smear, 8-bit, jitter, tremble and the sub boost (MODE held) ran after the
+  output limiter (upstream), so they could clip the output and bypassed its
+  loudness control. They now run on the mix bus before the OTT and the
+  limiter (`lib/audio_callback.h`). The bus runs 6 dB low there
+  (`OUTPUT_LIMITER_HEADROOM_SHIFT`), so the wavefold's fold point and the
+  8-bit grid are scaled to match: each sounds as before against the output
+  level, without the clipping.
+- Not changed: the planned TAP + BREAK-attenuverter stutter may land on
+  downbeats (owner's decision); the clean downbeats only govern the BREAK
+  knob's own effects.
+
+## 0.17.0
+
+Time signatures. The fork has one bar, set over MIDI, and everything that
+works in bars follows it.
+
+- **CC 87: the beat's note value** (2, 4, 8 or 16; 4 by default), next to
+  CC 85's beats per bar. 7/8 is CC 85 = 7, CC 87 = 8. `break_bar_ticks()`
+  in `lib/break_bar.h` is the one definition of the bar's length, read by
+  the clean downbeats, the Amen loop and the MIDI clock realign.
+- **Amen loops are whole bars.** With the Amen knob off its original loop
+  (about 6 % and up, as before), the loop is the most whole bars that fit
+  in the sample, at least one bar: a 16-beat break plays 15 quarters in
+  5/4 and 14 in 7/8 (16 in 4/4, as before). The timer counts steps in that
+  length on the internal clock, the analog clock and MIDI clock, and the
+  BREAK rejoins (retrigger bursts, rhythmic edits, time stretch) land in it.
+- **The Amen knob reads the meter.** Change thresholds come from a step's
+  place in its bar (the bar's downbeat and beats change last), and the
+  "same spot" shuffle moves (the other half of the beat, one beat away,
+  half a bar away) stay inside the bar, with a beat being the bar's beat
+  unit (an 1/8 in 7/8). In 4/4 with 1/16 slices every move and threshold
+  class is as before. Model: `dev/fork-sim/amen4.py`; the C matches it on
+  52,640 cases.
+- **The MIDI realign** is 4 bars of the CC 85/87 bar (14 quarters in 7/8),
+  always on a clock pulse.
+- Downbeat protection (BREAK) and its barline cuts use the same bar, so in
+  7/8 they honour the first 1/8 of every bar.
+
+## 0.16.0
+
+- **CC 85 sets the loop's phrase under MIDI clock.** The loop realigns to
+  its first slice every 4 bars of CC 85 beats (`MIDI_PHRASE_BARS` in
+  `lib/midicallback.h`) instead of upstream's fixed 16 beats: 4/4 is
+  unchanged (16 beats), 5/4 realigns every 20 beats, 3/4 every 12. The
+  realign follows a new CC 85 value from the next phrase. The analog clock
+  input is unchanged.
+
+## 0.15.1
+
+MIDI stability. 0.15.0 could hang or crash the module when a sequencer
+started and stopped, and CC 85 seemed to do nothing.
+
+- **MIDI clock, start and stop out no longer touch USB from an interrupt.**
+  The timer and the clock input sent them straight into TinyUSB, which may
+  only be entered from the main loop (upstream only guards this in its
+  visualizer build). A write from the interrupt could deadlock or corrupt
+  the USB stack while the main loop was reading incoming MIDI. They now go
+  through a 32-byte queue that the main loop sends (`midi_rt_flush` in
+  `lib/midi_comm.h`).
+- **A MIDI stop no longer writes flash.** Every stop saved the bank and
+  sample by erasing a flash sector from the timer interrupt while core 1
+  kept rendering audio from flash, which can crash the module. A MIDI stop
+  now skips the save (the TAP+MULT stop still saves, as before).
+- **CC 0 on channel 1 (Bank Select) no longer reboots into the firmware
+  loader.** Upstream uses it as the web tool's bootloader command, but DAWs
+  and sequencers send it on their own, often at start. Flash by holding
+  BOOTSEL.
+- **MIDI start, stop and clock run with interrupts held off** for their few
+  microseconds, so they cannot interleave with the clock input interrupt or
+  the timer (both restart and step the same timer).
+- **CCs on the MIDI input jack work.** The serial parser never passed CCs
+  on (only notes), so CC 85, 86, 18 and 24 only worked over USB. It now
+  passes channel-1 CCs, as USB does. Running status no longer times out
+  after 1 ms of loop time, which dropped a CC sent once a bar between clock
+  bytes, and the whole 8-byte input FIFO is read each loop pass.
+- **Bars under MIDI clock count from the MIDI start**
+  (`clock_in_bar_pulses`), not from upstream's 16-beat pulse reset, so
+  CC 85 = 3 or 5 keeps its bars. The loop itself still realigns every 16
+  beats, as upstream.
+- CC 85 sets beats per bar for the clean downbeats only (where BREAK
+  effects hold off); it does not change the loop's length.
+
+## 0.15.0
+
+- **MIDI is on in the v0.3 BETA build.** USB MIDI (the web tool, MIDI
+  clock, notes and CCs, as upstream) and the MIDI input on `GPIO_MIDI_IN`.
+  USB serial and USB MIDI cannot share the port in this build, so the
+  default build prints over UART only; the `_cpu` and `_clk` debug builds
+  keep USB serial and leave MIDI out (`FORK_DEBUG_SERIAL` in CI).
+- **New CCs for clean downbeats** (`lib/break_bar.h`), any channel; the
+  value is the number itself:
+  - **CC 85:** beats per bar, 1-16 (4 = 4/4, 3 = 3/4);
+  - **CC 86:** bars per protected downbeat, 1-16 (1 = every bar, 4 = every
+    4-bar phrase).
+- **Amen CCs drive the fork's Amen controls.** CC 18 (upstream's random
+  sequencer) now moves the Amen knob's Turing loop level, and CC 24
+  (upstream's random jump) the attenuverter's mutation rate (64 = locked).
+  Upstream's random sequences and random jumps would undo the fork's Amen
+  design.
+- Not changed: under MIDI clock, upstream resets the pulse count every 16
+  beats, so bars stay aligned in 4/4 and 2/4 but drift in 3/4 until the next
+  reset. Under the analog clock input the bars run from the clock start.
+
+## 0.14.0
+
+- **Clean downbeats.** BREAK effects now keep off the first slice of the
+  bar most of the time (`lib/break_bar.h`):
+  - an effect is 8 times less likely to start when its first slice is a
+    downbeat (`BREAK_BAR_START_DIVIDE`);
+  - an effect that would run over a barline ends at it, except one time in
+    8 (`BREAK_BAR_CROSS_ONE_IN`). This covers every effect: the tone
+    effects, pitch, reverse, tape stop, beat repeat and retriggers through
+    their run length, and the time stretch, extreme bursts, triplet repeat
+    and rhythmic edits through their own lengths (a rhythmic edit drops the
+    moves after the barline and rejoins the pattern there).
+- The bar is 4/4 by default. Beats per bar (`break_bar_beats`, 1-16) and
+  how many bars between protected downbeats (`break_bar_phrase`, 1 = every
+  bar, 4 = every 4-bar phrase) are runtime settings, ready for a MIDI CC
+  later. On the external clock the bars count from when the clock starts,
+  in pulses, so TAP+MODE's reset to beat 1 also moves them; on the internal
+  clock they count from playback start.
+- How often effects fire elsewhere is unchanged, so slightly fewer
+  effect-slices play overall (effects are cut at barlines).
+- Model: `dev/fork-sim/downbeat.py`. Downbeats with no effect go from about
+  23 % to 84 % in a busy setting; effects per downbeat slice drop from 1.2
+  to 0.17.
+
+## 0.13.3
+
+- **Loops stay on the external clock's grid.** On samples whose slices
+  last two clock pulses (`splice_trigger` 192, a quarter note per slice,
+  as many stock loops are), each slice was replaced by the next one on its
+  second pulse, so the whole loop ran a pulse (half a slice) early and
+  seemed to start on slice 2. Found with the `_clk` serial trace on the
+  module: pulse 1 published slice 1, pulse 3 slice 2, and so on. The cause
+  is upstream's rounding of pulses × 96 / `splice_trigger` to the nearest
+  slice (halves round up). The fork now takes the slice the pulse falls in,
+  with a tolerance just under half a pulse for a `splice_trigger` a few
+  ticks long. Samples with one pulse per slice (`splice_trigger` 96) were
+  already right and are unchanged.
+- Model: `dev/fork-sim/clockslice.py` (upstream against fork mapping for
+  48 to 384 ticks per slice).
+
+## 0.13.2
+
+- **0.13.1's clock-start change is withdrawn.** It made the first pulse
+  that could play after a clock start play slice 0. If loading missed the
+  start pulse, pulse 2 then played slice 0, and the whole loop ran one
+  pulse late against the clock. The clock mapping is back to upstream's:
+  pulse N plays slice N - 1 (slices of one pulse), counted from the clock
+  start, so the loop stays on the clock's grid even when the first slice
+  is missed. Behaviour is the same as 0.13.0. The boot offset is still
+  being diagnosed.
+
+## 0.13.1 (withdrawn in 0.13.2)
+
+- **Loops start on their first slice at boot under an external clock.** On
+  the module most loops started on their second slice after power-on with a
+  running external clock (Amen fully left); the 8.1.0 base build did it
+  with one sample. The clock's first edge resets the pulse count and asks
+  for slice 0, but while the sample is still loading the timer skips its
+  work, so that slice never plays and the pulses counted meanwhile shift the
+  loop. Now the first pulse that can play after a clock start plays slice 0,
+  and the count runs on from there (`clock_restart_unplayed`). A slower
+  startup in the fork is the likely reason it hit more samples; this fix
+  does not depend on startup time.
+- Model: `dev/fork-sim/clockstart.py` (first slices with 0 to 3 pulses
+  before the sample is ready).
+
+## 0.13.0
+
+- **Repeat-type BREAK edits are much shorter.** After days on the module
+  with 0.12.0, the beat repeat, retriggers, extreme retrigger bursts and
+  triplet repeat ran far too long at high BREAK settings. They now share
+  one length rule (`break_repeat_slices` in `lib/break_intensity.h`): one
+  slice about 80 % of the time at every knob position, two slices about
+  20 %, and three only rarely (never at 10 o'clock, about 2 % fully right).
+  The knob still makes them faster and smaller; it no longer makes them
+  longer.
+  - **Beat repeat (7):** fully right was 2–8 slices (mean 3.9), never one.
+    Now mean 1.2 slices.
+  - **Retriggers (13, 14):** fully right was 4–12 slices (mean 6.5). Now
+    mean 1.2. At 10 o'clock the slower rolls keep an extra slice (mostly
+    two slices, was 2–4); that extra slice is gone by 2 o'clock.
+  - **Extreme bursts:** two slices 75 % of the time fully right before, now
+    about 20 % at every position.
+  - **Triplet repeat (5):** two-slice bursts 43–78 % before, now about
+    20 %.
+- How often the effects fire is unchanged, so the knob gives more, shorter
+  edits per bar than before. The beat repeat's accelerating roll needs two
+  slices, so it is heard less often.
+- Model: `dev/fork-sim/replen.py` (0.12.0 against 0.13.0 lengths at 10, 12,
+  2 o'clock and fully right).
+
+## 0.12.0
+
+- **The fork version shows on the LEDs at boot**, for 2.5 s once startup
+  is done (turning a knob ends it early). MINOR lights that many ring LEDs
+  green, clockwise from the first slice's LED. PATCH lights that many blue,
+  counting back from the last LED. MAJOR lights the two mode LEDs red from
+  1.0.0 on. So 0.12.0 is twelve green LEDs. The version is also printed
+  over USB serial at boot. The sysex version is unchanged.
+- **CPU headroom report** in a debug build (CI input `cpu_report`, artifact
+  name ending `_cpu`). Every 2 s it prints over USB serial the callback
+  load (mean and max share of a 10 ms block, and blocks over budget), the
+  load while each BREAK effect runs against no BREAK effect, and each
+  profiled stage (OTT, beat repeat, filter, resampling and more). The
+  default build does not include it.
+- **Releases:** a `fx-v*` tag (made by the owner after testing on
+  hardware) now publishes a GitHub Release with the .uf2 and that
+  version's changelog entry.
+- `FORK_VERSION` is compiled in (`FORK_VERSION_MAJOR`, `_MINOR`, `_PATCH`,
+  `_STR`); the build fails if it is not `MAJOR.MINOR.PATCH`.
+
+## 0.11.1
+
+- **The OTT is on in the default build.** The 0.11.0 listening build had no
+  audible bugs on the module. The listening-build option in CI is gone.
+- **Comb (BREAK effect 6) stays as it is** (the 0.9.0 variations), decided
+  by ear on the module.
+
+## 0.11.0
+
+- **The OTT is rebuilt, and still off in the default build.** It stays
+  compiled out until it passes a listening test on the module. A listening
+  build with it on comes from the CI workflow's `ott` input (artifact name
+  ending `_ott`).
+- **New design: a two-band upward compressor.** It lifts the material
+  between hits (tails, ghost notes, room) and never turns anything down,
+  so every hit leaves at its dry level or louder. The BREAK knob sets the
+  depth: off below 9 o'clock (20 %), the lift between hits about 1 dB at
+  10 o'clock and 5 dB fully right (up to 18 dB in a gap). The whole output
+  is 0.2 dB louder at 10 o'clock and about 2 dB louder fully right.
+- **Removed everything that could chop:** the random settings rolled on the
+  beat, downward compression, the transient shaper and guard, loudness
+  compensation and drive. The gain now depends only on the music's level
+  and the knob.
+- **A mute no longer resets it.** The old OTT dropped to dry on every muted
+  block (the gate, stops, CPU overruns) and faded back in over 20 ms. It
+  now runs on the muted path too.
+- **Much cheaper.** 32-bit arithmetic with four multiplies per frame and
+  no library calls in the sample loop. The old one ran 64-bit multiplies
+  across three bands, and a CPU overrun mutes the output and switches the
+  effects off.
+- Model: `dev/fork-sim/ott5.py`, on the break and on rendered retriggers,
+  beat repeats, the gate, tape stops and rolls. No hit comes out under its
+  dry level, onsets never burst (the gain settles about 1 ms before each
+  hit), held bass ripples the gain by under 0.15 dB, and hiss is lifted
+  only fully right after a second or more without hits.
+
+## 0.10.0
+
+- **New rhythmic BREAK edits replace the autopan (BREAK effect 9).** Each
+  edit replays or moves whole 1/16 notes, so every hit plays from its start
+  and nothing is gated:
+  - **swing:** the off-1/16s come late, by 15–30 % of a 1/16 at
+    10 o'clock and 25–45 % fully right. The push can hold, ramp in or out,
+    fall on every other off-1/16, or vary at random;
+  - **double:** a 1/16 played again on the next 1/16, in every pair, every
+    other pair or at random. Further right a 1/32 pair follows;
+  - **skip:** the pattern jumps a 1/16 ahead (the next hit early) or drags
+    a 1/16 behind, until it rejoins;
+  - **ghost:** a quiet echo (35–60 %) of the last snare on an off-1/16 or a
+    1/32 later. Further right sometimes two;
+  - **half time:** the pattern moves a 1/16 every 1/8 for a beat, or two
+    beats further right;
+  - **double speed:** a slice played twice at double speed, or four times
+    further right;
+  - **regroup:** the 1/16s regrouped in threes: 3+1, 3+3+2, or
+    3+3+3+3+4 over a bar.
+
+  At 10 o'clock about 90 % are swings, doubles, skips and ghosts over a
+  beat or two. Fully right half time, double speed and regrouping make up
+  nearly half, and edits run up to a bar, long ones rarer than short. Each starts on a
+  slice boundary and rejoins the pattern where it would have been.
+- **Jumps land on time without flams.** A slice jump takes effect at the
+  next 10 ms audio block, so a jump inside a slice could let the start of
+  the next hit through first. The edits publish each jump a block early
+  and start that much before the target (a pre-roll). In the model no edit
+  adds flams or cut attacks over plain playback; without the pre-roll,
+  half time and regrouping flammed.
+- Not with variable-length slices, reverse playback, time stretch, tape
+  stop or a slice tunnel: the edit does not start, or stops and rejoins.
+- Model: `dev/fork-sim/rhythm.py` (flams, cut attacks and rejoin for every
+  edit, with 1/8 and 1/16 slices, in order and shuffled).
+
+## 0.9.0
+
+- **Every BREAK effect now has variations.** When an effect starts it
+  picks how its main setting moves over its steps:
+  - **hold:** one setting;
+  - **up / down:** a ramp, one move per step;
+  - **alternate:** extreme and mild on alternate steps (rhythmic);
+  - **random steps:** a new setting on every step.
+
+  At 10 o'clock 41 % of effects hold. Fully right only 12 % hold, and the
+  alternating and random kinds make up half. The knob sets the range the
+  setting moves in on every step, so turning it is heard at once.
+- **Long effects are rarer than short ones.** Durations are skewed towards
+  the minimum (for 2–8 slices: 38 % two, 7 % eight, mean 3.9 against 5).
+- **Distortion and loss** are mixed with the dry break and levelled to its
+  loudness:
+  - 10 o'clock: a touch of drive at 25–63 % mix;
+  - fully right: full fuzz. The harsh loss setting appears from noon, up
+    to half the time fully right.
+
+  Upstream's distortion and loss changed the level by −21 to +12 dB.
+- **Bitcrush:**
+  - 10 o'clock: 13–11-bit grit;
+  - fully right: down to 4 bits and a sixth of the rate.
+
+  It holds whole frames, so stereo channels no longer bleed into each
+  other. Upstream copied the left channel into the right.
+- **Filter:** sweeps instead of static settings:
+  - the first sweep runs over one or two slices;
+  - then on each step: ramps open or close; alternate and random steps
+    give a rhythmic wah;
+  - resonance rises with the knob (two new resonance settings);
+  - it never opens past the filter knob, and highpass gets a mirrored
+    sweep;
+  - at the end it sweeps back over a slice.
+
+  Upstream moved one note per block, too slow to sweep within a slice.
+- **Pitch down and up** work at any tempo. Upstream did nothing outside
+  120–180 BPM.
+  - depth: 1–3 semitones at 10 o'clock, a fifth to an octave fully right;
+  - variations: glide and hold, stairs, a dive that steps back, octave
+    jumps on alternate steps, random intervals;
+  - return: a snap back, more often further right, or a glide;
+  - pitch up is a quarter as likely at 10 o'clock and 1.5 times as likely
+    fully right as before.
+- **Tape stop:**
+  - full stop over 4–8 slices at 10 o'clock and 1–2 fully right, then a
+    spin back up or a snap back;
+  - new drag variation: slows on every other step and snaps back.
+- **Time stretch:** 2–4x at 10 o'clock up to 8–16x fully right, where it
+  was always 8x. A two-slice stretch can slow twice as much on its second
+  slice.
+- **Beat repeat:** a new accelerating roll halves the loop on each step,
+  keeping the hit at its start.
+- **Retriggers:** rolls can speed up or slow down a rate per step.
+- **Comb:** the delays glide to a new pitch on each step. Spread and
+  feedback grow with the knob.
+- **Autopan:**
+  - 10 o'clock: slow and shallow, 1 bar to 1/4-note cycles at 60 % depth;
+  - fully right: fast and full, 1/4 to 1/16;
+  - the cycle starts on the step, and its speed can ramp or jump.
+- **Reverse** can flip on alternate steps.
+- Model: `dev/fork-sim/tone.py` (loudness, distortion, crush error,
+  duration skew, variation odds).
+
+## 0.8.2
+
+- **Fixed the beat repeat (BREAK effect 7), the likely cause of the
+  intermittent choppy sound and smeared hits at high BREAK settings.** It
+  ran once for each playback stream, and every slice jump renders two
+  streams in one block (the old position fading out, the new one fading
+  in). So at every step:
+  - its recording took in an extra 10 ms block of the old slice, which
+    doubled and smeared the hits in any loop captured later;
+  - while looping, it read the loop twice per step, so the repeat skipped
+    ahead about 10 ms and crossfaded against itself.
+
+  At high BREAK settings the repeat is longer and more frequent, and there
+  are more jumps under it. In the model (`dev/fork-sim/brep.py`), playback
+  differed from a continuous loop by as much as the signal itself (up to
+  +2 dB error at 1/64). It now repeats cleanly (−21 to −32 dB).
+- The beat repeat now runs once per block, on the new stream only. While
+  it owns the output, slice jumps need no crossfade.
+- It no longer consumes the frame read ahead for interpolation. That
+  skipped one loop frame per block.
+- **Loop lengths** are measured in the sample's own frames: its own tempo
+  when tempo-matched, its oversampling, and two values per stereo frame.
+  They used the playback tempo, so loops drifted off the grid whenever the
+  two tempos differed, and stereo loops came out half as long. A length
+  that does not fit the buffer is halved, so it stays musical.
+- **Stereo:** zero crossings are taken on the first channel only, so loop
+  points fall on whole frames and the channels never swap.
+- **Noisy material** can run out of stored zero crossings before the
+  requested length. The loop then uses the exact length instead of a
+  shorter, off-grid one.
+- Docs: the gate shortcut stays as it is, and the new rhythmic effects
+  (0.10.0) belong to the BREAK knob. The BREAK direction is now written
+  down: denser, more aggressive and more chaotic, always keeping the
+  groove.
+
+## 0.8.1
+
+- **Slice tunnel keeps its hits.** A sample switch used to fade the old
+  sample out over one 10 ms block. It then faded the new sample in over the
+  next block, starting part way into a slice. The tunnelled slice lost its
+  hit, the level dipped for 20 ms, and the return lost the next hit too.
+- Now a switch that arrives with a slice jump happens in that same block.
+  It lands on a slice start of the new sample and crossfades from the old
+  sample with the short jump fades (`lib/slice_fade.h`). This covers the
+  tunnel's way in and back, and sample changes that fall on a step.
+- The way back lands on the original's exact slice, its Amen step when the
+  Amen knob is on, instead of a rounded one.
+- Switches that do not fall on a jump (mid-slice sample changes, or during
+  time stretch) keep the old two-block fade, as they start mid-sound.
+
+## 0.8.0
+
+- **Amen groove evolution** (`lib/amen_turing.h`, model
+  `dev/fork-sim/amen3.py`):
+  - **Kick insertion** from about 11 o'clock: double kicks on the step
+    after a kick, then rolls of one, two or three kicks into a snare. Only
+    untagged steps (hats, ghosts) take a kick, using the nearest kick slice
+    of the sample. Snare steps never become kicks. Samples without drum
+    tags get no kick insertion.
+  - **Shuffle moves** replace the old local edits: swap with the other 16th
+    of the half beat (the most common), one 16th late or early, one beat or
+    half a bar away, two back.
+  - **The attenuverter is a Turing mutation rate.** It no longer makes
+    non-repeating random jumps or takes the loop out of sync. At 12 o'clock
+    the loop is locked. Turning it either way raises the chance that a
+    changed step gets a new move at the start of each pass, up to two per
+    pass.
+  - **Balance:** existing kicks are protected for longer (shift 20 levels,
+    was 16), and snare snapping peaks at 40 % of changed steps (was 50 %).
+  - A changed step never falls back to its own slice, so turning right only
+    adds changes.
+  - The LED preview shows added kicks in red.
+  - RAM: +1 KB for the new per-step tables.
+- Roadmap: the gate (TAP held + sample knob) is to be replaced with random
+  rhythmic effects that keep every hit whole. The autopan replacement will
+  not be a gate either.
+
+## 0.7.2
+
+- Retriggered hits keep their attacks. Every jump to a slice (sequencer
+  step, retrigger, extreme burst) used to crossfade over a whole 10 ms audio
+  block. Each repeated hit faded in slowly under the tail of the one before,
+  which sounded like heavy compression. The model put the loss at up to
+  9.5 dB in a snare's first millisecond. Jumps now fade in over 0.7 ms and
+  the old slice fades out over 1.5 ms (`lib/slice_fade.h`). Hits stay within
+  1 dB of dry.
+- **Beat repeat:** the fades into and out of the repeat go from 10 ms to
+  0.7 ms. The old exit fade cost the hit after a repeat about 12 dB.
+- **Triplet repeat:** the dry/wet ramp goes from 5.8 ms to 0.7 ms.
+- Model: `dev/fork-sim/xfade.py`.
+- This, not the OTT, is the likely cause of the compressed sound on
+  stutters. The OTT stays off for now.
+
+## 0.7.1
+
+- The OTT is switched off. On hardware it still made the output choppy
+  during some effects. It is compiled out behind `ECTOCORE_OTT` in
+  `lib/ott.h`, so it uses no RAM or CPU and adds no latency. The code
+  stays for a later rework (see the roadmap).
+
+## 0.7.0
+
+- BREAK knob intensity (`lib/break_intensity.h`): 0 at 10 o'clock (jungle),
+  146 at 2 o'clock (breakcore), 256 fully right.
+- **Retriggers:**
+  - rates from 1/8–1/32 up to 1/32–1/128;
+  - rolls of 2–4 slices up to 4–12;
+  - pitched steps up to 9 half-semitones per retrigger;
+  - extreme bursts on 33 % of tight slices at 10 o'clock, up to 94 % fully
+    right;
+  - more two-slice bursts, faster constant rolls and wider bends further
+    right.
+- **Beat repeat:**
+  - loops from 1/4–1/16 up to 1/16–1/64;
+  - 1–2 slices up to 2–8;
+  - the length is clamped to the ring buffer. It could overflow before at
+    slow tempos.
+- **Triplet repeat:**
+  - halved and quartered triplets towards the right;
+  - two-slice bursts from 42 % up to 78 %;
+  - the safety limit now works from the burst length.
+- Docs: design philosophy, effects review, roadmap, versioning
+  (`docs/fork/`), and agent instructions (`AGENTS.md`).
+- CI names builds `fx-v<version>[-dev.<sha>]_core-<core>`.
+- Python simulation models are in `dev/fork-sim/`.
+
+## 0.6.2 (3267eb0)
+
+- OTT transient guard: during an onset a band's gain holds the hit between
+  its dry level (plus the shaper's boost) and 3 dB above it. Leftover
+  compression can no longer squash a hit.
+
+## 0.6.1 (05d62c2): do not use
+
+- OTT: 2.9 ms lookahead (no burst at the start of each hit), timings tuned
+  for breaks, soft-knee hiss floor, loudness compensation.
+- Superseded by 0.6.2: the lookahead let compression squash transients by up
+  to 13 dB.
+
+## 0.6.0 (2daa5ec)
+
+- Retriggers twice as likely on snare slices.
+- Extreme retrigger bursts (constant, speed up, slow down) on tight slices.
+
+## 0.5.0 (78a700f)
+
+- The Amen loop protects kicks and snaps changed steps to snares fully
+  right.
+- BREAK: time stretch and tape stop avoid kicks. Beat repeat and triplet
+  repeat favour snares.
+
+## 0.4.0 (b095220)
+
+- The Amen knob plays full-length Turing-style slice loops. Fully left is the
+  original loop and rerolls.
+
+## 0.3.1 (7c01a34)
+
+- OTT: fixed the choppy release (attack-only transient shaper, softer hiss
+  floor).
+
+## 0.3.0 (b9a3566)
+
+- OTT: hiss floor, per-band transient shaper, less bass grit.
+
+## 0.2.3 (bcd0274), 0.2.2 (6499071), 0.2.1 (fded6a5)
+
+- BREAK time stretch hard-limited to 1–2 slices.
+- Triplet repeat plays one- or two-slice bursts.
+- Long triplet stutters stopped, and effects locked to the external clock.
+
+## 0.2.0 (75ea850)
+
+- Tempo-synced OTT driven by the BREAK knob.
+
+## 0.1.0 (dab15e5)
+
+- The triplet beat repeat replaces the delay, and the slice tunnel replaces
+  the reverb.
+- Includes the earlier fork patches:
+  - analog-style output limiter (6be2c14);
+  - turning the BREAK knob down stops running grimoire effects (546ee9f);
+  - BETA hardware CI (b7aecf1).

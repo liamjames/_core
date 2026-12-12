@@ -11,6 +11,9 @@ void clock_in_do_update() {
     clock_in_last_last_time = clock_in_last_time;
     clock_in_last_time = time_us_32();
     clock_in_beat_total++;
+#ifdef INCLUDE_ECTOCORE
+    clock_in_bar_pulses++;
+#endif
     clock_in_ready = true;
     if (variable_splice_reset == VARIABLE_SPLICE_RESET_CLOCK)
       variable_splice_reset = VARIABLE_SPLICE_RESET_READY;
@@ -18,10 +21,17 @@ void clock_in_do_update() {
   if (playback_stopped) {
     playback_was_stopped_clock = true;
     clock_in_beat_total = 0;
+#ifdef INCLUDE_ECTOCORE
+    clock_in_bar_pulses = 0;
+#endif
   } else if (playback_was_stopped_clock) {
     playback_was_stopped_clock = false;
     clock_in_beat_total = 0;
+#ifdef INCLUDE_ECTOCORE
+    clock_in_bar_pulses = 0;
+#endif
   }
+  CLOCK_DEBUG(CLK_PULSE, clock_in_beat_total, 0, 0);
 }
 
 void clock_handling_up(int time_diff) {
@@ -65,11 +75,25 @@ void clock_handling_start() {
     clock_in_last_last_time = clock_in_last_time;
     clock_in_last_time = time_us_32();
     clock_in_beat_total = 0;
+#ifdef INCLUDE_ECTOCORE
+    clock_in_bar_pulses = 0;
+#endif
     // Until the first complete interval arrives, the held tempo must also
     // provide the clock-loss timeout. A zero timeout would mute the first slice.
     if (clock_in_diff_2x == 0)
       clock_in_diff_2x = (uint32_t)round(60000000.0 / sf->bpm_tempo);
     playback_was_stopped_clock = false;
+    CLOCK_DEBUG(CLK_START, clock_in_beat_total, fil_is_open,
+                metadata_ready(sel_bank_cur));
+#ifdef FORK_CLOCK_DEBUG
+    if (metadata_ready(sel_bank_cur)) {
+      CLOCK_DEBUG(CLK_INFO, latency_factor * 100,
+                  banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]
+                      ->splice_trigger,
+                  banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]
+                      ->slice_num);
+    }
+#endif
     variable_splice_reset = VARIABLE_SPLICE_RESET_NONE;
     clock_in_ready = true;
     do_restart_playback = true;

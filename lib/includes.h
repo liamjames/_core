@@ -79,6 +79,7 @@ bool is_arcade_box = false;
 #if SAMPLES_PER_BUFFER == 441
 #include "crossfade4_441.h"
 #endif
+#include "slice_fade.h"
 //
 #include "bitcrush.h"
 #include "fuzz.h"
@@ -105,6 +106,10 @@ bool usb_midi_present = false;
 #endif
 #include "ads7830.h"
 #include "beatrepeat.h"
+#include "tripletrepeat.h"
+#include "ott.h"
+#include "break_bar.h"  // before amen_turing.h: the bar length (0.17.0)
+#include "amen_turing.h"
 #include "button_change.h"
 #include "buttonmatrix3.h"
 #include "charlieplex.h"
@@ -134,6 +139,7 @@ bool usb_midi_present = false;
 #include "knob_change.h"
 #include "sequencehandler.h"
 #include "tapedelay.h"
+#include "output_limiter.h"
 #include "taptempo.h"
 #ifdef INCLUDE_ECTOCORE
 #include "dazzle.h"
@@ -154,11 +160,16 @@ bool usb_midi_present = false;
 //
 #include "savefile.h"
 //
+#include "clock_debug.h"
 #include "globals.h"
+#include "break_intensity.h"
+#include "retrig_extreme.h"
 #include "audio_media.h"
 #include "sdcard.h"
 //
 #include "realtime_stretch.h"
+#include "break_tone.h"
+#include "break_rhythm.h"
 #include "audio_media_control.h"
 //
 #include "transfer.h"
@@ -168,6 +179,7 @@ bool usb_midi_present = false;
 //
 #include "keyboard.h"
 //
+#include "cpu_report.h"
 #include "audio_callback.h"
 #include "bank_transition_impl.h"
 //

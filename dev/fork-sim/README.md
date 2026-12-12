@@ -1,0 +1,28 @@
+# Fork simulation models
+
+Python models of fork DSP and pattern logic, used to check a change before it
+is written in C (see `AGENTS.md`). Plain Python 3, no dependencies. Run from
+this folder, for example `python tg.py`.
+
+| File | Models |
+|---|---|
+| `ott5.py` | `lib/ott.h` since 0.11.0: the two-band upward compressor on the break and on rendered effects (hits against dry, onset bursts, lift, level, bass ripple, hiss, bypass, overflow) |
+| `ottlib.py` | Fixed-point helpers shared by the pre-0.11.0 OTT models (log2/exp2 tables, clips, roll picks) |
+| `ott4.py` | The OTT before 0.11.0: lookahead, soft floor, loudness compensation, transient guard |
+| `brk.py` | A synthetic 170 BPM break over hiss, plus measurement helpers |
+| `tr.py` | Transient preservation under retriggers, beat repeats and compression tails (pre-0.11.0 OTT) |
+| `tg.py` | The pre-0.11.0 OTT transient guard against the break: hit level against dry |
+| `amen4.py` | `lib/amen_turing.h` since 0.17.0: loops of whole bars in any time signature (CC 85/87), meter-aware thresholds and shuffle moves; checks 4/4 against 0.8.0, bars, range, nesting |
+| `amen3.py` | `lib/amen_turing.h` from 0.8.0 to 0.16.0: kick insertion, shuffle moves, mutation rate, nesting and range checks |
+| `amen.py`, `amen2.py` | Earlier versions (0.4.0, 0.5.0) of the Amen loop |
+| `burst.py` | `lib/tripletrepeat.h`: the burst control path, block by block |
+| `brep.py` | The beat repeat inside the playback engine: run on both streams of a slice jump (0.8.1) against once per block (0.8.2) |
+| `tone.py` | `lib/break_tone.h` and the 0.9.0 variations: distortion and loss loudness and gains, bitcrush error, duration skew, variation odds |
+| `rhythm.py` | `lib/break_rhythm.h`: the rhythmic edits against the block-quantised playback engine; flams, cut attacks and rejoin, with and without the pre-roll |
+| `replen.py` | Lengths of the repeat-type BREAK edits (beat repeat, retriggers, extreme bursts, triplet repeat): 0.12.0 against 0.13.0 at each knob zone |
+| `clockstart.py` | Boot under a running external clock: the first slices played when pulses arrive before the sample is ready (0.13.0 against 0.13.1) |
+| `clockslice.py` | External clock pulse to slice mapping: upstream's rounding (a pulse early with two pulses per slice) against the fork's (0.13.3) |
+| `downbeat.py` | Clean downbeats (0.14.0): how often BREAK effects play on the bar's first slice, before and after |
+| `xfade.py` | The playback crossfade on slice jumps and the beat repeat fades, against each hit's attack |
+
+Keep a model in step with its C header when either changes.

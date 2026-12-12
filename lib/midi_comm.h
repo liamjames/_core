@@ -5,6 +5,50 @@
 #include "visualizer_telemetry.h"
 #include "midi_receive.h"
 
+#if defined(INCLUDE_ECTOCORE) && !ZV_ENABLED
+// Ectocore fork (0.15.1): MIDI clock, start and stop out come from the
+// timer and clock-input interrupts, but TinyUSB may only be entered from the
+// main loop (it takes mutexes the main loop can hold, so a write from an
+// interrupt can deadlock or corrupt the USB state: the hangs and crashes on
+// sequencer start/stop). The interrupts queue the bytes here and the main
+// loop sends them (midi_rt_flush). 32 bytes of RAM.
+#define MIDI_RT_QUEUE 32
+static volatile uint8_t midi_rt_queue[MIDI_RT_QUEUE];
+static volatile uint8_t midi_rt_head = 0;  // written by the producer
+static volatile uint8_t midi_rt_tail = 0;  // written by midi_rt_flush
+
+// Any context on core 0. A full queue drops the byte.
+static inline void midi_rt_enqueue(uint8_t status)
+{
+  uint32_t irq = save_and_disable_interrupts();
+  uint8_t next = (uint8_t)((midi_rt_head + 1) % MIDI_RT_QUEUE);
+  if (next != midi_rt_tail)
+  {
+    midi_rt_queue[midi_rt_head] = status;
+    midi_rt_head = next;
+  }
+  restore_interrupts(irq);
+}
+
+// Main loop only, after tud_task().
+static void midi_rt_flush(void)
+{
+  if (!tud_ready())
+  {
+    midi_rt_tail = midi_rt_head;
+    return;
+  }
+  while (midi_rt_tail != midi_rt_head)
+  {
+    // USB MIDI event: cable 0, CIN 0xF (single byte)
+    uint8_t packet[4] = {0x0f, midi_rt_queue[midi_rt_tail], 0, 0};
+    if (!tud_midi_packet_write(packet))
+      break;  // host busy: try again next loop
+    midi_rt_tail = (uint8_t)((midi_rt_tail + 1) % MIDI_RT_QUEUE);
+  }
+}
+#endif
+
 uint32_t send_buffer_as_sysex(char *buffer, uint32_t bufsize)
 {
   uint8_t sysex_data[bufsize + 2]; // +2 for SysEx start and end bytes
@@ -39,6 +83,8 @@ void send_midi_clock()
 {
 #if ZV_ENABLED
   zv_realtime_enqueue(0xf8);
+#elif defined(INCLUDE_ECTOCORE)
+  midi_rt_enqueue(0xf8);
 #else
   // Ensure TinyUSB stack is initialized and ready
   if (tud_ready())
@@ -58,6 +104,8 @@ void send_midi_start()
 {
 #if ZV_ENABLED
   zv_realtime_enqueue(0xfa);
+#elif defined(INCLUDE_ECTOCORE)
+  midi_rt_enqueue(0xfa);
 #else
   // Ensure TinyUSB stack is initialized and ready
   if (tud_ready())
@@ -77,6 +125,8 @@ void send_midi_stop()
 {
 #if ZV_ENABLED
   zv_realtime_enqueue(0xfc);
+#elif defined(INCLUDE_ECTOCORE)
+  midi_rt_enqueue(0xfc);
 #else
   // Ensure TinyUSB stack is initialized and ready
   if (tud_ready())
@@ -331,6 +381,13 @@ void midi_comm_task(midi_comm_callback callback, callback_int_int midi_note_on,
 #ifndef INCLUDE_ZEPTOCORE
     if (channel == 0 && midi_buffer[1] == 0)
     {
+#ifdef INCLUDE_ECTOCORE
+      // Ectocore fork (0.15.1): CC 0 on channel 1 is Bank Select, which
+      // DAWs and sequencers send on their own (often at start), and it
+      // rebooted the module into the firmware loader mid-set. Ignored here:
+      // flash by holding BOOTSEL instead.
+      return;
+#endif
       send_text_as_sysex("command=reset");
       sleep_ms(10);
       reset_usb_boot(0, 0);

@@ -44,13 +44,31 @@ void ResonantFilter_reset(ResonantFilter* rf) {
   }
 }
 
+#ifdef INCLUDE_ECTOCORE
+// Notes the cutoff may move per block. The BREAK filter sweep (break_tone.h)
+// raises it while it sweeps; upstream moves one note per block.
+uint8_t resonantfilter_step_max = 1;
+#endif
+
 void ResonantFilter_setFc_(ResonantFilter* rf, uint8_t fc) {
   if (rf->fc == fc) {
     rf->do_setFc = false;
   } else if (rf->fc < fc) {
+#ifdef INCLUDE_ECTOCORE
+    uint8_t step = fc - rf->fc;
+    if (step > resonantfilter_step_max) step = resonantfilter_step_max;
+    rf->fc += step;
+#else
     rf->fc++;
+#endif
   } else {
+#ifdef INCLUDE_ECTOCORE
+    uint8_t step = rf->fc - fc;
+    if (step > resonantfilter_step_max) step = resonantfilter_step_max;
+    rf->fc -= step;
+#else
     rf->fc--;
+#endif
   }
   if (rf->fc >= resonantfilter_fc_max) {
     rf->fc = resonantfilter_fc_max;

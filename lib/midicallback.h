@@ -17,10 +17,30 @@ uint32_t midi_delta_count = 0;
 #define MIDI_DELTA_COUNT_MAX 32
 uint32_t midi_timing_count = 0;
 const uint8_t midi_timing_modulus = 24;
+#ifdef INCLUDE_ECTOCORE
+// Ectocore fork (0.16.0): under MIDI clock the loop realigns to its first
+// slice every MIDI_PHRASE_BARS bars (break_bar_ticks: CC 85 beats of CC 87
+// notes), instead of upstream's fixed 16 beats. 4/4 is unchanged (16
+// beats); 5/4 realigns every 20 quarters, 7/8 every 14. Always on a 2 PPQN
+// pulse (4 bars of 1/16 beats are whole 1/8s). MIDI clocks since the last
+// realign, 0 = realign on the next clock.
+#define MIDI_PHRASE_BARS 4
+uint32_t midi_phrase_ticks = 0;
+#endif
 
 #include "midi_note_key.h"
 
 void midi_start() {
+#ifdef INCLUDE_ECTOCORE
+  // Ectocore fork (0.15.1): this runs in the main loop, but the clock input
+  // interrupt and the timer also step and restart the timer. Keep them out
+  // while the timer is cancelled, stepped and re-armed, so the two cannot
+  // interleave (as timer_step does when it runs in its own interrupt).
+  uint32_t irq = save_and_disable_interrupts();
+  clock_in_bar_pulses = -1;  // the first pulse after start is pulse 0
+  midi_phrase_ticks = 0;     // realign on the first clock
+  ecto_stop_skip_state_save = false;
+#endif
   midi_timing_count = 24 * MIDI_RESET_EVERY_BEAT - 1;
   cancel_repeating_timer(&timer);
   do_restart_playback = true;
@@ -28,12 +48,24 @@ void midi_start() {
   update_repeating_timer_to_bpm(sf->bpm_tempo);
   button_mute = false;
   trigger_button_mute = false;
+#ifdef INCLUDE_ECTOCORE
+  restore_interrupts(irq);
+#endif
 }
 void midi_continue() { midi_start(); }
 void midi_stop() {
+#ifdef INCLUDE_ECTOCORE
+  uint32_t irq = save_and_disable_interrupts();
+  // no flash save on a MIDI stop (main.c, 0.15.1)
+  if (!playback_stopped) ecto_stop_skip_state_save = true;
+  midi_phrase_ticks = 0;
+#endif
   midi_timing_count = 24 * MIDI_RESET_EVERY_BEAT - 1;
   trigger_button_mute = true;
   do_stop_playback = true;
+#ifdef INCLUDE_ECTOCORE
+  restore_interrupts(irq);
+#endif
 }
 
 void midi_control_change (uint8_t channel, uint8_t control, uint8_t value) {
@@ -214,6 +246,33 @@ void midi_control_change (uint8_t channel, uint8_t control, uint8_t value) {
   case cc_randfx: // Grimoire Probability = "Break"
       break_knob_set_point = new_adcvalue * 1024 / 255;
       break;
+#ifdef INCLUDE_ECTOCORE
+  // Ectocore fork (0.15.0): bar settings for clean downbeats
+  // (lib/break_bar.h). The value is the number itself, 1-16; 0 is ignored.
+  case cc_fork_bar_beats:  // beats (quarter notes) per bar
+    if (value >= 1 && value <= 16) break_bar_beats = value;
+    break;
+  case cc_fork_bar_phrase:  // bars per protected downbeat
+    if (value >= 1 && value <= 16) break_bar_phrase = value;
+    break;
+  case cc_fork_bar_unit:  // the beat's note value: 2, 4, 8 or 16 (0.17.0)
+    if (value == 2 || value == 4 || value == 8 || value == 16)
+      break_bar_unit = value;
+    break;
+  // The Amen knob and attenuverter are Turing loops on this fork
+  // (lib/amen_turing.h), so their CCs drive those instead of upstream's
+  // random sequences and random jumps.
+  case cc_randsequence:  // Amen knob
+    random_sequence_length = 0;
+    do_retrig_at_end_of_phrase = false;
+    AmenTuring_knob((int16_t)value * 1023 / 127);
+    break;
+  case cc_randjump:  // Amen attenuverter: mutation rate, 64 = locked
+    sf->stay_in_sync = true;
+    probability_of_random_jump = 0;
+    AmenTuring_atten((int16_t)value * 1023 / 127);
+    break;
+#else
   case cc_randsequence: // Random sequencer
     if (new_adcvalue > 255)
       new_adcvalue = 255;
@@ -245,6 +304,7 @@ void midi_control_change (uint8_t channel, uint8_t control, uint8_t value) {
           probability_of_random_jump = (255 - new_adcvalue) * 100 / 128;
         }
       break;
+#endif
   default:
     return;
   }
@@ -269,15 +329,34 @@ int findMedian(int arr[], uint8_t size) {
 }
 
 void midi_timing() {
+#ifdef INCLUDE_ECTOCORE
+  // the clock input interrupt updates the same pulse count (0.15.1)
+  uint32_t irq = save_and_disable_interrupts();
+#endif
   midi_timing_count++;
+#ifdef INCLUDE_ECTOCORE
+  {
+    // 24 MIDI clocks per 192-tick quarter
+    uint32_t phrase = (uint32_t)break_bar_ticks() * MIDI_PHRASE_BARS / 8;
+    if (midi_phrase_ticks == 0) {
+      // realign: the next pulse is the loop's first
+      clock_in_beat_total = -1;
+    }
+    if (++midi_phrase_ticks >= phrase) midi_phrase_ticks = 0;
+  }
+#else
   if (midi_timing_count % (24 * MIDI_RESET_EVERY_BEAT) == 0) {
     // reset
     clock_in_beat_total = -1;
   }
+#endif
   if (midi_timing_count % (midi_timing_modulus / MIDI_CLOCK_MULTIPLIER) == 0) {
     // soft sync
     clock_in_do_update();
   }
+#ifdef INCLUDE_ECTOCORE
+  restore_interrupts(irq);
+#endif
   uint32_t now_time = time_us_32();
   if (midi_last_time > 0) {
     midi_delta_sum += now_time - midi_last_time;

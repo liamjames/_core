@@ -81,6 +81,19 @@ Noise *noise_feedback;
 Noise *noise_duration;
 BeatRepeat *beatrepeat;
 Delay *delay;
+// Ectocore fork: clock-synced triplet beat repeat replaces the delay FX.
+TripletRepeat *tripletrepeat = NULL;
+#ifdef INCLUDE_ECTOCORE
+#ifdef ECTOCORE_OTT
+// Ectocore fork: OTT before the output limiter (BREAK knob).
+Ott *ott = NULL;
+#endif
+// Ectocore fork: BREAK time stretch is hard-limited on the effect clock.
+volatile uint8_t break_stretch_slices = 0;  // 1-2 while one is running
+volatile int64_t break_stretch_end = -1;    // effect-clock tick it ends by
+volatile bool break_stretch_done = false;   // timer ended it; main loop tidies
+volatile uint8_t break_stretch_skipped = 0; // slices the pattern sat out
+#endif
 Comb *combfilter;
 uint vols[2];
 
@@ -104,6 +117,11 @@ volatile uint8_t retrig_pitch = 48;
 int8_t retrig_pitch_change = 0;
 int16_t retrig_filter_change = 0;
 int16_t retrig_filter_original = 0;
+#ifdef INCLUDE_ECTOCORE
+// pitched retrigger: largest pitch step per retrigger, in 100ths of a
+// half-semitone (set by the BREAK knob's intensity)
+uint16_t retrig_pitch_step_max = 500;
+#endif
 int32_t scratch_lfo_inc = 0;
 int32_t scratch_lfo_val = 0;
 float scratch_lfo_hz = 0.7;
@@ -119,6 +137,21 @@ uint16_t probability_of_random_retrig = 0;
 uint16_t probability_of_random_tunnel = 0;
 uint8_t tunneling_original_sample = 0;
 uint8_t tunneling_is_on = 0;
+// Ectocore fork: the reverb FX slot plays one slice tunneled from a random
+// sample in the current bank, then returns.
+#define SLICE_TUNNEL_IDLE 0
+#define SLICE_TUNNEL_ARMED 1   // switch on the next slice boundary
+#define SLICE_TUNNEL_PLAYING 2 // tunneled slice is playing
+volatile uint8_t slice_tunnel_state = SLICE_TUNNEL_IDLE;
+uint8_t slice_tunnel_bank = 0;
+uint8_t slice_tunnel_original = 0;
+uint8_t slice_tunnel_target = 0;
+int16_t slice_tunnel_saved_beat = 0;
+uint16_t slice_tunnel_original_slices = 1;
+int16_t slice_tunnel_resume_beat = -1;
+// fork 0.8.1: the original sample's slice to land on when the tunnel
+// returns (-1: map the jump proportionally); see slice_switch_phase
+volatile int16_t slice_tunnel_switch_slice = -1;
 uint8_t random_sequence_length = 0;
 uint8_t random_sequence_arr[64];
 void regenerate_random_sequence_arr() {
@@ -193,6 +226,13 @@ const uint8_t cc_quantize = 23;
 const uint8_t cc_randjump = 24;
 const uint8_t cc_randfx = 25;
 const uint8_t cc_randfxbank = 26;
+#ifdef INCLUDE_ECTOCORE
+// Ectocore fork (0.15.0): clean-downbeat bar settings (lib/break_bar.h)
+const uint8_t cc_fork_bar_beats = 85;
+const uint8_t cc_fork_bar_phrase = 86;
+// Ectocore fork (0.17.0): the beat's note value (4 = 1/4, 8 = 1/8)
+const uint8_t cc_fork_bar_unit = 87;
+#endif
 
 bool toggle_chain_play = false;
 bool toggle_chain_rec = false;
@@ -231,6 +271,15 @@ bool clock_input_absent_zeptocore = false;
 bool clock_in_ready = false;
 uint8_t clock_in_activator = 0;
 int32_t clock_in_beat_total = 0;
+#ifdef INCLUDE_ECTOCORE
+// Ectocore fork (0.15.1): clock pulses since the clock (or MIDI) started,
+// like clock_in_beat_total but not reset every 16 beats under MIDI clock,
+// so the clean-downbeat bars (lib/break_bar.h) keep any bar length.
+volatile int32_t clock_in_bar_pulses = 0;
+// Set by a MIDI stop: the timer skips the flash save of bank/sample on this
+// stop (a flash erase while core 1 renders audio can crash the module).
+volatile bool ecto_stop_skip_state_save = false;
+#endif
 // Pattern reset requests are separate from ordinary tempo clock edges.
 enum {
   VARIABLE_SPLICE_RESET_NONE,
@@ -619,6 +668,20 @@ static int64_t variable_splice_ticks(const SampleInfo *sample_info) {
   return ticks > 1.0 ? (int64_t)ticks : 1;
 }
 
+#ifdef INCLUDE_ECTOCORE
+// Steps in the loop the timer counts for this sample (0.17.0): with the
+// Amen knob on, the most whole bars that fit (lib/amen_turing.h), so loops
+// follow CC 85/87; otherwise the sample's slices. Timer.
+static uint16_t ecto_loop_steps(SampleInfo *si) {
+  if (si == NULL || si->slice_num == 0) return 1;
+  AmenTuring_meter(si->splice_variable ? 0 : si->splice_trigger);
+  if (amen_turing_level == 0 || random_sequence_length > 0) {
+    return si->slice_num;
+  }
+  return AmenTuring_loop(si->slice_num);
+}
+#endif
+
 bool do_update_phase_from_beat_current() {
   if (!metadata_ready(sel_bank_cur) || !audio_media_timer_allowed()) return false;
   // printf("[do_update_phase_from_beat_current] beat_current: %d\n",
@@ -633,6 +696,26 @@ bool do_update_phase_from_beat_current() {
   if (!jump_precedence) {
     if (random_sequence_length > 0) {
       slice = random_sequence_arr[beat_current % random_sequence_length];
+#ifdef INCLUDE_ECTOCORE
+    } else if (amen_turing_level > 0) {
+      // Amen knob: Turing loop of whole bars over the sample's slices. Each
+      // pass may mutate it first, at the attenuverter's rate.
+      AmenTuring_meter(banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]
+                               ->splice_variable
+                           ? 0
+                           : banks[sel_bank_cur]
+                                 ->sample[sel_sample_cur]
+                                 .snd[FILEZERO]
+                                 ->splice_trigger);
+      AmenTuring_step(
+          beat_current,
+          banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_num,
+          banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_type);
+      slice = AmenTuring_slice(
+          beat_current,
+          banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_num,
+          banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_type);
+#endif
     } else if (single_key_on >= 4 && mode_buttons16 == MODE_JUMP) {
       slice = (beat_current / 16) * 16 + (single_key_on - 4);
     }
@@ -669,8 +752,13 @@ bool do_update_phase_from_beat_current() {
                     ->slice_stop[slice];
   }
   mute_because_of_playback_type = false;
+  CLOCK_DEBUG(CLK_PUBLISH, beat_current, slice, phase_new);
   CL_CALL(cl_phase(beat_current, phase_new));
   AR_CALL(audio_restart_publish_phase(phase_new));
+#ifdef INCLUDE_ECTOCORE
+  // before phase_change, so the audio side sees both together
+  TripletRepeat_published(tripletrepeat);
+#endif
   phase_change = true;
   Gate_reset(audio_gate);
 #ifdef INCLUDE_ECTOCORE
@@ -690,6 +778,61 @@ bool do_update_phase_from_beat_current() {
   jump_precedence = false;
   return true;
 }
+
+#ifdef INCLUDE_ECTOCORE
+// Drum tag (bit 1 kick, bit 2 snare; 0 if untagged) of slice `slice` of the
+// current sample.
+uint8_t slice_type_of(int32_t slice) {
+  if (!metadata_ready(sel_bank_cur)) return 0;
+  SampleInfo *si = banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
+  if (si == NULL || si->slice_num == 0) return 0;
+  return AmenTuring_type(si->slice_type, AmenTuring_wrap(slice, si->slice_num),
+                         si->slice_num);
+}
+
+// The slice that loop step `step` will play, mapped as
+// do_update_phase_from_beat_current maps it (one-off jumps aside).
+uint16_t slice_at_step(int32_t step) {
+  if (!metadata_ready(sel_bank_cur)) return 0;
+  SampleInfo *si = banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
+  if (si == NULL || si->slice_num == 0) return 0;
+  int32_t slice = step;
+  if (random_sequence_length > 0) {
+    slice = random_sequence_arr[AmenTuring_wrap(step, random_sequence_length)];
+  } else if (amen_turing_level > 0) {
+    slice = AmenTuring_slice(step, si->slice_num, si->slice_type);
+  }
+  return AmenTuring_wrap(slice, si->slice_num);
+}
+
+// Drum tag of the slice that loop step `step` will play.
+uint8_t slice_type_at_step(int32_t step) {
+  if (!metadata_ready(sel_bank_cur)) return 0;
+  return slice_type_of(slice_at_step(step));
+}
+
+// Publish a jump to `phase` (PCM bytes) inside slice `slice`, as
+// do_update_phase_from_beat_current publishes a slice start. For the BREAK
+// rhythmic edits (lib/break_rhythm.h), which jump inside slices. Timer.
+void phase_publish_at(uint16_t slice, int32_t phase) {
+  if (!metadata_ready(sel_bank_cur) || !audio_media_timer_allowed()) return;
+  SampleInfo *si = banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
+  if (si == NULL || si->slice_num == 0) return;
+  slice %= si->slice_num;
+  beat_current_show = slice;
+  si->slice_current = slice;
+  ZV_CALL(zv_trigger(sel_bank_cur,
+                     metadata_filename_index(sel_bank_cur, sel_sample_cur),
+                     slice));
+  phase_new = phase;
+  mute_because_of_playback_type = false;
+  CL_CALL(cl_phase(beat_current, phase_new));
+  AR_CALL(audio_restart_publish_phase(phase_new));
+  TripletRepeat_published(tripletrepeat);
+  phase_change = true;
+  Gate_reset(audio_gate);
+}
+#endif
 
 void key_do_jump_to_slice(int32_t slice, uint8_t sequencer_beat) {
   if(!metadata_ready(sel_bank_cur) || !audio_media_timer_allowed())return;

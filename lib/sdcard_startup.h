@@ -369,17 +369,38 @@ void update_fx(uint8_t fx_num) {
     case FX_BEATREPEAT:
       if (sf->fx_active[fx_num]) {
 #ifdef INCLUDE_ECTOCORE
-        uint16_t samples = 30 * 44100 / sf->bpm_tempo;
-        if (random_integer_in_range(1, 100) < 50) {
-          samples = samples * 3 / 2;
+        // repeat length, mild to extreme: 1/4, dotted 1/8, 1/8, 1/8T, 1/16,
+        // 1/16T, 1/32, 1/32T, 1/64. 1/4 to 1/16 at 10 o'clock on the BREAK
+        // knob, 1/16 to 1/64 fully right
+        static const uint8_t br_num[9] = {2, 3, 1, 2, 1, 1, 1, 1, 1};
+        static const uint8_t br_den[9] = {1, 2, 1, 3, 2, 3, 4, 6, 8};
+        uint8_t k = break_pick(9, 5);
+        // The ring buffer holds source values (0.8.2): the note length in
+        // source frames depends on the sample's own tempo (a tempo-matched
+        // sample is resampled to the playback tempo) and oversampling, and
+        // a stereo frame is two values. Measured at the playback tempo, the
+        // loop drifted off the grid whenever the two tempos differed, and
+        // stereo loops came out half as long.
+        uint32_t bpm = sf->bpm_tempo;
+        uint32_t os = 1, ch = 1;
+        if (metadata_ready(sel_bank_cur)) {
+          SampleInfo *si =
+              banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
+          if (si != NULL) {
+            if (si->tempo_match && si->bpm > 0) bpm = si->bpm;
+            os = si->oversampling + 1;
+            ch = si->num_channels + 1;
+          }
         }
-        if (random_integer_in_range(1, 100) < 50) {
-          samples = samples * 3 / 4;
-        }
-        if (random_integer_in_range(1, 100) < 50) {
-          samples = samples * 2;
-        }
-        BeatRepeat_repeat(beatrepeat, samples);
+        if (bpm == 0) bpm = 120;
+        uint32_t samples =
+            (uint32_t)(30 * 44100 / bpm) * os * ch * br_num[k] / br_den[k];
+        // the ring buffer holds 22050 values and the length is int16: halve
+        // until it fits, so the loop stays a musical length
+        while (samples > 20000) samples /= 2;
+        samples -= samples % ch;
+        if (samples < 256) samples = 256;
+        BeatRepeat_repeat(beatrepeat, (int16_t)samples);
 #else
         BeatRepeat_repeat(beatrepeat,
                           sf->fx_param[FX_BEATREPEAT][0] * 19000 / 255 + 100);
@@ -413,12 +434,40 @@ void update_fx(uint8_t fx_num) {
                            (float)random_integer_in_range(500, 900) / 1000.0f);
       }
 #endif
+#ifdef INCLUDE_ECTOCORE
+      // triplet beat repeat: one burst of one or two slices from the next
+      // slice; it ends itself, so switching off needs nothing here
+      if (sf->fx_active[fx_num] && metadata_ready(sel_bank_cur)) {
+        SampleInfo *si = banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
+        int64_t slice_ticks =
+            si->splice_variable ? variable_splice_ticks(si) : si->splice_trigger;
+        if (slice_ticks < 8) slice_ticks = 8;
+        if (slice_ticks > 1536) slice_ticks = 1536;
+        // mostly one-slice bursts, two one time in five (0.13.0); further
+        // right on the BREAK knob, smaller triplets (each step of `shift`
+        // halves the window)
+        static const uint8_t tr_shift[4] = {0, 0, 1, 2};
+        uint8_t slices = break_repeat_slices() > 1 ? 2 : 1;
+        // it starts on the next slice; mostly not over a barline (0.14.0)
+        slices = break_bar_clip(slices, 1);
+        TripletRepeat_trigger(tripletrepeat, slices, (uint16_t)slice_ticks,
+                              tr_shift[break_pick(4, 2)]);
+      }
+#else
       Delay_setActive(delay, sf->fx_active[fx_num]);
+#endif
       break;
     case FX_EXPAND:
+#ifdef INCLUDE_ECTOCORE
+      // slice tunnel: one-shot on activation, taken at the next slice
+      if (sf->fx_active[fx_num] && slice_tunnel_state == SLICE_TUNNEL_IDLE) {
+        slice_tunnel_state = SLICE_TUNNEL_ARMED;
+      }
+#else
       if (sf->fx_active[fx_num]) {
         update_reverb();
       }
+#endif
       break;
     case FX_TIGHTEN:
       if (sf->fx_active[fx_num]) {
@@ -864,7 +913,12 @@ void sdcard_startup() {
 // Called after all device controls and required startup allocations exist.
 static void metadata_optional_reverb(void) {
   void *headroom=malloc(8192);
+#ifdef INCLUDE_ECTOCORE
+  // The reverb FX slot is a slice tunnel on this fork: keep the heap.
+  if(false) {
+#else
   if(headroom && metadata_status.arena_capacity) {
+#endif
     freeverb=FV_Reverb_malloc(FV_INITIALROOM,FV_INITIALDAMP,FV_INITIALWET,FV_INITIALDRY);
     update_reverb();
   }

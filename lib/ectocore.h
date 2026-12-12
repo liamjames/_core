@@ -55,6 +55,59 @@ void ws2812_mode_color(WS2812 *ws2812) {
   }
 }
 
+// Ectocore fork (0.12.0): show the fork version on the LEDs once at boot,
+// for FORK_VERSION_SHOW_US. MINOR lights that many ring LEDs green, counting
+// clockwise from the first slice's LED; PATCH lights that many blue, counting
+// back from the last one (where they meet, both colours mix); MAJOR lights
+// the two mode LEDs red from 1.0.0 on. So 0.12.0 is twelve green LEDs and
+// 0.12.2 adds two blue ones at the other end. Turning a knob ends it early.
+// The version is also printed over USB serial. The sysex version is not
+// touched (the web tool checks it).
+#define FORK_VERSION_SHOW_US 2500000
+uint32_t fork_version_until = 0;
+bool fork_version_showing = false;
+
+void fork_version_show(WS2812 *ws2812) {
+#if defined(FORK_VERSION_MINOR) && defined(FORK_VERSION_PATCH)
+  printf("[ectocore] fork fx-v%s (core 8.1.0)\n", FORK_VERSION_STR);
+  for (uint8_t i = 0; i < 18; i++) {
+    WS2812_fill(ws2812, i, 0, 0, 0);
+  }
+  uint8_t minor = FORK_VERSION_MINOR > 16 ? 16 : FORK_VERSION_MINOR;
+  uint8_t patch = FORK_VERSION_PATCH > 16 ? 16 : FORK_VERSION_PATCH;
+  for (uint8_t i = 0; i < 16; i++) {
+    bool g = i < minor;
+    bool b = i >= 16 - patch;
+    if (g && b) {
+      WS2812_fill_color(ws2812, i, CYAN);
+    } else if (g) {
+      WS2812_fill_color(ws2812, i, GREEN);
+    } else if (b) {
+      WS2812_fill_color(ws2812, i, BLUE);
+    }
+  }
+  if (FORK_VERSION_MAJOR > 0) {
+    WS2812_fill_color(ws2812, 16, RED);
+    WS2812_fill_color(ws2812, 17, RED);
+  }
+  WS2812_show(ws2812);
+  debounce_ws2812_set_wheel = 0;
+  fork_version_until = time_us_32() + FORK_VERSION_SHOW_US;
+  fork_version_showing = true;
+#else
+  (void)ws2812;
+#endif
+}
+
+// true while the boot version display should stay up
+bool fork_version_hold(void) {
+  if (!fork_version_showing) return false;
+  if ((int32_t)(time_us_32() - fork_version_until) >= 0) {
+    fork_version_showing = false;
+  }
+  return fork_version_showing;
+}
+
 void update_gpios_for_mode() {
   switch (ectocore_trigger_mode) {
     case TRIGGER_MODE_KICK:
@@ -760,6 +813,7 @@ void __not_in_flash_func(input_handling)() {
 #endif
 
   regenerate_random_sequence_arr();
+  AmenTuring_reroll();
 
 #ifdef INCLUDE_CUEDSOUNDS
   mute_soft = true;
@@ -782,6 +836,9 @@ void __not_in_flash_func(input_handling)() {
 #ifdef INCLUDE_MIDI
     tud_task();
     ZV_CALL(zv_realtime_service(tud_mounted(), tud_midi_packet_write));
+#if !ZV_ENABLED
+    midi_rt_flush();  // clock/start/stop queued by the interrupts (0.15.1)
+#endif
 #if ZV_ENABLED
     // Defer USB commands that can emit SysEx until this frame is complete.
     // Hardware MIDI and the physical controls still run under backpressure.
@@ -797,10 +854,15 @@ void __not_in_flash_func(input_handling)() {
     Onewiremidi_receive(onewiremidi);
 #endif
     if(!total_number_samples) {sleep_ms(1);continue;}
+    CPU_REPORT_POLL();  // debug builds only (lib/cpu_report.h)
+    CLOCK_DEBUG_POLL();  // debug builds only (lib/clock_debug.h)
     int16_t val;
     if (debounce_startup > 0) {
       debounce_startup--;
-      if (debounce_startup == 10) {
+      if (debounce_startup == 0) {
+        // startup done (knobs read): the fork version, once (0.12.0)
+        fork_version_show(ws2812);
+      } else if (debounce_startup == 10) {
         // printf("clock_start_stop_sync: %d\n", clock_start_stop_sync);
       } else if (debounce_startup == 9) {
         // printf("global_brightness: %d\n", global_brightness);
@@ -1066,7 +1128,13 @@ void __not_in_flash_func(input_handling)() {
         if (sf->fx_active[FX_TIMESTRETCH]) {
           debounce_file_change = DEBOUNCE_FILE_SWITCH;
         }
+        // A slice tunnel briefly plays another sample; a knob/CV value that
+        // still names the original is not a request to switch back early.
+        bool tunnel_hold = slice_tunnel_state == SLICE_TUNNEL_PLAYING &&
+                           sel_bank_next_new == slice_tunnel_bank &&
+                           sel_sample_next_new == slice_tunnel_original;
         if (debounce_file_change == 0 && fil_current_change == false &&
+            !tunnel_hold &&
             (sel_sample_next_new != sel_sample_cur ||
              sel_bank_cur != sel_bank_next_new)) {
           sel_sample_next = sel_sample_next_new;
@@ -1382,55 +1450,50 @@ void __not_in_flash_func(input_handling)() {
         } else {
           if (!cv_plugged[CV_AMEN] ||
               (cv_plugged[CV_AMEN] && cv_reset_override == CV_AMEN)) {
-            if (val < 57) {
+            // fork: full-length Turing loops (lib/amen_turing.h) in place of
+            // short random sequences
+            random_sequence_length = 0;
+            do_retrig_at_end_of_phrase = false;
+            uint8_t turing_change = AmenTuring_knob(val);
+            if (turing_change == 2) {
+              // fully left: original loop, variations rerolled
               for (uint8_t i = 0; i < 16; i++) {
                 WS2812_fill(ws2812, i, 250, 0, 140);
               }
               WS2812_show(ws2812);
-              // disable random sequence mode
-              random_sequence_length = 0;
-              do_retrig_at_end_of_phrase = false;
-            } else if (val < 966) {
-              uint8_t sequence_lengths[15] = {
-                  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 24, 32,
-              };
-              uint8_t new_random_sequence_length =
-                  sequence_lengths[((int16_t)(val - 57) * 15 / (966 - 57)) %
-                                   15];
-              if (new_random_sequence_length != random_sequence_length) {
-                random_sequence_length = new_random_sequence_length;
-                if (random_sequence_length % 2 == 0) {
-                  ws2812_set_wheel_euclidean(ws2812, random_sequence_length,
-                                             255, 0, 140);
-                } else {
-                  ws2812_set_wheel_euclidean(ws2812, random_sequence_length,
-                                             255, 150, 30);
-                }
-                // printf("[ectocore] random_sequence_length %d\n",
-                //        random_sequence_length);
-                do_retrig_at_end_of_phrase = false;
-              }
-            } else {
-              // printf("[ectocore] regen sequence\n");
-              // generative mode + generate new sequence
-              regenerate_random_sequence_arr();
+            } else if (turing_change == 1) {
+              // show the first 16 steps: dim = original slice, orange =
+              // shuffle move, magenta = jump, red = added kick
               debounce_ws2812_set_wheel = debounce_ws2812_set_wheel_time;
+              SampleInfo *amen_si =
+                  metadata_ready(sel_bank_cur)
+                      ? banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]
+                      : NULL;
               for (uint8_t i = 0; i < 16; i++) {
-                uint8_t r, g, b;
-                uint16_t i_ = i * 16;
-                if (i_ > 255) {
-                  i_ = 255;
+                switch (amen_si == NULL
+                            ? AmenTuring_kind(i, 0)
+                            : AmenTuring_show(i, amen_si->slice_num,
+                                              amen_si->slice_type)) {
+                  case AMEN_TURING_KICK:
+                    WS2812_fill(ws2812, i, 255, 0, 0);
+                    break;
+                  case AMEN_TURING_FAR:
+                    WS2812_fill(ws2812, i, 255, 0, 140);
+                    break;
+                  case AMEN_TURING_NEAR:
+                    WS2812_fill(ws2812, i, 255, 150, 30);
+                    break;
+                  default:
+                    WS2812_fill(ws2812, i, 20, 0, 12);
+                    break;
                 }
-                hue_to_rgb(i_, &r, &g, &b);
-                WS2812_fill(ws2812, i, r, g, b);
               }
               WS2812_show(ws2812);
-              random_sequence_length = 8;
-              do_retrig_at_end_of_phrase = true;
             }
           } else {
             random_sequence_length = 0;
             do_retrig_at_end_of_phrase = false;
+            amen_turing_level = 0;
             // show the current offset
             set_cv_start_stop(knob_val[KNOB_AMEN], knob_val[KNOB_AMEN_ATTEN]);
           }
@@ -1487,23 +1550,25 @@ void __not_in_flash_func(input_handling)() {
 
         } else if (!cv_plugged[CV_AMEN] ||
                    (cv_plugged[CV_AMEN] && cv_reset_override == CV_AMEN)) {
+          // fork 0.8.0: the attenuverter sets how fast the Amen loop drifts
+          // (a Turing mutation rate, lib/amen_turing.h) instead of
+          // non-repeating random jumps. The loop stays in sync and every
+          // pass between mutations repeats exactly. 12 o'clock is locked.
+          sf->stay_in_sync = true;
+          probability_of_random_jump = 0;
+          AmenTuring_atten(val);
           if (val < 512 - 24) {
-            sf->stay_in_sync = false;
-            probability_of_random_jump = ((512 - 24) - val) * 100 / (512 - 24);
             ws2812_set_wheel_left_half(ws2812, 2 * val, true, false, true);
           } else if (val > 512 + 24) {
-            sf->stay_in_sync = true;
-            probability_of_random_jump = (val - (512 + 24)) * 100 / (512 + 24);
             ws2812_set_wheel_right_half(ws2812, 2 * (val - (512 + 24)), true,
                                         false, true);
           } else {
-            sf->stay_in_sync = true;
-            probability_of_random_jump = 0;
             ws2812_wheel_clear(ws2812);
             WS2812_show(ws2812);
           }
         } else {
           probability_of_random_jump = 0;
+          amen_turing_mutation = 0;
           set_cv_start_stop(knob_val[KNOB_AMEN], knob_val[KNOB_AMEN_ATTEN]);
         }
       }
@@ -1586,6 +1651,7 @@ void __not_in_flash_func(input_handling)() {
                 // the next clock is going to be the first beat
                 // reset it to -1, so that when it increments it will be at 0
                 clock_in_beat_total = -1;
+                clock_in_bar_pulses = -1;
                 if (banks[sel_bank_cur]->sample[sel_sample_cur]
                         .snd[FILEZERO]->splice_variable)
                   variable_splice_reset = VARIABLE_SPLICE_RESET_CLOCK;
@@ -1594,6 +1660,7 @@ void __not_in_flash_func(input_handling)() {
                 // the next clock is going to be the second beat
                 // reset it to 0, so that when it increments it will be at 1
                 clock_in_beat_total = 0;
+                clock_in_bar_pulses = 0;
                 if (banks[sel_bank_cur]->sample[sel_sample_cur]
                         .snd[FILEZERO]->splice_variable)
                   variable_splice_reset = VARIABLE_SPLICE_RESET_READY;
@@ -1989,6 +2056,9 @@ void __not_in_flash_func(input_handling)() {
     // updating the leds
     if (debounce_ws2812_set_wheel > 0) {
       debounce_ws2812_set_wheel--;
+      fork_version_showing = false;  // a knob display ends the version
+    } else if (fork_version_hold()) {
+      // the boot version display stays up (0.12.0)
     } else {
       if (Dazzle_update(dazzle, ws2812)) {
         // dazzling

@@ -36,6 +36,13 @@ static void command(void) {
   ZV_CALL(zv_command(0x80, 9, 5, 0, now));
 }
 #define midi_comm_task(...) command()
+// Ectocore fork: debug-build polls and the realtime queue flush
+#define CPU_REPORT_POLL() ((void)0)
+#define CLOCK_DEBUG_POLL() ((void)0)
+#if !ZV_ENABLED
+static unsigned rt_flushes;
+static void midi_rt_flush(void) { ++rt_flushes; }
+#endif
 static void Onewiremidi_receive(void *input) {
   assert(input == onewiremidi);
   ++hardware_polls;
@@ -46,6 +53,9 @@ static void iteration(void) {
     ++controls;
   }
   assert(usb_tasks == controls && hardware_polls == controls);
+#if !ZV_ENABLED
+  assert(rt_flushes == controls);
+#endif
 }
 int main(void) {
   iteration();
