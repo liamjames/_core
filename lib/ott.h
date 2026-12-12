@@ -48,7 +48,11 @@
 
 // On since 0.11.1, after a listening test on the module. Comment it out to
 // build without it: then it uses no RAM or CPU and adds no latency.
+// Ectocore builds only: the zeptocore builds have no OTT (0.17.1 docs fix:
+// defined everywhere, it broke `make zeptocore`).
+#ifdef INCLUDE_ECTOCORE
 #define ECTOCORE_OTT 1
+#endif
 
 #if defined(INCLUDE_ECTOCORE) && defined(ECTOCORE_OTT)
 
