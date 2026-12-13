@@ -239,6 +239,16 @@ start odds on the downbeat, and effects end at the barline.
 - [ ] Owner tags `fx-v0.17.1` (approved for release and the merge into
       `main`).
 
+## 0.18.0: half and double time
+
+- [x] SD card setting `midi_clock-half` / `-double` for the MIDI clock
+      rate; MODE + MULT halves it and back, on the next bar line (model
+      `dev/fork-sim/midiclock.py`).
+- [ ] On the module, with the Performer in 5/4: `midi_clock-half` on the
+      card plays the loop at half speed with bars twice as long; MODE +
+      MULT switches to half time and back on a bar line, the ring flashes
+      blue then green, and the loop restarts on its first slice.
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock

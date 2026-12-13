@@ -79,6 +79,8 @@ the production Ectocore builds:
   Amen loop length (whole bars) and the MIDI-clock realign (every 4 bars).
   Since 0.15.1, CC 0 no longer reboots into the loader, and USB writes
   happen only in the main loop (interrupts queue MIDI clock/start/stop).
+  Since 0.18.0 the MIDI clock rate can be half or double time: SD card file
+  `midi_clock-half` / `-double` for the default, MODE + MULT to halve it.
 - WS2812 ring LEDs on GPIO 7 (the 16 slice LEDs).
 - Clock in GPIO 14, clock out 19, trigger out 18.
 - `INCLUDE_CUEDSOUNDS` is commented out: the voice clips stay off in this

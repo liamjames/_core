@@ -5,6 +5,33 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.18.0
+
+- **Half and double time against the MIDI clock.** The loop used to play
+  one step every 12 MIDI clocks (a 1/8 note), fixed. Now:
+  - an empty file named `midi_clock-half` or `midi_clock-double` in the SD
+    card's root or `settings/` folder sets the default at power-on
+    (`midi_clock-normal`, or no file, is as before);
+  - **MODE + MULT** halves the current rate and switches back
+    (normal to half, double to normal, half to quarter). The ring flashes
+    blue for half time and green for back. MODE + MULT did nothing in this
+    build before (it plays a voice clip upstream, and voice clips are off).
+  - A change waits for the sequencer's next bar line (the CC 85/87 bar)
+    where the new step grid lines up: every bar in 4/4 and 5/4, every 2
+    bars from 7/8 into half time. There the loop and the bar restart on
+    their first slice, and the tempo changes at once.
+  - The loop's bars play at its own rate: in half time one loop bar spans
+    two sequencer bars. Clean downbeats, Amen loops and the 4-bar realign
+    all count loop bars.
+- MIDI clock only. The analog clock input stays 2 PPQN; the internal clock
+  is unchanged.
+- Code: `lib/midicallback.h` (`midi_div_now`, `midi_bar_clock`),
+  `lib/globals.h` (`ecto_midi_clock_div`, `ecto_midi_half`),
+  `lib/sdcard_startup.h`, `lib/ectocore.h`. Model:
+  `dev/fork-sim/midiclock.py` (every meter and rate: the realign stays on a
+  step and a bar line; a switch lands on a bar line and restarts the loop).
+  The C port matches the model clock for clock in 192 cases.
+
 ## 0.17.1
 
 **Release `fx-v0.17.1`**: tested on the module and approved, 12 December

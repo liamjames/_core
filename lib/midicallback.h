@@ -26,6 +26,15 @@ const uint8_t midi_timing_modulus = 24;
 // realign, 0 = realign on the next clock.
 #define MIDI_PHRASE_BARS 4
 uint32_t midi_phrase_ticks = 0;
+// 0.18.0: MIDI clocks per loop step now in use (ecto_midi_clock_div in
+// lib/globals.h: 12 normal, 24 half, 6 double, 48 half of half), and the
+// MIDI clock's place in the sequencer's bar (the CC 85/87 bar at the
+// sequencer's own tempo). A new rate waits for a bar line where its pulse
+// grid lines up (every bar in 4/4 and 5/4; 7/8 to half time every 2), then
+// restarts the loop and the bar there. All four rates divide 384, the
+// clock count at a start, so the grids stay locked to the start.
+uint8_t midi_div_now = 12;
+uint32_t midi_bar_clock = 0;
 #endif
 
 #include "midi_note_key.h"
@@ -39,6 +48,8 @@ void midi_start() {
   uint32_t irq = save_and_disable_interrupts();
   clock_in_bar_pulses = -1;  // the first pulse after start is pulse 0
   midi_phrase_ticks = 0;     // realign on the first clock
+  midi_bar_clock = 0;        // the first clock is the sequencer's beat 1
+  midi_div_now = ecto_midi_clock_target();
   ecto_stop_skip_state_save = false;
 #endif
   midi_timing_count = 24 * MIDI_RESET_EVERY_BEAT - 1;
@@ -336,8 +347,21 @@ void midi_timing() {
   midi_timing_count++;
 #ifdef INCLUDE_ECTOCORE
   {
-    // 24 MIDI clocks per 192-tick quarter
-    uint32_t phrase = (uint32_t)break_bar_ticks() * MIDI_PHRASE_BARS / 8;
+    // the sequencer's bar in MIDI clocks: 24 clocks per 192-tick quarter
+    uint32_t ticks = (uint32_t)break_bar_ticks();
+    bool seq_bar = midi_bar_clock == 0;
+    if (++midi_bar_clock >= ticks / 8) midi_bar_clock = 0;
+    uint8_t target = ecto_midi_clock_target();
+    if (target != midi_div_now && seq_bar && midi_timing_count % target == 0) {
+      // new rate from this bar line: tempo now, loop and bar restart here
+      uint32_t bpm = (uint32_t)sf->bpm_tempo * midi_div_now / target;
+      if (bpm >= 20 && bpm <= 500) sf->bpm_tempo = bpm;
+      midi_div_now = target;
+      midi_phrase_ticks = 0;
+      clock_in_bar_pulses = -1;
+    }
+    // 4 bars of the loop, at its own rate, in MIDI clocks
+    uint32_t phrase = ticks * MIDI_PHRASE_BARS * midi_div_now / 96;
     if (midi_phrase_ticks == 0) {
       // realign: the next pulse is the loop's first
       clock_in_beat_total = -1;
@@ -350,7 +374,11 @@ void midi_timing() {
     clock_in_beat_total = -1;
   }
 #endif
+#ifdef INCLUDE_ECTOCORE
+  if (midi_timing_count % midi_div_now == 0) {
+#else
   if (midi_timing_count % (midi_timing_modulus / MIDI_CLOCK_MULTIPLIER) == 0) {
+#endif
     // soft sync
     clock_in_do_update();
   }
@@ -372,7 +400,13 @@ void midi_timing() {
       // sort midi_bpm_detect
 
       int bpm_new = findMedian(midi_bpm_detect, 7);
+#ifdef INCLUDE_ECTOCORE
+      // the loop's tempo at its rate (0.18.0): half time plays at half BPM
+      bpm_new = bpm_new * 12 / midi_div_now;
+      if (bpm_new >= 20 && bpm_new <= 500 && bpm_new != sf->bpm_tempo) {
+#else
       if (bpm_new > 60 && bpm_new < 260 && bpm_new != sf->bpm_tempo) {
+#endif
         sf->bpm_tempo = bpm_new;
       }
       //   if (bpm_input - 7 != bpm_set) {

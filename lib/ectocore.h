@@ -1758,6 +1758,36 @@ void __not_in_flash_func(input_handling)() {
             }
             TapTempo_reset(taptempo);
           } else if (gpio_btn_state[BTN_MODE]) {
+            if (gpio_btn_state[BTN_BANK] == 0) {
+              // fork 0.18.0: MODE + MULT toggles half time against the MIDI
+              // clock (applied on the next bar line, lib/midicallback.h).
+              // Ring: blue = half time on, green = back to the default.
+              ecto_midi_half = !ecto_midi_half;
+#ifdef INCLUDE_EZEPTOCORE
+              // MODE pressed less than 0.3 s ago stepped the trig mode: undo
+              // it now, as holding MODE would (and only once)
+              if (mode_held_duration != 0 &&
+                  mode_held_duration < MODE_HOLD_DURATION_THRESHOLD) {
+                if (ectocore_trigger_mode > 0) {
+                  ectocore_trigger_mode--;
+                } else {
+                  ectocore_trigger_mode = 4 - 1;
+                }
+                update_gpios_for_mode();
+                mode_held_start_time =
+                    current_time - MODE_HOLD_DURATION_THRESHOLD;
+                mode_held_duration = MODE_HOLD_DURATION_THRESHOLD;
+              }
+#endif
+              for (uint8_t j = 0; j < 16; j++) {
+                if (ecto_midi_half)
+                  WS2812_fill(ws2812, j, 0, 0, 255);
+                else
+                  WS2812_fill(ws2812, j, 0, 255, 0);
+              }
+              WS2812_show(ws2812);
+              debounce_ws2812_set_wheel = debounce_ws2812_set_wheel_time;
+            }
 #ifdef INCLUDE_CUEDSOUNDS
             // play a random sound
             if (CUEDSOUNDS_FILES >= 4) {

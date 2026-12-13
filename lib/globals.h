@@ -279,6 +279,16 @@ volatile int32_t clock_in_bar_pulses = 0;
 // Set by a MIDI stop: the timer skips the flash save of bank/sample on this
 // stop (a flash erase while core 1 renders audio can crash the module).
 volatile bool ecto_stop_skip_state_save = false;
+// Ectocore fork (0.18.0): MIDI clocks per loop step (a 2 PPQN pulse).
+// 12 = normal, 24 = half time, 6 = double time. The default comes from the
+// SD card (midi_clock-half, -double or -normal, lib/sdcard_startup.h);
+// MODE + MULT halves it (ecto_midi_half). lib/midicallback.h applies a
+// change on the sequencer's next bar line (dev/fork-sim/midiclock.py).
+volatile uint8_t ecto_midi_clock_div = 12;
+volatile bool ecto_midi_half = false;
+static inline uint8_t ecto_midi_clock_target(void) {
+  return ecto_midi_clock_div * (ecto_midi_half ? 2 : 1);
+}
 #endif
 // Pattern reset requests are separate from ordinary tempo clock edges.
 enum {

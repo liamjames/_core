@@ -1,6 +1,6 @@
 # Ectocore fork: status and roadmap
 
-Status as of 12 December 2026, fork **0.17.1** on upstream core **8.1.0**,
+Status as of 13 December 2026, fork **0.18.0** on upstream core **8.1.0**,
 branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
@@ -61,6 +61,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.11.0 | OTT rebuilt as a two-band upward compressor that never turns a hit down. |
 | 0.11.1 | OTT on by default after a listen on the module. |
 | 0.12.0 | Fork version on the boot LEDs, CPU headroom report build, release workflow for `fx-v*` tags. **Tested on the module.** |
+| 0.18.0 | Half and double time against the MIDI clock: SD card file `midi_clock-half` or `midi_clock-double` sets the default, MODE + MULT halves it and back on the next bar line. **Untested.** |
 | 0.17.1 | MODE layer digital effects (wavefold, smear, 8-bit, jitter, tremble, sub) run before the OTT and the output limiter. **Tested on the module; release `fx-v0.17.1`** with 0.14.0–0.17.0. |
 | 0.17.0 | Time signatures: CC 87 sets the beat unit (7/8 = CC 85 7, CC 87 8); one bar length for clean downbeats, the MIDI realign and the Amen knob, whose loops are whole bars and whose moves read the meter. Tested with 0.17.1. |
 | 0.16.0 | Under MIDI clock the loop realigns every 4 bars of CC 85 beats (20 in 5/4) instead of every 16 beats. Tested with 0.17.1. |
@@ -76,6 +77,8 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 
 From [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
 
+0. **Try 0.18.0** (half and double time): the SD card file and MODE + MULT
+   under the Performer's MIDI clock, in 5/4.
 0. **Listen to 0.14.0** (clean downbeats) under the external clock: downbeats
    mostly dry, nothing cut harshly at the barline.
 1. **Record the CPU budget (0.12.0).** Run the `_cpu` build at 180 BPM with
