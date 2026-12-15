@@ -116,7 +116,10 @@ In order:
      snares from the sample in groups of 2s and 3s, gaps filled with other
      slices, closer to the original and steadier towards the left;
    - one-shot samples an effect can play in place of a slice (decision
-     pending).
+     pending);
+   - sample sets: CC 90 picks one of up to 128 sets of 8 banks, loaded in
+     the background with one index file per set and swapped on a downbeat
+     (scope: [docs/fork/SETS.md](docs/fork/SETS.md)).
 5. **Later, from the roadmap:**
    - grimoire rune presets for the zones ("jungle", "breakcore") in the web
      tool;

@@ -119,7 +119,7 @@ files; fork headers say "Ectocore fork" at the top.
 | `lib/audio_callback.h` | The audio callback; where the effects are wired in and profiled (`AP_*`) |
 | `lib/globals.h` | Fork state shared between the control and audio paths |
 | `dev/fork-sim/` | Python models of the fork's DSP and pattern logic (see its README) |
-| `docs/fork/` | Design, effects review, release checklist, versioning, changelog |
+| `docs/fork/` | Design, effects review, release checklist, versioning, changelog; `SETS.md` scopes the planned sample sets |
 
 BREAK effect slots are numbered 0–15; the slot number is also the grimoire
 rune bit, so runes can switch single effects on and off for testing.

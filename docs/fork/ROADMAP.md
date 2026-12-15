@@ -288,6 +288,12 @@ start odds on the downbeat, and effects end at the barline.
       and fill the gaps with other slices. Towards the left: closer to the
       original pattern and less change from loop to loop; towards the right:
       freer. Model it in `dev/fork-sim/` first (amen4.py is the base).
+- [ ] **Sample sets: up to 128 sets of 8 banks.** CC 90 picks the set,
+      CC 89 the bank and sample in it; the new set loads in the background
+      and swaps on a downbeat. One index file per set (built and kept by
+      the firmware) instead of reading 128 `.info` files. Scope and steps:
+      [SETS.md](SETS.md). Step 0 is measuring scan and bank-load times on
+      the module.
 - [ ] **One-shot samples from an effect** (decision pending): one-shots in
       the same bank played in place of a slice, then the loop rejoins in
       time. The slice tunnel (BREAK 8) already does this with a random slice
