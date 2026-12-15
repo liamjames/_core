@@ -5,6 +5,20 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.19.1
+
+- **A boot version display you can read.** The old display lit up to 16
+  touching LEDs (green MINOR from one end, blue PATCH from the other), hard
+  to count on the owner's module, where the ring is partly hidden. Now
+  MAJOR, MINOR and PATCH play in turn, about a second each with a short
+  dark gap, in red, green and blue (a 0 is skipped). Each number is counted
+  in beads on every other LED: yellow = 10, white = 5, and each LED in the
+  number's colour = 1 (up to 39). 0.19.1 shows yellow, white, four green,
+  then one blue. `fork_version_hold()` in `lib/ectocore.h` draws each
+  phase; checked on the host for 0.19.0, 0.19.1, 1.0.3 and 0.39.23.
+- Owner decisions for the planned sample sets (`docs/fork/SETS.md`): a set
+  change goes to bank 1 sample 1; no ring display for the set.
+
 ## 0.19.0
 
 - **Bank and sample over MIDI, in one message.** CC 89 (channel 1, jack

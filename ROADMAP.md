@@ -1,6 +1,6 @@
 # Ectocore fork: status and roadmap
 
-Status as of 15 December 2026, fork **0.19.0** on upstream core **8.1.0**,
+Status as of 15 December 2026, fork **0.19.1** on upstream core **8.1.0**,
 branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
@@ -61,6 +61,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.11.0 | OTT rebuilt as a two-band upward compressor that never turns a hit down. |
 | 0.11.1 | OTT on by default after a listen on the module. |
 | 0.12.0 | Fork version on the boot LEDs, CPU headroom report build, release workflow for `fx-v*` tags. **Tested on the module.** |
+| 0.19.1 | Boot version display readable on the module: red/green/blue phases for MAJOR/MINOR/PATCH, beads on every other LED (yellow 10, white 5, colour 1). **Untested.** |
 | 0.19.0 | Bank and sample over MIDI in one CC: CC 89 (banks 1-8) and CC 90 (banks 9-16), value = bank x 16 + sample, on the next beat 1. **Untested.** |
 | 0.18.1 | MIDI jack fixes: audio no longer silent with MIDI connected at power-on (clock stop now works under MIDI clock), the clock counts as stopped once the cable is out, and line noise while plugging is ignored. Fixed on the module (owner, 15 December 2026). |
 | 0.18.0 | Half and double time against the MIDI clock: SD card file `midi_clock-half` or `midi_clock-double` sets the default, MODE + MULT halves it and back on the next bar line. **Untested.** |

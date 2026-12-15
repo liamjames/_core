@@ -55,57 +55,89 @@ void ws2812_mode_color(WS2812 *ws2812) {
   }
 }
 
-// Ectocore fork (0.12.0): show the fork version on the LEDs once at boot,
-// for FORK_VERSION_SHOW_US. MINOR lights that many ring LEDs green, counting
-// clockwise from the first slice's LED; PATCH lights that many blue, counting
-// back from the last one (where they meet, both colours mix); MAJOR lights
-// the two mode LEDs red from 1.0.0 on. So 0.12.0 is twelve green LEDs and
-// 0.12.2 adds two blue ones at the other end. Turning a knob ends it early.
-// The version is also printed over USB serial. The sysex version is not
-// touched (the web tool checks it).
-#define FORK_VERSION_SHOW_US 2500000
-uint32_t fork_version_until = 0;
+// Ectocore fork: show the fork version on the LEDs once at boot (0.12.0;
+// readable layout since 0.19.1). MAJOR, MINOR and PATCH play in turn, about
+// a second each, in red, green and blue; a number that is 0 is skipped (the
+// colour says which number is showing). Each number is counted in beads on
+// every other ring LED, so there is always a gap between lit LEDs: a yellow
+// LED is 10, a white LED is 5, and each LED in the number's own colour is 1.
+// So 0.19.0 is one green phase: yellow, white, then four green (10+5+4).
+// Up to 39 fits in the 8 beads. Turning a knob ends the display early. The
+// version is also printed over serial. The sysex version is not touched
+// (the web tool checks it).
+#define FORK_VERSION_PHASE_US 1100000  // each number
+#define FORK_VERSION_GAP_US 250000     // dark between numbers
+uint32_t fork_version_start = 0;
 bool fork_version_showing = false;
+uint8_t fork_version_phase = 255;  // the phase now drawn (255 = none)
+#if defined(FORK_VERSION_MINOR) && defined(FORK_VERSION_PATCH)
+static const uint8_t fork_version_numbers[3] = {
+    FORK_VERSION_MAJOR, FORK_VERSION_MINOR, FORK_VERSION_PATCH};
+#else
+static const uint8_t fork_version_numbers[3] = {0, 0, 0};
+#endif
+
+// draw number `n` in colour `rgb` as beads on LEDs 0, 2, 4 ... 14
+static void fork_version_draw(WS2812 *ws2812, uint8_t n, uint8_t r, uint8_t g,
+                              uint8_t b) {
+  for (uint8_t i = 0; i < 18; i++) WS2812_fill(ws2812, i, 0, 0, 0);
+  if (n > 39) n = 39;
+  uint8_t slot = 0;
+  for (uint8_t t = 0; t < n / 10; t++, slot++)
+    WS2812_fill_color(ws2812, slot * 2, YELLOW);
+  if (n % 10 >= 5) WS2812_fill(ws2812, (slot++) * 2, 255, 255, 255);
+  for (uint8_t o = 0; o < n % 5; o++, slot++)
+    WS2812_fill(ws2812, slot * 2, r, g, b);
+  WS2812_show(ws2812);
+}
+
+static void fork_version_blank(WS2812 *ws2812) {
+  for (uint8_t i = 0; i < 18; i++) WS2812_fill(ws2812, i, 0, 0, 0);
+  WS2812_show(ws2812);
+}
 
 void fork_version_show(WS2812 *ws2812) {
 #if defined(FORK_VERSION_MINOR) && defined(FORK_VERSION_PATCH)
   printf("[ectocore] fork fx-v%s (core 8.1.0)\n", FORK_VERSION_STR);
-  for (uint8_t i = 0; i < 18; i++) {
-    WS2812_fill(ws2812, i, 0, 0, 0);
-  }
-  uint8_t minor = FORK_VERSION_MINOR > 16 ? 16 : FORK_VERSION_MINOR;
-  uint8_t patch = FORK_VERSION_PATCH > 16 ? 16 : FORK_VERSION_PATCH;
-  for (uint8_t i = 0; i < 16; i++) {
-    bool g = i < minor;
-    bool b = i >= 16 - patch;
-    if (g && b) {
-      WS2812_fill_color(ws2812, i, CYAN);
-    } else if (g) {
-      WS2812_fill_color(ws2812, i, GREEN);
-    } else if (b) {
-      WS2812_fill_color(ws2812, i, BLUE);
-    }
-  }
-  if (FORK_VERSION_MAJOR > 0) {
-    WS2812_fill_color(ws2812, 16, RED);
-    WS2812_fill_color(ws2812, 17, RED);
-  }
-  WS2812_show(ws2812);
+  (void)ws2812;  // drawn phase by phase in fork_version_hold()
   debounce_ws2812_set_wheel = 0;
-  fork_version_until = time_us_32() + FORK_VERSION_SHOW_US;
+  fork_version_start = time_us_32();
+  fork_version_phase = 255;
   fork_version_showing = true;
 #else
   (void)ws2812;
 #endif
 }
 
-// true while the boot version display should stay up
-bool fork_version_hold(void) {
+// true while the boot version display should stay up; draws each phase
+bool fork_version_hold(WS2812 *ws2812) {
   if (!fork_version_showing) return false;
-  if ((int32_t)(time_us_32() - fork_version_until) >= 0) {
+  // the non-zero numbers, in order
+  uint8_t which[3], count = 0;
+  for (uint8_t i = 0; i < 3; i++)
+    if (fork_version_numbers[i] > 0) which[count++] = i;
+  uint32_t t = time_us_32() - fork_version_start;
+  uint32_t step = FORK_VERSION_PHASE_US + FORK_VERSION_GAP_US;
+  uint32_t k = t / step;
+  if (k >= count) {
     fork_version_showing = false;
+    return false;
   }
-  return fork_version_showing;
+  // phase k: the number, then a short dark gap (phase + 3)
+  uint8_t phase = (t % step) < FORK_VERSION_PHASE_US ? (uint8_t)k
+                                                     : (uint8_t)(k + 3);
+  if (phase != fork_version_phase) {
+    fork_version_phase = phase;
+    if (phase >= 3) {
+      fork_version_blank(ws2812);
+    } else {
+      uint8_t idx = which[phase];
+      fork_version_draw(ws2812, fork_version_numbers[idx],
+                        idx == 0 ? 255 : 0, idx == 1 ? 255 : 0,
+                        idx == 2 ? 255 : 0);
+    }
+  }
+  return true;
 }
 
 void update_gpios_for_mode() {
@@ -2087,7 +2119,7 @@ void __not_in_flash_func(input_handling)() {
     if (debounce_ws2812_set_wheel > 0) {
       debounce_ws2812_set_wheel--;
       fork_version_showing = false;  // a knob display ends the version
-    } else if (fork_version_hold()) {
+    } else if (fork_version_hold(ws2812)) {
       // the boot version display stays up (0.12.0)
     } else {
       if (Dazzle_update(dazzle, ws2812)) {

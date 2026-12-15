@@ -90,9 +90,10 @@ the production Ectocore builds:
 - USB PID `0x1837`. With MIDI on, the default build prints over UART only;
   the `_cpu` and `_clk` debug builds print over USB serial (and leave MIDI
   out), so use one of those to read `printf` output on a PC.
-- At boot the fork version shows on the LEDs for 2.5 s: green ring LEDs for
-  MINOR, blue for PATCH, red mode LEDs for MAJOR (from 1.0.0). It is also
-  printed over serial (for example `[ectocore] fork fx-v0.13.0`).
+- At boot the fork version shows on the ring (0.19.1 layout): MAJOR, MINOR and PATCH in turn, about a second each, in red, green and blue (a 0 is skipped), counted on every other ring LED: yellow = 10, white = 5, each LED in the number's colour = 1.
+  The owner's ring is hard to read, so displays use gaps between lit LEDs
+  and colours rather than long counts. The version is also printed over
+  serial (for example `[ectocore] fork fx-v0.19.1`).
 
 ## Where the fork's code lives
 

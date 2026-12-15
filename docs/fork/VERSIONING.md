@@ -60,18 +60,21 @@ versions:
 
 ## Reading the version on the module
 
-Since 0.12.0 the module shows its fork version on the LEDs for 2.5 s at
-boot, once startup is done:
+The module shows its fork version on the ring at boot, once startup is
+done (since 0.12.0; this layout since 0.19.1, so it can be read on a ring
+that is hard to see):
 
-- **MINOR:** that many ring LEDs green, clockwise from the first slice's
-  LED (up to 16);
-- **PATCH:** that many ring LEDs blue, counting back from the last LED;
-  where they meet with green they show cyan;
-- **MAJOR:** the two mode LEDs red from 1.0.0 on.
+- **MAJOR, MINOR, PATCH in turn,** about a second each with a short dark
+  gap, in **red, green and blue**. A number that is 0 is skipped; the
+  colour says which number is showing.
+- **Beads on every other LED**, from the first slice's LED, so lit LEDs
+  never touch: a **yellow** LED is 10, a **white** LED is 5, and each LED in
+  the number's own colour is 1. Up to 39 fits.
 
-So 0.12.0 is twelve green LEDs, and 0.12.2 adds two blue ones at the other
-end. It is also printed over USB serial (`[ectocore] fork fx-v0.12.0`). The
-sysex version stays upstream's.
+So 0.19.0 is one green phase: yellow, white, four green (10 + 5 + 4).
+0.19.1 then adds a blue phase of one blue LED. 1.0.3 is one red LED, then
+three blue. It is also printed over serial (`[ectocore] fork fx-v0.19.1`).
+The sysex version stays upstream's.
 
 Start a build:
 

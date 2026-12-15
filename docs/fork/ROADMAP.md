@@ -265,6 +265,12 @@ start odds on the downbeat, and effects end at the barline.
 - [ ] On the module: CC 89 within a bank lands on beat 1; across banks the
       new bank comes in after a short load; CC 90 reaches banks 9-16.
 
+## 0.19.1: readable boot version
+
+- [x] Version in red/green/blue phases, beads on every other LED.
+- [ ] On the module: 0.19.1 reads as yellow, white, four green, then one
+      blue.
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock
