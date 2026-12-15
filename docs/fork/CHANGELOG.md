@@ -5,6 +5,33 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.18.1
+
+Fixes for the MIDI input jack, from the owner's test of 0.18.0:
+
+- **Silent with MIDI connected at power-on.** With "Clock stop" on (the
+  sample manager's default), the module mutes when the clock stops: when
+  no pulse has come for `clock_in_diff_2x`. Only the analog clock set that
+  wait. Under MIDI clock it stayed 0 from power-on, so the audio muted
+  after every pulse while the LEDs kept time. (It worked when the analog
+  clock had set the wait earlier.) Each MIDI step now sets it, as the
+  analog clock does: three steps plus 50 ms, as bytes are read in the main
+  loop and can arrive late. A half or double time switch scales it.
+- **Cable out:** the MIDI clock now counts as stopped about three steps
+  after its last pulse. With Clock stop on, the module mutes as with the
+  analog clock, and one tap of TAP returns to the internal clock; with it
+  off, the module plays on at the last tempo. Before, the loop kept
+  stepping on a clock that had gone, which is likely the choppy slices.
+- **Half contact while plugging or unplugging:** the line chatters, and
+  some of the noise frames as MIDI bytes: a flood of clocks raced through
+  the slices, and stray CCs could change settings. The UART flags each
+  byte with a bad stop bit; on one, the parser now drops every byte for
+  300 ms and forgets any half-received message (`lib/onewiremidi2.h`).
+- Host checks: the MIDI clock path still matches `dev/fork-sim/midiclock.py`
+  clock for clock (192 cases); a 170 BPM clock read up to 20 ms late never
+  trips the clock stop at any rate; the DIN parser drops noise for 300 ms
+  and then reads clocks, CCs and running status again.
+
 ## 0.18.0
 
 - **Half and double time against the MIDI clock.** The loop used to play

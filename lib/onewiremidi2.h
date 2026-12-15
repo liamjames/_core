@@ -49,6 +49,10 @@ typedef struct Onewiremidi {
   uint8_t status;
   uint8_t previous;
   uint32_t last_time;
+#ifdef INCLUDE_ECTOCORE
+  uint32_t noisy_until;  // drop everything until then (framing errors)
+  bool noisy;
+#endif
   callback_int_int midi_note_on;
   callback_int midi_note_off;
   callback_void midi_start;
@@ -71,6 +75,10 @@ Onewiremidi *Onewiremidi_new(PIO pio, unsigned char sm, const uint pin,
   self->sm = sm;
   self->status = 0;
   self->previous = 0;
+#ifdef INCLUDE_ECTOCORE
+  self->noisy_until = 0;
+  self->noisy = false;
+#endif
   self->midi_note_on = midi_note_on;
   self->midi_note_off = midi_note_off;
   self->midi_start = midi_start;
@@ -103,6 +111,32 @@ void Onewiremidi_receive_(Onewiremidi *self) {
     return;
   }
   uint32_t t = time_us_32();
+#ifdef INCLUDE_ECTOCORE
+  // Ectocore fork (0.18.1): a cable going in or out makes half contact, and
+  // the line chatters. The UART program flags each byte with a bad stop bit
+  // (irq 4 rel, lib/uart_rx.pio) and drops it, but the chatter also forms
+  // bytes that frame correctly: a flood of clocks raced through the slices,
+  // and stray CCs could change settings. On a framing error, drop every
+  // byte for the next 300 ms and forget any half-received message.
+  {
+    uint irq = 4 + (self->sm & 3);
+    if (pio_interrupt_get(self->pio, irq)) {
+      pio_interrupt_clear(self->pio, irq);
+      self->noisy_until = t + 300000;
+      self->noisy = true;
+      self->status = 0;
+      self->previous = 0;
+    }
+    if (self->noisy) {
+      if ((int32_t)(t - self->noisy_until) < 0) {
+        (void)uart_rx_program_getc(self->pio, self->sm);
+        self->last_time = t;
+        return;
+      }
+      self->noisy = false;
+    }
+  }
+#endif
 #ifdef INCLUDE_ECTOCORE
   // Ectocore fork (0.15.1): bytes are read from the main loop, so the gap
   // between two reads is the loop time, not the wire time. Clearing the

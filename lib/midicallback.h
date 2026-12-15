@@ -35,6 +35,13 @@ uint32_t midi_phrase_ticks = 0;
 // clock count at a start, so the grids stay locked to the start.
 uint8_t midi_div_now = 12;
 uint32_t midi_bar_clock = 0;
+// 0.18.1: time of the last loop step (pulse) from the MIDI clock, 0 = none
+// since the start. Each pulse sets clock_in_diff_2x from the step, as the
+// analog clock does, so "clock stop" (clock_stop_sync) notices a MIDI
+// clock that goes away. It was never set under MIDI clock: at 0, a MIDI
+// clock present from power-on muted the audio after every pulse.
+uint32_t midi_pulse_last_us = 0;
+#define MIDI_CLOCK_DIFF_2X_START 1000000  // until two pulses are measured
 #endif
 
 #include "midi_note_key.h"
@@ -50,6 +57,9 @@ void midi_start() {
   midi_phrase_ticks = 0;     // realign on the first clock
   midi_bar_clock = 0;        // the first clock is the sequencer's beat 1
   midi_div_now = ecto_midi_clock_target();
+  midi_pulse_last_us = 0;
+  if (clock_in_diff_2x < MIDI_CLOCK_DIFF_2X_START)
+    clock_in_diff_2x = MIDI_CLOCK_DIFF_2X_START;
   ecto_stop_skip_state_save = false;
 #endif
   midi_timing_count = 24 * MIDI_RESET_EVERY_BEAT - 1;
@@ -356,6 +366,8 @@ void midi_timing() {
       // new rate from this bar line: tempo now, loop and bar restart here
       uint32_t bpm = (uint32_t)sf->bpm_tempo * midi_div_now / target;
       if (bpm >= 20 && bpm <= 500) sf->bpm_tempo = bpm;
+      // the step length changes with the rate: so does the clock-stop wait
+      clock_in_diff_2x = clock_in_diff_2x / midi_div_now * target;
       midi_div_now = target;
       midi_phrase_ticks = 0;
       clock_in_bar_pulses = -1;
@@ -376,6 +388,16 @@ void midi_timing() {
 #endif
 #ifdef INCLUDE_ECTOCORE
   if (midi_timing_count % midi_div_now == 0) {
+    uint32_t now_us = time_us_32();
+    uint32_t step = now_us - midi_pulse_last_us;
+    if (midi_pulse_last_us != 0 && step < 4000000) {
+      // bytes are read in the main loop, so a step can read short by a
+      // loop stall: wait three steps plus 50 ms rather than the analog two
+      clock_in_diff_2x = 3 * step + 50000;
+    } else if (clock_in_diff_2x < MIDI_CLOCK_DIFF_2X_START) {
+      clock_in_diff_2x = MIDI_CLOCK_DIFF_2X_START;
+    }
+    midi_pulse_last_us = now_us;
 #else
   if (midi_timing_count % (midi_timing_modulus / MIDI_CLOCK_MULTIPLIER) == 0) {
 #endif

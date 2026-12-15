@@ -249,6 +249,15 @@ start odds on the downbeat, and effects end at the barline.
       MULT switches to half time and back on a bar line, the ring flashes
       blue then green, and the loop restarts on its first slice.
 
+## 0.18.1: MIDI jack fixes
+
+- [x] Clock stop works under MIDI clock (the wait was 0 from power-on, so
+      audio muted with MIDI connected at boot).
+- [x] Noise guard on the MIDI input while a cable makes half contact.
+- [ ] On the module: power on with the Performer connected and running;
+      audio plays. Pull the cable: the module stops (Clock stop on), TAP
+      plays on the internal clock, no racing slices while unplugging.
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock
