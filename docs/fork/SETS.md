@@ -103,7 +103,7 @@ bank1/ ... bank16/        (no sets/ folder: today's 16-bank behaviour,
 | `lib/audio_callback.h` | Schedule background steps in block headroom (like `AUDIO_PREPARE_NEXT`) |
 | `lib/sdcard_startup.h` | Find `sets/`; start in set 1 (or the saved set) |
 | `lib/midicallback.h` | With `sets/`: CC 90 = set (0–127), CC 89 = bank 1–8 + sample. Without: as 0.19.0 |
-| `lib/ectocore.h` | BANK knob range is 8 banks of the current set; a ring colour for the set |
+| `lib/ectocore.h` | BANK knob range is 8 banks of the current set (no ring display for the set) |
 | `main.c` | Swap set or bank on the downbeat |
 | `lib/savefile.h` | Remember the set at power-off (`TAP + MULT` save) |
 | `sample-manager/` | Later: export to `sets/NNN/` (until then, copy `bank1`–`bank8` folders into set folders by hand) |
@@ -120,9 +120,8 @@ bank1/ ... bank16/        (no sets/ folder: today's 16-bank behaviour,
 3. **Bank preload:** CC 89 to another bank and knob changes land on beat 1.
 4. **Sample manager export to sets.**
 
-## Open questions for the owner
+## Owner decisions (15 December 2026)
 
-- Should a set change keep the bank and sample number (bank 3 sample 4 in
-  the new set) or go to bank 1 sample 1?
-- A ring colour to show the set at a change (for example, the set number
-  in binary, as with the boot version)?
+- A set change goes to bank 1, sample 1 of the new set.
+- No ring display for the set: the ring LEDs are obscured on the module and
+  hard to count.
