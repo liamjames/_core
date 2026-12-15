@@ -108,7 +108,16 @@ In order:
    "every effect at once" test can pass.
 3. **Do the 1.0.0 listening pass** (open item 3) and note anything heard in
    `docs/fork/REVIEW.md`. Fix in PATCH releases.
-4. **Later, from the roadmap:**
+4. **Planned (owner requests, 15 December 2026)**, details in
+   [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
+   - bank and sample knob changes land on the next downbeat instead of
+     cutting the playing sample off;
+   - AMEN grooves for odd time signatures: from 10 o'clock, kicks and
+     snares from the sample in groups of 2s and 3s, gaps filled with other
+     slices, closer to the original and steadier towards the left;
+   - one-shot samples an effect can play in place of a slice (decision
+     pending).
+5. **Later, from the roadmap:**
    - grimoire rune presets for the zones ("jungle", "breakcore") in the web
      tool;
    - a written rebase procedure for the next upstream core version;

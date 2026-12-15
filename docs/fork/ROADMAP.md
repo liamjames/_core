@@ -275,6 +275,24 @@ start odds on the downbeat, and effects end at the barline.
       12 o'clock. Fully left rerolls.
 - [ ] Owner sign-off, then tag `fx-v1.0.0`.
 
+## Planned (owner requests, 15 December 2026)
+
+- [ ] **Seamless bank and sample changes from the knobs.** Turning SAMPLE
+      (or BANK + SAMPLE) cuts the playing sample off. Switch on the next
+      downbeat instead, the way CC 89/90 do since 0.19.0: in the same bank
+      the new sample starts on beat 1; another bank should load before the
+      barline so it lands there too.
+- [ ] **AMEN grooves for odd time signatures.** From about 10 o'clock,
+      rebuild the loop from the sample's own kicks and snares placed in
+      groups of 2s and 3s that add up to the bar (5/4 = 2+3, 7/8 = 2+2+3),
+      and fill the gaps with other slices. Towards the left: closer to the
+      original pattern and less change from loop to loop; towards the right:
+      freer. Model it in `dev/fork-sim/` first (amen4.py is the base).
+- [ ] **One-shot samples from an effect** (decision pending): one-shots in
+      the same bank played in place of a slice, then the loop rejoins in
+      time. The slice tunnel (BREAK 8) already does this with a random slice
+      of another sample in the bank.
+
 ## Later
 
 - Grimoire rune presets for the zones ("jungle", "breakcore") in the web
