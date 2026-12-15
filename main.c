@@ -914,10 +914,10 @@ bool __not_in_flash_func(timer_step)() {
           // sample in this bank starts exactly on beat 1 (lib/audio_callback.h
           // lands a switch that arrives with a slice jump on a slice start).
           // Another bank fades out and loads from here.
-          if (stepped && ecto_midi_select >= 0 &&
+          if (stepped && ecto_select_pending >= 0 &&
               (break_bar_tick < 0 || break_bar_line(0))) {
-            int16_t sel = ecto_midi_select;
-            ecto_midi_select = -1;
+            int16_t sel = ecto_select_pending;
+            ecto_select_pending = -1;
             uint8_t bank = (uint8_t)(sel >> 8), sample = (uint8_t)(sel & 255);
             if (bank != sel_bank_cur || sample != sel_sample_cur) {
               sel_bank_next = bank;

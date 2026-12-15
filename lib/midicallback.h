@@ -287,14 +287,14 @@ void midi_control_change (uint8_t channel, uint8_t control, uint8_t value) {
     // a bank or sample that is not on the card is ignored
     if (!metadata_selection_valid(bank, sample)) break;
     if (playback_stopped) {
-      ecto_midi_select = -1;
+      ecto_select_pending = -1;
       if (bank != sel_bank_cur || sample != sel_sample_cur) {
         sel_bank_next = bank;
         sel_sample_next = sample;
         fil_current_change = true;
       }
     } else {
-      ecto_midi_select = (int16_t)((bank << 8) | sample);  // on beat 1
+      ecto_select_pending = (int16_t)((bank << 8) | sample);  // on beat 1
     }
     break;
   }

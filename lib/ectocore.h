@@ -648,6 +648,8 @@ void gpio_callback(uint gpio, uint32_t events) {
 }
 
 bool dont_wait = false;
+// fork 0.20.0: the pending sample change came from the SAMPLE CV
+bool select_from_cv = false;
 #if SEEK_CLOCK_LATENCY
 // Test-only pulse generator: same GPIO callback as CV input, no host/USB time
 // in the latency measurement. No sleeps or SD logging in this path.
@@ -1143,6 +1145,7 @@ void __not_in_flash_func(input_handling)() {
           if (sel_sample_cur != sel_sample_next_new) {
             debounce_file_change = 1;
             dont_wait = true;
+            select_from_cv = true;  // CV changes are not held for beat 1
           }
         }
       }
@@ -1169,13 +1172,28 @@ void __not_in_flash_func(input_handling)() {
             !tunnel_hold &&
             (sel_sample_next_new != sel_sample_cur ||
              sel_bank_cur != sel_bank_next_new)) {
-          sel_sample_next = sel_sample_next_new;
-          sel_bank_next = sel_bank_next_new;
-          // printf("[ectocore] switch bank/sample %d/%d\n", sel_bank_next,
-          //        sel_sample_next);
-          fil_current_change = true;
+          if (!select_from_cv && !playback_stopped && !do_restart_playback) {
+            // fork 0.20.0: a knob or BANK change waits for the next beat 1
+            // and lands there with the slice that starts the bar (the CC
+            // 89/90 path in main.c), instead of cutting the sample now
+            ecto_select_pending =
+                (int16_t)((sel_bank_next_new << 8) | sel_sample_next_new);
+          } else {
+            ecto_select_pending = -1;
+            sel_sample_next = sel_sample_next_new;
+            sel_bank_next = sel_bank_next_new;
+            // printf("[ectocore] switch bank/sample %d/%d\n", sel_bank_next,
+            //        sel_sample_next);
+            fil_current_change = true;
+          }
           debounce_file_switching = current_time;
+        } else if (debounce_file_change == 0 && !tunnel_hold &&
+                   sel_sample_next_new == sel_sample_cur &&
+                   sel_bank_next_new == sel_bank_cur) {
+          // turned back to what is playing before beat 1: nothing to change
+          ecto_select_pending = -1;
         }
+        if (debounce_file_change == 0) select_from_cv = false;
       }
     }
 

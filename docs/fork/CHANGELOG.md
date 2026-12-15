@@ -5,6 +5,40 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.20.0
+
+- **Knob sample and bank changes land on beat 1** (owner request). Turning
+  SAMPLE, BANK + SAMPLE or a BANK change no longer cuts the playing sample
+  off: the change waits for the next beat 1 of the bar and goes through the
+  CC 89/90 path from 0.19.0 (`ecto_select_pending`, renamed from
+  `ecto_midi_select`). A sample in the same bank starts exactly on beat 1;
+  another bank fades out there and plays once it has loaded. Turning back
+  to the playing sample before beat 1 cancels the change. While stopped,
+  and for the SAMPLE CV input, it still switches at once.
+- **AMEN grooves for odd time signatures** (owner request). When the bar
+  is not 4/4 (CC 85/87), a beat is whole slices and the sample has kick
+  and snare tags, the Amen knob from about 10 o'clock rebuilds each bar
+  from the sample's own slices:
+  - the beats are split into groups of 2 and 3 (5 = 2+3 or 3+2, 7 =
+    2+2+3 ...). Near 10 o'clock every bar uses the same split; further
+    right bars take their own, one by one;
+  - every group starts on a hit, kick then snare in turn, so beat 1 is
+    always a kick. Near 10 o'clock it is the sample's kick or snare nearest
+    that spot; further right, any of them;
+  - the steps between are fills: near 10 o'clock the original slice (or
+    the nearest untagged one, so hits fall only on group starts); further
+    right, more and more steps get a random untagged slice (hats, ghosts);
+  - at 10 o'clock the loop repeats exactly. Further right, up to 2 fills per
+    bar get a new slice each pass (fully right), even with the attenuverter
+    at 12 o'clock; the attenuverter adds more on top. In odd meters a
+    mutation changes a fill.
+  - The LED preview: red hits, orange new fills, dim original fills.
+  - 4/4, untagged samples and the knob left of 10 o'clock are unchanged.
+    Model `dev/fork-sim/amen5.py`; the C matches it on 1,061,775 cases
+    (slices and roles, 11 meters, 9 levels, 4 tag sets). RAM: +320 bytes.
+- Fix: the Amen meter now notices a change of beat unit alone (4/4 to 8/8
+  have the same bar length, so the beat count stayed stale).
+
 ## 0.19.1
 
 - **A boot version display you can read.** The old display lit up to 16

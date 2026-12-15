@@ -289,10 +289,11 @@ volatile bool ecto_stop_skip_state_save = false;
 // SD card (midi_clock-half, -double or -normal, lib/sdcard_startup.h);
 // MODE + MULT halves it (ecto_midi_half). lib/midicallback.h applies a
 // change on the sequencer's next bar line (dev/fork-sim/midiclock.py).
-// 0.19.0: a bank and sample asked for by CC 89/90, (bank << 8) | sample,
-// or -1. The timer switches to it on the next beat 1 (main.c); while
-// stopped the CC switches at once.
-volatile int16_t ecto_midi_select = -1;
+// 0.19.0: a bank and sample asked for by CC 89/90 (and since 0.20.0 by the
+// SAMPLE knob, BANK + SAMPLE and a BANK tap), (bank << 8) | sample, or -1.
+// The timer switches to it on the next beat 1 (main.c); while stopped the
+// change is made at once. The SAMPLE CV still switches at once.
+volatile int16_t ecto_select_pending = -1;
 volatile uint8_t ecto_midi_clock_div = 12;
 volatile bool ecto_midi_half = false;
 static inline uint8_t ecto_midi_clock_target(void) {

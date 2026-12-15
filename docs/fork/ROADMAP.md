@@ -271,6 +271,18 @@ start odds on the downbeat, and effects end at the barline.
 - [ ] On the module: 0.19.1 reads as yellow, white, four green, then one
       blue.
 
+## 0.20.0: knob changes on beat 1, AMEN odd-meter grooves
+
+- [x] SAMPLE / BANK changes from the panel wait for the next beat 1 (the
+      CC 89/90 path); CV and stopped playback switch at once.
+- [x] AMEN rebuild in odd meters from 10 o'clock: 2s and 3s, kick/snare
+      group starts, fills; model `amen5.py`, C checked against it.
+- [ ] On the module: in 5/4 and 7/8 the Amen knob past 10 o'clock keeps a
+      kick on every beat 1 and groups of 2 and 3; turning right frees the
+      fills; 4/4 sounds as in 0.19.x.
+- [ ] On the module: a SAMPLE knob turn lands on the next beat 1 with no
+      cut-out; another bank lands soon after beat 1.
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock
@@ -283,12 +295,13 @@ start odds on the downbeat, and effects end at the barline.
 
 ## Planned (owner requests, 15 December 2026)
 
-- [ ] **Seamless bank and sample changes from the knobs.** Turning SAMPLE
+- [x] **Seamless bank and sample changes from the knobs** (0.20.0; a new
+      bank still loads after the barline, see sample sets). Turning SAMPLE
       (or BANK + SAMPLE) cuts the playing sample off. Switch on the next
       downbeat instead, the way CC 89/90 do since 0.19.0: in the same bank
       the new sample starts on beat 1; another bank should load before the
       barline so it lands there too.
-- [ ] **AMEN grooves for odd time signatures.** From about 10 o'clock,
+- [x] **AMEN grooves for odd time signatures** (0.20.0). From about 10 o'clock,
       rebuild the loop from the sample's own kicks and snares placed in
       groups of 2s and 3s that add up to the bar (5/4 = 2+3, 7/8 = 2+2+3),
       and fill the gaps with other slices. Towards the left: closer to the
