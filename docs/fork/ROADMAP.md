@@ -254,9 +254,16 @@ start odds on the downbeat, and effects end at the barline.
 - [x] Clock stop works under MIDI clock (the wait was 0 from power-on, so
       audio muted with MIDI connected at boot).
 - [x] Noise guard on the MIDI input while a cable makes half contact.
-- [ ] On the module: power on with the Performer connected and running;
-      audio plays. Pull the cable: the module stops (Clock stop on), TAP
-      plays on the internal clock, no racing slices while unplugging.
+- [x] On the module: power on with the Performer connected and running,
+      audio plays; unplugging no longer races or chops (owner, 15 December
+      2026).
+
+## 0.19.0: bank and sample over MIDI
+
+- [x] CC 89 (banks 1-8) and CC 90 (banks 9-16): value = bank x 16 + sample,
+      on the next beat 1.
+- [ ] On the module: CC 89 within a bank lands on beat 1; across banks the
+      new bank comes in after a short load; CC 90 reaches banks 9-16.
 
 ## 1.0.0: hardware-verified
 

@@ -280,6 +280,24 @@ void midi_control_change (uint8_t channel, uint8_t control, uint8_t value) {
     if (value == 2 || value == 4 || value == 8 || value == 16)
       break_bar_unit = value;
     break;
+  case cc_fork_select_lo:  // bank 1-8 and sample: value = bank x 16 + sample
+  case cc_fork_select_hi: {  // the same for banks 9-16 (0.19.0)
+    uint8_t bank = (value >> 4) + (control == cc_fork_select_hi ? 8 : 0);
+    uint8_t sample = value & 15;
+    // a bank or sample that is not on the card is ignored
+    if (!metadata_selection_valid(bank, sample)) break;
+    if (playback_stopped) {
+      ecto_midi_select = -1;
+      if (bank != sel_bank_cur || sample != sel_sample_cur) {
+        sel_bank_next = bank;
+        sel_sample_next = sample;
+        fil_current_change = true;
+      }
+    } else {
+      ecto_midi_select = (int16_t)((bank << 8) | sample);  // on beat 1
+    }
+    break;
+  }
   // The Amen knob and attenuverter are Turing loops on this fork
   // (lib/amen_turing.h), so their CCs drive those instead of upstream's
   // random sequences and random jumps.

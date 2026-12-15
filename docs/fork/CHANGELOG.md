@@ -5,6 +5,27 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.19.0
+
+- **Bank and sample over MIDI, in one message.** CC 89 (channel 1, jack
+  or USB): value = bank × 16 + sample, banks 1–8 (0 = bank 1 sample 1,
+  127 = bank 8 sample 16). CC 90: the same for banks 9–16. A CC value is 7
+  bits (0–127), which is why one CC reaches 8 banks of 16; the firmware
+  itself has 16.
+  - The switch waits for the next beat 1 of the CC 85/87 bar
+    (`break_bar_line()` in `lib/break_bar.h`), then the timer asks for it
+    with the slice that starts the bar (`main.c`). A sample in the same bank
+    switches in that block on a slice start (the 0.8.1 path the slice
+    tunnel uses), so it starts on beat 1. Another bank fades out there and
+    plays once its data has loaded.
+  - While stopped it switches at once. A bank or sample that is not on the
+    card is ignored. A later CC before beat 1 replaces an earlier one.
+- CC 21 (upstream's sample across all banks) does nothing on the Ectocore:
+  its sample list is built for the zeptocore only. The manual said
+  otherwise; corrected.
+- Owner confirmed 0.18.1 fixed the MIDI-at-power-on, cable-out and
+  plug-noise issues (15 December 2026).
+
 ## 0.18.1
 
 Fixes for the MIDI input jack, from the owner's test of 0.18.0:

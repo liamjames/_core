@@ -81,6 +81,8 @@ the production Ectocore builds:
   happen only in the main loop (interrupts queue MIDI clock/start/stop).
   Since 0.18.0 the MIDI clock rate can be half or double time: SD card file
   `midi_clock-half` / `-double` for the default, MODE + MULT to halve it.
+  Since 0.19.0, CC 89/90 pick bank and sample (bank x 16 + sample; 90 for
+  banks 9-16) on the next beat 1. CC 21 does nothing on the Ectocore.
 - WS2812 ring LEDs on GPIO 7 (the 16 slice LEDs).
 - Clock in GPIO 14, clock out 19, trigger out 18.
 - `INCLUDE_CUEDSOUNDS` is commented out: the voice clips stay off in this

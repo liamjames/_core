@@ -232,6 +232,11 @@ const uint8_t cc_fork_bar_beats = 85;
 const uint8_t cc_fork_bar_phrase = 86;
 // Ectocore fork (0.17.0): the beat's note value (4 = 1/4, 8 = 1/8)
 const uint8_t cc_fork_bar_unit = 87;
+// Ectocore fork (0.19.0): bank and sample in one message. Value = bank x 16
+// + sample: CC 89 for banks 1-8, CC 90 for banks 9-16 (a CC value is 7
+// bits, 0-127, so one CC reaches 8 banks of 16).
+const uint8_t cc_fork_select_lo = 89;
+const uint8_t cc_fork_select_hi = 90;
 #endif
 
 bool toggle_chain_play = false;
@@ -284,6 +289,10 @@ volatile bool ecto_stop_skip_state_save = false;
 // SD card (midi_clock-half, -double or -normal, lib/sdcard_startup.h);
 // MODE + MULT halves it (ecto_midi_half). lib/midicallback.h applies a
 // change on the sequencer's next bar line (dev/fork-sim/midiclock.py).
+// 0.19.0: a bank and sample asked for by CC 89/90, (bank << 8) | sample,
+// or -1. The timer switches to it on the next beat 1 (main.c); while
+// stopped the CC switches at once.
+volatile int16_t ecto_midi_select = -1;
 volatile uint8_t ecto_midi_clock_div = 12;
 volatile bool ecto_midi_half = false;
 static inline uint8_t ecto_midi_clock_target(void) {
