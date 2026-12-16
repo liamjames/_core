@@ -125,7 +125,7 @@ footer.band{font-size:14px;color:var(--soft)}
   <div>
     <h1>Ectocore fork manual</h1>
     <p style="font-size:18px;margin-top:10px">How to play the jungle and breakcore firmware on the v0.3 BETA module: every knob, every held-button layer and combo, the clock, the bar and MIDI.</p>
-    <div class="meta"><span>Firmware fx-v0.20.1 on core 8.1.0</span><span>Ectocore v0.3 BETA</span><span>Read from the source at 0.20.1, 16 December 2026</span></div>
+    <div class="meta"><span>Firmware fx-v0.21.0 on core 8.1.0</span><span>Ectocore v0.3 BETA</span><span>Read from the source at 0.21.0, 16 December 2026</span></div>
     <div class="legend">
       <span><span class="b ok">Tested</span> played on the module</span>
       <span><span class="b pend">Listen pending</span> built, not yet heard</span>
@@ -224,6 +224,8 @@ footer.band{font-size:14px;color:var(--soft)}
         <p><b>12 o'clock is locked:</b> the loop repeats forever. Turn either way and, at the start of each pass, one changed step may get a new move. Fully left or right is up to two per pass. Every pass between mutations repeats exactly.</p>
         <h3>Whole bars <span class="b ok">Tested</span></h3>
         <p>From 0.17.0, once AMEN is off its original loop the loop is the most whole bars of the CC 85/87 bar that fit in the sample. A 16-beat break loops 16 quarters in 4/4, 15 in 5/4 and 14 in 7/8. Shuffle moves stay inside the bar and treat the beat unit as a beat, so in 7/8 a beat is an 1/8. Fully left still plays the sample's own length.</p>
+        <h3>Odd meters: every bar starts on a kick <span class="b new">Untested</span></h3>
+        <p>From 0.21.0, when the bar is not 4/4 and AMEN is off fully left, the first step of every bar plays a kick: the slice AMEN picked if it is a kick, otherwise the sample's kick slice nearest it. Nothing else changes. Samples without kick tags and 4/4 play as above.</p>
         <h3>With CV in the AMEN jack <span class="b up">Upstream</span></h3>
         <p>The knob and attenuverter change job: AMEN sets the start of the slice range the CV covers, the attenuverter its end, and left of 12 adds random spread to the CV. Jump, repeat or split behaviour is a sample manager setting.</p>
       </div>
@@ -300,7 +302,7 @@ footer.band{font-size:14px;color:var(--soft)}
     <div class="two">
       <div>
         <h2>Boot, save and flash</h2>
-        <p><b>Boot</b> <span class="b new">Untested</span> (0.20.1): the fork version shows on the ring as MAJOR, MINOR and PATCH in turn, two seconds each with a dark gap, in red, green and blue, and the whole version plays twice; a 0 is skipped. Each number is counted on every other LED, so lit LEDs never touch: yellow = 10, white = 5, each LED in the number's colour = 1. So 0.19.1 is yellow, white, four green, then one blue, and 0.20.1 is two yellow (MINOR 20) then one blue. The serial line (<code>[ectocore] fork fx-v0.20.1</code>) says the same.</p>
+        <p><b>Boot</b> <span class="b new">Untested</span> (0.20.1): the fork version shows on the ring as MAJOR, MINOR and PATCH in turn, two seconds each with a dark gap, in red, green and blue, and the whole version plays twice; a 0 is skipped. Each number is counted on every other LED, so lit LEDs never touch: yellow = 10, white = 5, each LED in the number's colour = 1. So 0.19.1 is yellow, white, four green, then one blue, and 0.21.0 is two yellow (MINOR 20) then one green. The serial line (<code>[ectocore] fork fx-v0.21.0</code>) says the same.</p>
         <p><b>Saving:</b> TAP + MULT to stop saves the bank and sample to flash, and the module comes back to them at power-on. A MIDI stop does not save.</p>
         <p><b>Silent power-up:</b> set Startup playback to "Wait for clock or button" in the sample manager.</p>
         <p><b>Flashing:</b> hold the back-panel BOOTSEL button while resetting, then copy the .uf2 to the RPI-RP2 drive. Builds come from GitHub Actions.</p>
@@ -317,9 +319,9 @@ footer.band{font-size:14px;color:var(--soft)}
 
 <section class="band" id="status">
   <div>
-    <h2>Test status at 0.20.1</h2>
+    <h2>Test status at 0.21.0</h2>
     <p>Everything up to 0.17.1 has been played on the module and approved (12 December 2026): clean downbeats, MIDI over the jack (start/stop, CC 18, 24, 85, 86, 87), the 4-bar realign, 5/4 and 7/8, AMEN loops of whole bars, and the MODE layer before the limiter.</p>
-    <p><span class="b new">Untested</span> 0.18.0: half and double time against the MIDI clock (SD card file, MODE + MULT). 0.18.1: MIDI connected at power-on, clock stop under MIDI, the noise guard on the MIDI jack (fixed, owner, 15 December 2026). 0.19.0: bank and sample over MIDI, CC 89 and 90. 0.20.1: the slower boot version display (0.20.0, knob changes on beat 1 and AMEN grooves in 2s and 3s, was tried and taken back).</p>
+    <p><span class="b new">Untested</span> 0.18.0: half and double time against the MIDI clock (SD card file, MODE + MULT). 0.18.1: MIDI connected at power-on, clock stop under MIDI, the noise guard on the MIDI jack (fixed, owner, 15 December 2026). 0.19.0: bank and sample over MIDI, CC 89 and 90. 0.20.1: the slower boot version display (0.20.0, knob changes on beat 1 and AMEN grooves in 2s and 3s, was tried and taken back). 0.21.0: AMEN bars start on a kick in odd meters.</p>
     <p><span class="b up">Upstream</span> TAP + grimoire stutter, CV modes and the cheat sheet's other upstream lines have not been checked against the fork's design.</p>
     <p>Release history and next steps live in <code>ROADMAP.md</code> and <code>docs/fork/CHANGELOG.md</code>; this manual only covers how to play.</p>
   </div>
@@ -383,7 +385,7 @@ let layer='play',pick=null;
 
 function draw(){
  const lc=col(layer);let s='<rect x="2" y="2" width="356" height="496" rx="10" fill="#202225" stroke="#2f3236"/>';
- s+='<text x="20" y="30" fill="#8d939a" font-family="Archivo,sans-serif" font-stretch="80%" font-size="13" font-weight="700">ECTOCORE v0.3 BETA · fx-v0.20.1</text>';
+ s+='<text x="20" y="30" fill="#8d939a" font-family="Archivo,sans-serif" font-stretch="80%" font-size="13" font-weight="700">ECTOCORE v0.3 BETA · fx-v0.21.0</text>';
  for(const [k,c] of Object.entries(C)){
   const f=c[layer],held=f&&f[0]==='held',on=!!f,sel=pick===k;
   const op=on?1:.28,st=on?(held?'#ffffff':lc):'#555a60';
@@ -475,7 +477,7 @@ const R=(arr)=>`<div class="ring">${arr.map(c=>`<i style="background:${c}"></i>`
 const fill=(n,c,o='#333')=>Array.from({length:8},(_,i)=>i<n?c:o);
 const leds=[
  [fill(8,'#ff4fa8'),'AMEN fully left: original loop, variations rerolled.'],
- [['#3a1a2a','#ff9a1e','#3a1a2a','#ff2f9b','#ff2b2b','#3a1a2a','#ff9a1e','#3a1a2a'],'AMEN moved: first 16 steps. Dim original, orange shuffle, magenta jump, red added kick.'],
+ [['#3a1a2a','#ff9a1e','#3a1a2a','#ff2f9b','#ff2b2b','#3a1a2a','#ff9a1e','#3a1a2a'],'AMEN moved: first 16 steps. Dim original, orange shuffle, magenta jump, red added kick (in odd meters also a bar start moved onto a kick).'],
  [['#ff2f9b','#ff5a3c','#ffb21e','#d8e81a','#333','#333','#333','#333'],'BREAK: position on a colour wheel.'],
  [['#ff9090','#333','#ff9090','#ff9090','#333','#333','#ff9090','#333'],'BREAK atten: the rune\'s effect slots in pink.'],
  [['#2a6bff','#2a6bff','#2a6bff','#333','#333','#333','#333','#333'],'SAMPLE: blue up to the sample\'s place in the bank.'],

@@ -112,7 +112,7 @@ files; fork headers say "Ectocore fork" at the top.
 | `lib/break_rhythm.h` | Rhythmic edits (BREAK 9, replaces autopan) |
 | `lib/retrig_extreme.h` | Extreme retrigger bursts on tight slices (BREAK 13, 14) |
 | `lib/comb.h` | Comb (BREAK 6), kept as it is |
-| `lib/amen_turing.h` | The Amen knob: full-length Turing-style slice loops, kick insertion, shuffles, mutation rate on the attenuverter |
+| `lib/amen_turing.h` | The Amen knob: full-length Turing-style slice loops, kick insertion, shuffles, mutation rate on the attenuverter; in odd meters every bar starts on a kick (0.21.0) |
 | `lib/slice_fade.h` | 0.7–1.5 ms fades on slice jumps, so attacks survive |
 | `lib/ott.h` | Two-band upward compressor (on since 0.11.1) |
 | `lib/output_limiter.h` | Analog-style limiter at the end of the chain |

@@ -5,6 +5,22 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.21.0
+
+- **AMEN: every bar starts on a kick in odd time signatures** (owner's
+  choice, 16 December 2026, of three proposals). AMEN is otherwise exactly
+  as in 0.17.0. When the bar is not 4/4 (CC 85/87), a beat is whole slices
+  and AMEN is off its original loop (anywhere right of fully left, where
+  the loop is whole bars), the first step of each bar plays the slice
+  AMEN picked if it is a kick, else the kick slice nearest it (looking
+  back first). In the model about half of the bar starts move, on the
+  Amen-like test break in 5/4. The LED preview shows a moved bar start
+  red, like an added kick. 4/4, fully left and samples without kick tags
+  are unchanged. Model `dev/fork-sim/amen7.py`; the C matches it on 943,800
+  cases. No new RAM.
+- `dev/fork-sim/amen6.py`: the splice proposal that was not chosen, kept
+  as a record.
+
 ## 0.20.1
 
 Owner listened to 0.20.0 (16 December 2026): none of its changes worked

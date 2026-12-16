@@ -63,7 +63,7 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 | More random slices | Turing-register jumps rise towards the right | **Keep** |
 | Snares fully right | Changed steps snap to other snares, up to 40 % of them fully right (half before 0.8.0). In the model, fully right plays about 10 snares and 13–14 kicks in 32 steps, against 4 and 8 in the original | **Keep.** Check the density by ear |
 | Downbeats change last | Yes (thresholds 12–32 on beats; since 0.17.0 by place in the bar, so in any meter) | **Keep** |
-| Odd meters (not 4/4) | 0.20.0 rebuilt bars from kicks and snares in groups of 2 and 3 from 10 o'clock. Withdrawn in 0.20.1: the owner found the loops too repetitive | **Rejected.** A looser approach is proposed |
+| Odd meters (not 4/4) | 0.20.0's rebuild in groups of 2 and 3 was too repetitive (withdrawn in 0.20.1). Since 0.21.0, off fully left, each bar's first step plays a kick (the nearest kick slice); everything else as 0.17.0 | **New in 0.21.0.** Listen in 5/4 and 7/8 |
 | CV plugged into Amen | Upstream CV start/stop behaviour | **Keep.** Separate mode, not part of the knob's philosophy |
 
 ## Known risks
