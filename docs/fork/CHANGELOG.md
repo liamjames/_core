@@ -8,7 +8,8 @@ builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 ## 0.21.0
 
 Tested on the module and passed (owner, 16 December 2026), with the
-0.20.1 boot display.
+0.20.1 boot display. Half time against the MIDI clock (0.18.0) passed the
+same day.
 
 - **AMEN: every bar starts on a kick in odd time signatures** (owner's
   choice, 16 December 2026, of three proposals). AMEN is otherwise exactly

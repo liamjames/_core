@@ -244,6 +244,8 @@ start odds on the downbeat, and effects end at the barline.
 - [x] SD card setting `midi_clock-half` / `-double` for the MIDI clock
       rate; MODE + MULT halves it and back, on the next bar line (model
       `dev/fork-sim/midiclock.py`).
+- [x] Half time passed on the module (owner, 16 December 2026; double
+      time not reported).
 - [ ] On the module, with the Performer in 5/4: `midi_clock-half` on the
       card plays the loop at half speed with bars twice as long; MODE +
       MULT switches to half time and back on a bar line, the ring flashes
