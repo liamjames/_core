@@ -62,6 +62,13 @@
 //     always inside the bar. A beat is the bar's beat unit (an 1/8 in 7/8).
 // In 4/4 with 1/16 slices the moves and threshold classes are as in 0.8.0.
 //
+// Odd meters (0.21.0, owner's choice): when the bar is not 4/4 (CC 85/87),
+// a beat is whole slices and AMEN is off its original loop, the first step
+// of every bar plays a kick: the slice picked above if it is one, else the
+// kick slice nearest it, looking back first. Nothing else changes. Model:
+// dev/fork-sim/amen7.py. (0.20.0's rebuild in 2s and 3s, amen5.py, was too
+// repetitive and is gone.)
+//
 // RAM: 8 bytes per step for 256 steps (2 KB), plus the registers.
 // Model: dev/fork-sim/amen4.py (amen3.py for 0.8.0).
 
@@ -129,8 +136,10 @@ static int32_t amen_turing_step_last = -1;
 static volatile uint16_t amen_turing_spb = 4;
 static volatile uint16_t amen_turing_unit = 0;
 static volatile uint8_t amen_turing_beats = 4;
+static volatile bool amen_turing_odd = false;  // the bar is not 4/4
 static uint16_t amen_turing_meter_st = 0;
 static int32_t amen_turing_meter_bar = 0;
+static uint8_t amen_turing_meter_unit = 0;
 
 static inline uint32_t AmenTuring_gcd(uint32_t a, uint32_t b) {
   while (b) {
@@ -144,13 +153,18 @@ static inline uint32_t AmenTuring_gcd(uint32_t a, uint32_t b) {
 // Slices of `st` timer ticks (0: variable slices). Timer.
 void AmenTuring_meter(uint16_t st) {
   int32_t bar = break_bar_ticks();
-  if (st == amen_turing_meter_st && bar == amen_turing_meter_bar) return;
+  // (the unit too: 8/8 is as long as 4/4; 0.20.0)
+  if (st == amen_turing_meter_st && bar == amen_turing_meter_bar &&
+      break_bar_unit == amen_turing_meter_unit)
+    return;
   amen_turing_meter_st = st;
   amen_turing_meter_bar = bar;
+  amen_turing_meter_unit = break_bar_unit;
   uint8_t unit_note = break_bar_unit;
   if (unit_note != 2 && unit_note != 8 && unit_note != 16) unit_note = 4;
   int32_t beat = 4 * BREAK_BAR_QUARTER / unit_note;
   amen_turing_beats = (uint8_t)(bar / beat);
+  amen_turing_odd = !(amen_turing_beats == 4 && unit_note == 4);
   if (st == 0) {
     amen_turing_unit = 0;
     amen_turing_spb = 0;
@@ -339,9 +353,8 @@ static inline uint16_t AmenTuring_target(uint16_t i, uint16_t k, uint8_t kind,
   }
 }
 
-// The slice to play for loop step `step` of a sample with n slices; `types`
-// is the sample's slice_type array (may be NULL).
-uint16_t AmenTuring_slice(int32_t step, uint16_t n, const int8_t *types) {
+// The 0.17.0 pick for loop step `step` (see AmenTuring_slice).
+static uint16_t AmenTuring_pick(int32_t step, uint16_t n, const int8_t *types) {
   if (n == 0) return 0;
   uint16_t loop = AmenTuring_loop(n);
   uint16_t i = AmenTuring_wrap(step, loop);
@@ -369,9 +382,45 @@ uint16_t AmenTuring_slice(int32_t step, uint16_t n, const int8_t *types) {
   return slice;
 }
 
+// Odd meters: is loop step i (already in the loop) the first of a bar that
+// must start on a kick?
+static inline bool AmenTuring_anchored(uint16_t i, const int8_t *types) {
+  uint16_t spb = amen_turing_spb;
+  uint8_t beats = amen_turing_beats;
+  return amen_turing_odd && amen_turing_level > 0 && types != NULL &&
+         spb != 0 && beats != 0 && i % (spb * beats) == 0;
+}
+
+// The kick slice nearest slice j, looking back first (j if there is none).
+static uint16_t AmenTuring_anchor(uint16_t j, uint16_t n, const int8_t *types) {
+  if (AmenTuring_type(types, j, n) & AMEN_TURING_TYPE_KICK) return j;
+  for (uint16_t d = 1; d < n; d++) {
+    uint16_t a = AmenTuring_wrap((int32_t)j - d, n);
+    if (AmenTuring_type(types, a, n) & AMEN_TURING_TYPE_KICK) return a;
+    uint16_t b = AmenTuring_wrap((int32_t)j + d, n);
+    if (AmenTuring_type(types, b, n) & AMEN_TURING_TYPE_KICK) return b;
+  }
+  return j;
+}
+
+// The slice to play for loop step `step` of a sample with n slices; `types`
+// is the sample's slice_type array (may be NULL).
+uint16_t AmenTuring_slice(int32_t step, uint16_t n, const int8_t *types) {
+  if (n == 0) return 0;
+  uint16_t j = AmenTuring_pick(step, n, types);
+  if (AmenTuring_anchored(AmenTuring_wrap(step, AmenTuring_loop(n)), types))
+    j = AmenTuring_anchor(j, n, types);
+  return j;
+}
+
 // For the LED preview: what loop step i does at the current level.
 uint8_t AmenTuring_show(uint16_t i, uint16_t n, const int8_t *types) {
   if (n == 0) return AMEN_TURING_SAME;
+  // odd meters: a bar start moved onto a kick shows as an added kick
+  if (AmenTuring_anchored(AmenTuring_wrap(i, AmenTuring_loop(n)), types) &&
+      !(AmenTuring_type(types, AmenTuring_pick(i, n, types), n) &
+        AMEN_TURING_TYPE_KICK))
+    return AMEN_TURING_KICK;
   i = AmenTuring_wrap(i, n);
   if (AmenTuring_kick(i, n, types) >= 0) return AMEN_TURING_KICK;
   return AmenTuring_kind(i, AmenTuring_type(types, i, n));

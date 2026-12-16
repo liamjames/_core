@@ -1,6 +1,6 @@
 # Ectocore fork: status and roadmap
 
-Status as of 12 December 2026, fork **0.17.1** on upstream core **8.1.0**,
+Status as of 15 December 2026, fork **0.21.0** on upstream core **8.1.0**,
 branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
@@ -20,7 +20,9 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
   0.17.1 (clean downbeats, MIDI over the jack, the crash fixes, time
   signatures, whole-bar Amen loops, MODE effects before the limiter). It
   is the next release, `fx-v0.17.1`, and is merged into `main`, which from
-  here carries the fork's tested releases.
+  here carries the fork's tested releases. **0.21.0 passed on the module**
+  (16 December 2026): AMEN bars on a kick in odd meters and the slower
+  boot display; 0.18.1's MIDI fixes were confirmed on 15 December.
 - **0.13.0** (shorter repeats) played on the module: effects fine. It
   showed most loops starting on their second slice at boot under an
   external clock. 0.13.1 tried a fix that would have put the loop a pulse
@@ -61,6 +63,13 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.11.0 | OTT rebuilt as a two-band upward compressor that never turns a hit down. |
 | 0.11.1 | OTT on by default after a listen on the module. |
 | 0.12.0 | Fork version on the boot LEDs, CPU headroom report build, release workflow for `fx-v*` tags. **Tested on the module.** |
+| 0.19.1 | Boot version display readable on the module: red/green/blue phases for MAJOR/MINOR/PATCH, beads on every other LED (yellow 10, white 5, colour 1). **Untested.** |
+| 0.20.0 | Panel sample and bank changes on the next beat 1; AMEN odd-meter rebuild in groups of 2 and 3. **Rejected on the module** (knob too slow, loops too repetitive). |
+| 0.20.1 | 0.20.0 withdrawn; boot version slower (2 s per number, played twice). **Passed with 0.21.0.** |
+| 0.21.0 | AMEN in odd meters: every bar starts on a kick (the nearest kick slice), otherwise as 0.17.0. **Tested and passed on the module** (16 December 2026). |
+| 0.19.0 | Bank and sample over MIDI in one CC: CC 89 (banks 1-8) and CC 90 (banks 9-16), value = bank x 16 + sample, on the next beat 1. **Untested.** |
+| 0.18.1 | MIDI jack fixes: audio no longer silent with MIDI connected at power-on (clock stop now works under MIDI clock), the clock counts as stopped once the cable is out, and line noise while plugging is ignored. Fixed on the module (owner, 15 December 2026). |
+| 0.18.0 | Half and double time against the MIDI clock: SD card file `midi_clock-half` or `midi_clock-double` sets the default, MODE + MULT halves it and back on the next bar line. **Half time passed on the module** (16 December 2026); double time not reported. |
 | 0.17.1 | MODE layer digital effects (wavefold, smear, 8-bit, jitter, tremble, sub) run before the OTT and the output limiter. **Tested on the module; release `fx-v0.17.1`** with 0.14.0–0.17.0. |
 | 0.17.0 | Time signatures: CC 87 sets the beat unit (7/8 = CC 85 7, CC 87 8); one bar length for clean downbeats, the MIDI realign and the Amen knob, whose loops are whole bars and whose moves read the meter. Tested with 0.17.1. |
 | 0.16.0 | Under MIDI clock the loop realigns every 4 bars of CC 85 beats (20 in 5/4) instead of every 16 beats. Tested with 0.17.1. |
@@ -76,6 +85,8 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 
 From [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
 
+0. **Still to try:** CC 89/90 changes landing on beat 1; half and double time (the SD card file and MODE +
+   MULT).
 0. **Listen to 0.14.0** (clean downbeats) under the external clock: downbeats
    mostly dry, nothing cut harshly at the barline.
 1. **Record the CPU budget (0.12.0).** Run the `_cpu` build at 180 BPM with
@@ -103,7 +114,14 @@ In order:
    "every effect at once" test can pass.
 3. **Do the 1.0.0 listening pass** (open item 3) and note anything heard in
    `docs/fork/REVIEW.md`. Fix in PATCH releases.
-4. **Later, from the roadmap:**
+4. **Planned (owner requests, 15 December 2026)**, details in
+   [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
+   - one-shot samples an effect can play in place of a slice (decision
+     pending);
+   - sample sets: CC 90 picks one of up to 128 sets of 8 banks, loaded in
+     the background with one index file per set and swapped on a downbeat
+     (scope: [docs/fork/SETS.md](docs/fork/SETS.md)).
+5. **Later, from the roadmap:**
    - grimoire rune presets for the zones ("jungle", "breakcore") in the web
      tool;
    - a written rebase procedure for the next upstream core version;

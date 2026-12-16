@@ -26,6 +26,22 @@ const uint8_t midi_timing_modulus = 24;
 // realign, 0 = realign on the next clock.
 #define MIDI_PHRASE_BARS 4
 uint32_t midi_phrase_ticks = 0;
+// 0.18.0: MIDI clocks per loop step now in use (ecto_midi_clock_div in
+// lib/globals.h: 12 normal, 24 half, 6 double, 48 half of half), and the
+// MIDI clock's place in the sequencer's bar (the CC 85/87 bar at the
+// sequencer's own tempo). A new rate waits for a bar line where its pulse
+// grid lines up (every bar in 4/4 and 5/4; 7/8 to half time every 2), then
+// restarts the loop and the bar there. All four rates divide 384, the
+// clock count at a start, so the grids stay locked to the start.
+uint8_t midi_div_now = 12;
+uint32_t midi_bar_clock = 0;
+// 0.18.1: time of the last loop step (pulse) from the MIDI clock, 0 = none
+// since the start. Each pulse sets clock_in_diff_2x from the step, as the
+// analog clock does, so "clock stop" (clock_stop_sync) notices a MIDI
+// clock that goes away. It was never set under MIDI clock: at 0, a MIDI
+// clock present from power-on muted the audio after every pulse.
+uint32_t midi_pulse_last_us = 0;
+#define MIDI_CLOCK_DIFF_2X_START 1000000  // until two pulses are measured
 #endif
 
 #include "midi_note_key.h"
@@ -39,6 +55,11 @@ void midi_start() {
   uint32_t irq = save_and_disable_interrupts();
   clock_in_bar_pulses = -1;  // the first pulse after start is pulse 0
   midi_phrase_ticks = 0;     // realign on the first clock
+  midi_bar_clock = 0;        // the first clock is the sequencer's beat 1
+  midi_div_now = ecto_midi_clock_target();
+  midi_pulse_last_us = 0;
+  if (clock_in_diff_2x < MIDI_CLOCK_DIFF_2X_START)
+    clock_in_diff_2x = MIDI_CLOCK_DIFF_2X_START;
   ecto_stop_skip_state_save = false;
 #endif
   midi_timing_count = 24 * MIDI_RESET_EVERY_BEAT - 1;
@@ -259,6 +280,24 @@ void midi_control_change (uint8_t channel, uint8_t control, uint8_t value) {
     if (value == 2 || value == 4 || value == 8 || value == 16)
       break_bar_unit = value;
     break;
+  case cc_fork_select_lo:  // bank 1-8 and sample: value = bank x 16 + sample
+  case cc_fork_select_hi: {  // the same for banks 9-16 (0.19.0)
+    uint8_t bank = (value >> 4) + (control == cc_fork_select_hi ? 8 : 0);
+    uint8_t sample = value & 15;
+    // a bank or sample that is not on the card is ignored
+    if (!metadata_selection_valid(bank, sample)) break;
+    if (playback_stopped) {
+      ecto_select_pending = -1;
+      if (bank != sel_bank_cur || sample != sel_sample_cur) {
+        sel_bank_next = bank;
+        sel_sample_next = sample;
+        fil_current_change = true;
+      }
+    } else {
+      ecto_select_pending = (int16_t)((bank << 8) | sample);  // on beat 1
+    }
+    break;
+  }
   // The Amen knob and attenuverter are Turing loops on this fork
   // (lib/amen_turing.h), so their CCs drive those instead of upstream's
   // random sequences and random jumps.
@@ -336,8 +375,23 @@ void midi_timing() {
   midi_timing_count++;
 #ifdef INCLUDE_ECTOCORE
   {
-    // 24 MIDI clocks per 192-tick quarter
-    uint32_t phrase = (uint32_t)break_bar_ticks() * MIDI_PHRASE_BARS / 8;
+    // the sequencer's bar in MIDI clocks: 24 clocks per 192-tick quarter
+    uint32_t ticks = (uint32_t)break_bar_ticks();
+    bool seq_bar = midi_bar_clock == 0;
+    if (++midi_bar_clock >= ticks / 8) midi_bar_clock = 0;
+    uint8_t target = ecto_midi_clock_target();
+    if (target != midi_div_now && seq_bar && midi_timing_count % target == 0) {
+      // new rate from this bar line: tempo now, loop and bar restart here
+      uint32_t bpm = (uint32_t)sf->bpm_tempo * midi_div_now / target;
+      if (bpm >= 20 && bpm <= 500) sf->bpm_tempo = bpm;
+      // the step length changes with the rate: so does the clock-stop wait
+      clock_in_diff_2x = clock_in_diff_2x / midi_div_now * target;
+      midi_div_now = target;
+      midi_phrase_ticks = 0;
+      clock_in_bar_pulses = -1;
+    }
+    // 4 bars of the loop, at its own rate, in MIDI clocks
+    uint32_t phrase = ticks * MIDI_PHRASE_BARS * midi_div_now / 96;
     if (midi_phrase_ticks == 0) {
       // realign: the next pulse is the loop's first
       clock_in_beat_total = -1;
@@ -350,7 +404,21 @@ void midi_timing() {
     clock_in_beat_total = -1;
   }
 #endif
+#ifdef INCLUDE_ECTOCORE
+  if (midi_timing_count % midi_div_now == 0) {
+    uint32_t now_us = time_us_32();
+    uint32_t step = now_us - midi_pulse_last_us;
+    if (midi_pulse_last_us != 0 && step < 4000000) {
+      // bytes are read in the main loop, so a step can read short by a
+      // loop stall: wait three steps plus 50 ms rather than the analog two
+      clock_in_diff_2x = 3 * step + 50000;
+    } else if (clock_in_diff_2x < MIDI_CLOCK_DIFF_2X_START) {
+      clock_in_diff_2x = MIDI_CLOCK_DIFF_2X_START;
+    }
+    midi_pulse_last_us = now_us;
+#else
   if (midi_timing_count % (midi_timing_modulus / MIDI_CLOCK_MULTIPLIER) == 0) {
+#endif
     // soft sync
     clock_in_do_update();
   }
@@ -372,7 +440,13 @@ void midi_timing() {
       // sort midi_bpm_detect
 
       int bpm_new = findMedian(midi_bpm_detect, 7);
+#ifdef INCLUDE_ECTOCORE
+      // the loop's tempo at its rate (0.18.0): half time plays at half BPM
+      bpm_new = bpm_new * 12 / midi_div_now;
+      if (bpm_new >= 20 && bpm_new <= 500 && bpm_new != sf->bpm_tempo) {
+#else
       if (bpm_new > 60 && bpm_new < 260 && bpm_new != sf->bpm_tempo) {
+#endif
         sf->bpm_tempo = bpm_new;
       }
       //   if (bpm_input - 7 != bpm_set) {

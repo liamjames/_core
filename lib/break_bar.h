@@ -91,6 +91,19 @@ static inline bool break_bar_downbeat(int32_t d) {
   return pos <= tol || pos >= period - tol;
 }
 
+// Does step `d` start on a barline of every bar (beat 1), whatever the
+// protected phrase is? Used by the CC 89/90 sample change (0.19.0).
+static inline bool break_bar_line(int32_t d) {
+  int32_t tick = break_bar_tick;
+  int32_t slice = break_bar_slice;
+  if (tick < 0 || slice <= 0) return false;
+  int32_t tol = slice / 4;
+  if (tol > 48) tol = 48;
+  int64_t period = (int64_t)break_bar_ticks();
+  int64_t pos = ((int64_t)tick + (int64_t)d * slice) % period;
+  return pos <= tol || pos >= period - tol;
+}
+
 // A start chance, lowered when the effect's first slice (step `first`) is a
 // downbeat.
 static inline int32_t break_bar_start_chance(int32_t chance, int32_t first) {

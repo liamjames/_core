@@ -117,3 +117,4 @@ test/**/__pycache__/
 /rack/Release/__pycache__/
 /rack/scripts/__pycache__/
 /lib/core_engine/__pycache__/
+dev/fork-sim/__pycache__/

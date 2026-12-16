@@ -239,6 +239,62 @@ start odds on the downbeat, and effects end at the barline.
 - [ ] Owner tags `fx-v0.17.1` (approved for release and the merge into
       `main`).
 
+## 0.18.0: half and double time
+
+- [x] SD card setting `midi_clock-half` / `-double` for the MIDI clock
+      rate; MODE + MULT halves it and back, on the next bar line (model
+      `dev/fork-sim/midiclock.py`).
+- [x] Half time passed on the module (owner, 16 December 2026; double
+      time not reported).
+- [ ] On the module, with the Performer in 5/4: `midi_clock-half` on the
+      card plays the loop at half speed with bars twice as long; MODE +
+      MULT switches to half time and back on a bar line, the ring flashes
+      blue then green, and the loop restarts on its first slice.
+
+## 0.18.1: MIDI jack fixes
+
+- [x] Clock stop works under MIDI clock (the wait was 0 from power-on, so
+      audio muted with MIDI connected at boot).
+- [x] Noise guard on the MIDI input while a cable makes half contact.
+- [x] On the module: power on with the Performer connected and running,
+      audio plays; unplugging no longer races or chops (owner, 15 December
+      2026).
+
+## 0.19.0: bank and sample over MIDI
+
+- [x] CC 89 (banks 1-8) and CC 90 (banks 9-16): value = bank x 16 + sample,
+      on the next beat 1.
+- [ ] On the module: CC 89 within a bank lands on beat 1; across banks the
+      new bank comes in after a short load; CC 90 reaches banks 9-16.
+
+## 0.19.1: readable boot version
+
+- [x] Version in red/green/blue phases, beads on every other LED.
+- [x] Superseded: 0.19.1 was too fast to read; the slower 0.20.1 timing
+      passed at 0.21.0.
+
+## 0.20.0: knob changes on beat 1, AMEN odd-meter grooves
+
+- [x] SAMPLE / BANK changes from the panel wait for the next beat 1 (the
+      CC 89/90 path); CV and stopped playback switch at once.
+- [x] AMEN rebuild in odd meters from 10 o'clock: 2s and 3s, kick/snare
+      group starts, fills; model `amen5.py`, C checked against it.
+- [x] Owner listen (16 December 2026): both rejected. The knob felt
+      slow and you could not audition samples; the AMEN loops were too
+      repetitive. Withdrawn in 0.20.1.
+
+## 0.20.1: 0.20.0 withdrawn, slower boot display
+
+- [x] SAMPLE knob switches at once again; AMEN odd-meter rebuild removed.
+- [x] Boot version: 2 s per number, 0.7 s gaps, played twice.
+- [x] On the module: passed at 0.21.0 (owner, 16 December 2026).
+
+## 0.21.0: AMEN bars start on a kick in odd meters
+
+- [x] Owner's choice of three: keep the 0.17.0 AMEN, anchor each bar's
+      first step to a kick (model `amen7.py`, C checked against it).
+- [x] On the module: tested and passed (owner, 16 December 2026).
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock
@@ -248,6 +304,35 @@ start odds on the downbeat, and effects end at the barline.
 - [ ] Amen positions repeat exactly over 64 bars with the attenuverter at
       12 o'clock. Fully left rerolls.
 - [ ] Owner sign-off, then tag `fx-v1.0.0`.
+
+## Planned (owner requests, 15 December 2026)
+
+- [ ] ~~**Seamless bank and sample changes from the knobs**~~: tried in
+      0.20.0, rejected by the owner (the knob must respond at once so
+      samples can be auditioned while turning). Not planned. Turning SAMPLE
+      (or BANK + SAMPLE) cuts the playing sample off. Switch on the next
+      downbeat instead, the way CC 89/90 do since 0.19.0: in the same bank
+      the new sample starts on beat 1; another bank should load before the
+      barline so it lands there too.
+- [x] **AMEN grooves for odd time signatures.** The 0.20.0 rebuild (kicks
+      and snares in groups of 2 and 3) was too repetitive and is
+      withdrawn. The owner chose the simplest of three proposals: every
+      bar starts on a kick (0.21.0). From about 10 o'clock,
+      rebuild the loop from the sample's own kicks and snares placed in
+      groups of 2s and 3s that add up to the bar (5/4 = 2+3, 7/8 = 2+2+3),
+      and fill the gaps with other slices. Towards the left: closer to the
+      original pattern and less change from loop to loop; towards the right:
+      freer. Model it in `dev/fork-sim/` first (amen4.py is the base).
+- [ ] **Sample sets: up to 128 sets of 8 banks.** CC 90 picks the set,
+      CC 89 the bank and sample in it; the new set loads in the background
+      and swaps on a downbeat. One index file per set (built and kept by
+      the firmware) instead of reading 128 `.info` files. Scope and steps:
+      [SETS.md](SETS.md). Step 0 is measuring scan and bank-load times on
+      the module.
+- [ ] **One-shot samples from an effect** (decision pending): one-shots in
+      the same bank played in place of a slice, then the loop rejoins in
+      time. The slice tunnel (BREAK 8) already does this with a random slice
+      of another sample in the bank.
 
 ## Later
 

@@ -46,7 +46,9 @@ tested on the module on 12 December 2026.
   bars.
 - **MIDI** on the v0.3 build, over the MIDI jack and USB: clock,
   start/stop, the fork's CCs, and CC 18/24 for AMEN. Start/stop is safe:
-  there are no flash writes or USB writes from interrupts.
+  there are no flash writes or USB writes from interrupts. Half or double
+  time against the MIDI clock: an SD card setting for the default, and
+  MODE + MULT to switch to half time and back on the next bar line.
 - **Output stage**:
   - a two-band upward compressor (OTT) that never turns a hit down;
   - an analog-style output limiter, so sums no longer wrap;
@@ -76,8 +78,9 @@ tested on the module on 12 December 2026.
 2. Hold BOOTSEL on the module while powering it, so it shows up as the
    RPI-RP2 drive.
 3. Copy the `.uf2` onto the drive.
-4. At boot, the ring shows the fork version: green for MINOR, blue for
-   PATCH.
+4. At boot, the ring shows the fork version: red, green and blue phases
+   for MAJOR, MINOR and PATCH, with yellow = 10, white = 5 and each
+   coloured LED = 1 (see [VERSIONING.md](docs/fork/VERSIONING.md)).
 
 These builds are for the v0.3 BETA hardware only. Production Ectocores
 need upstream's firmware (below).

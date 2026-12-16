@@ -193,6 +193,17 @@ void load_settings(const char *dir_name) {
       global_amen_cv_bipolar = true;
     }
 
+#ifdef INCLUDE_ECTOCORE
+    // MIDI clock rate (fork 0.18.0): half or double time by default
+    if (strcmp(fno.fname, "midi_clock-half") == 0) {
+      ecto_midi_clock_div = 24;
+    } else if (strcmp(fno.fname, "midi_clock-double") == 0) {
+      ecto_midi_clock_div = 6;
+    } else if (strcmp(fno.fname, "midi_clock-normal") == 0) {
+      ecto_midi_clock_div = 12;
+    }
+#endif
+
     // check for amen cv behavior
     if (strcmp(fno.fname, "amen_behavior-jump") == 0) {
       global_amen_cv_behavior = AMEN_CV_BEHAVIOR_JUMP;

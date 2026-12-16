@@ -125,7 +125,7 @@ footer.band{font-size:14px;color:var(--soft)}
   <div>
     <h1>Ectocore fork manual</h1>
     <p style="font-size:18px;margin-top:10px">How to play the jungle and breakcore firmware on the v0.3 BETA module: every knob, every held-button layer and combo, the clock, the bar and MIDI.</p>
-    <div class="meta"><span>Firmware fx-v0.17.1 on core 8.1.0</span><span>Ectocore v0.3 BETA</span><span>Read from the source at <code>31d634a</code>, 12 December 2026</span></div>
+    <div class="meta"><span>Firmware fx-v0.21.0 on core 8.1.0</span><span>Ectocore v0.3 BETA</span><span>Read from the source at 0.21.0, 16 December 2026</span></div>
     <div class="legend">
       <span><span class="b ok">Tested</span> played on the module</span>
       <span><span class="b pend">Listen pending</span> built, not yet heard</span>
@@ -224,6 +224,8 @@ footer.band{font-size:14px;color:var(--soft)}
         <p><b>12 o'clock is locked:</b> the loop repeats forever. Turn either way and, at the start of each pass, one changed step may get a new move. Fully left or right is up to two per pass. Every pass between mutations repeats exactly.</p>
         <h3>Whole bars <span class="b ok">Tested</span></h3>
         <p>From 0.17.0, once AMEN is off its original loop the loop is the most whole bars of the CC 85/87 bar that fit in the sample. A 16-beat break loops 16 quarters in 4/4, 15 in 5/4 and 14 in 7/8. Shuffle moves stay inside the bar and treat the beat unit as a beat, so in 7/8 a beat is an 1/8. Fully left still plays the sample's own length.</p>
+        <h3>Odd meters: every bar starts on a kick <span class="b ok">Tested</span></h3>
+        <p>From 0.21.0, when the bar is not 4/4 and AMEN is off fully left, the first step of every bar plays a kick: the slice AMEN picked if it is a kick, otherwise the sample's kick slice nearest it. Nothing else changes. Samples without kick tags and 4/4 play as above.</p>
         <h3>With CV in the AMEN jack <span class="b up">Upstream</span></h3>
         <p>The knob and attenuverter change job: AMEN sets the start of the slice range the CV covers, the attenuverter its end, and left of 12 adds random spread to the CV. Jump, repeat or split behaviour is a sample manager setting.</p>
       </div>
@@ -240,6 +242,9 @@ footer.band{font-size:14px;color:var(--soft)}
         <p><b>Internal:</b> tap TAP to set the tempo. TAP + MODE puts it back to the sample's own BPM.</p>
         <p><b>Analog clock in, 2 PPQN</b> <span class="b ok">Tested</span>: loops stay on the clock's grid (0.13.3). Bars count from when the clock starts. TAP + MODE moves beat 1 to the nearer pulse, and the bar with it. Alone, TAP does nothing while a clock is running. If the clock goes away, one tap returns to the internal clock.</p>
         <p><b>MIDI clock</b> (jack or USB, channel 1) <span class="b ok">Tested</span>: start and stop follow the sequencer. The loop realigns to its first slice every 4 bars of the CC 85/87 bar: 16 beats in 4/4, 20 in 5/4 (heard on the module in 0.16.0). A MIDI stop does not save the bank and sample; TAP + MULT does.</p>
+        <p><b>MIDI clock gone</b> <span class="b ok">Tested</span> (0.18.1): about three steps after the last MIDI clock pulse (cable out, sequencer off), the clock counts as stopped, as the analog clock does. With "Clock stop" on in the sample manager (the default) the module goes quiet; tap TAP to play on the internal clock. With it off, the module plays on at the last tempo. Noise while a MIDI cable goes in or out is ignored for 300 ms.</p>
+        <p><b>Bank and sample over MIDI</b> <span class="b new">Untested</span> (0.19.0): one CC picks both. CC 89 = bank × 16 + sample for banks 1 to 8, CC 90 the same for banks 9 to 16 (counting from 0: CC 89 value 35 is bank 3, sample 4). The switch waits for the next beat 1 of the CC 85/87 bar. A sample in the same bank starts exactly on beat 1; another bank fades out there and comes in once loaded. While stopped it switches at once. Banks or samples not on the card are ignored.</p>
+        <p><b>Half and double time</b> <span class="b ok">Tested</span> (0.18.0, MIDI clock only; half time played on the module, double time not yet): the loop plays one step every 1/8 note of the MIDI clock. For half or double time by default, put an empty file named <code>midi_clock-half</code> or <code>midi_clock-double</code> in the SD card's root or <code>settings/</code> folder; it is read at power-on. Hold <b>MODE</b> and tap <b>MULT</b> to halve the rate and tap again to go back: normal to half time, double to normal. The ring flashes blue for half time, green for back. The change waits for the sequencer's next bar line (every bar in 4/4 and 5/4, every 2 bars from 7/8 into half time), then the loop and the bar restart on the first slice. In half time one loop bar spans two of the sequencer's bars, and the clean downbeats, AMEN loops and the 4-bar realign count loop bars.</p>
         <h3>Clock out (MULT)</h3>
         <p>Tap MULT for a faster clock out, hold it to step slower once a second. It starts on 1/8 notes, which is 2 PPQN.</p>
         <div class="steps" id="steps"></div>
@@ -277,7 +282,7 @@ footer.band{font-size:14px;color:var(--soft)}
       </div>
       <div>
         <p><b>Clock in:</b> 2 PPQN. <b>MIDI in:</b> channel 1. <b>Clock out:</b> MULT divisions. <b>Trig out:</b> fires on kick, snare or other transients, or at random, chosen with MODE and shown on the two mode LEDs. Transient positions come from the sample manager's analysis.</p>
-        <p class="small muted">Sample manager settings on the card: clock stop behaviour, clock out trig or gate, clock out follows slices, AMEN CV jump, repeat or split, CV polarity per jack, reset input, sample CV 1V/oct, startup playback.</p>
+        <p class="small muted">Sample manager settings on the card: clock stop behaviour, clock out trig or gate, clock out follows slices, AMEN CV jump, repeat or split, MIDI clock half or double time (a file you add by hand: <code>midi_clock-half</code> or <code>midi_clock-double</code>), CV polarity per jack, reset input, sample CV 1V/oct, startup playback.</p>
       </div>
     </div>
   </div>
@@ -297,7 +302,7 @@ footer.band{font-size:14px;color:var(--soft)}
     <div class="two">
       <div>
         <h2>Boot, save and flash</h2>
-        <p><b>Boot:</b> the fork version shows on the ring for 2.5 s. Green from the start counts the MINOR version, blue from the end the PATCH, cyan where they meet, and red mode LEDs mean 1.0.0 or later. The count stops at 16, so 0.16.0 and 0.17.0 both show 16 green; check the serial line (<code>[ectocore] fork fx-v0.17.1</code>) to tell them apart.</p>
+        <p><b>Boot</b> <span class="b ok">Tested</span> (0.20.1): the fork version shows on the ring as MAJOR, MINOR and PATCH in turn, two seconds each with a dark gap, in red, green and blue, and the whole version plays twice; a 0 is skipped. Each number is counted on every other LED, so lit LEDs never touch: yellow = 10, white = 5, each LED in the number's colour = 1. So 0.19.1 is yellow, white, four green, then one blue, and 0.21.0 is two yellow (MINOR 20) then one green. The serial line (<code>[ectocore] fork fx-v0.21.0</code>) says the same.</p>
         <p><b>Saving:</b> TAP + MULT to stop saves the bank and sample to flash, and the module comes back to them at power-on. A MIDI stop does not save.</p>
         <p><b>Silent power-up:</b> set Startup playback to "Wait for clock or button" in the sample manager.</p>
         <p><b>Flashing:</b> hold the back-panel BOOTSEL button while resetting, then copy the .uf2 to the RPI-RP2 drive. Builds come from GitHub Actions.</p>
@@ -314,8 +319,9 @@ footer.band{font-size:14px;color:var(--soft)}
 
 <section class="band" id="status">
   <div>
-    <h2>Test status at 0.17.1</h2>
-    <p>Everything up to 0.17.1 has been played on the module and approved (12 December 2026): clean downbeats, MIDI over the jack (start/stop, CC 18, 24, 85, 86, 87), the 4-bar realign, 5/4 and 7/8, AMEN loops of whole bars, and the MODE layer before the limiter.</p>
+    <h2>Test status at 0.21.0</h2>
+    <p>Everything up to 0.17.1 has been played on the module and approved (12 December 2026): clean downbeats, MIDI over the jack (start/stop, CC 18, 24, 85, 86, 87), the 4-bar realign, 5/4 and 7/8, AMEN loops of whole bars, and the MODE layer before the limiter. Since then: the 0.18.1 MIDI fixes (power-on with MIDI, clock stop, the noise guard; 15 December) and 0.21.0, AMEN bars on a kick in odd meters and the slower boot display, and half time against the MIDI clock (16 December).</p>
+    <p><span class="b new">Untested</span> 0.18.0: double time against the MIDI clock. 0.19.0: bank and sample over MIDI, CC 89 and 90. (0.20.0, knob changes on beat 1 and AMEN grooves in 2s and 3s, was tried and taken back in 0.20.1.)</p>
     <p><span class="b up">Upstream</span> TAP + grimoire stutter, CV modes and the cheat sheet's other upstream lines have not been checked against the fork's design.</p>
     <p>Release history and next steps live in <code>ROADMAP.md</code> and <code>docs/fork/CHANGELOG.md</code>; this manual only covers how to play.</p>
   </div>
@@ -358,7 +364,7 @@ const C={
  MULT:{x:222,y:350,r:20,t:'btn',name:'MULT',
   play:['Clock out','Tap: faster clock out. Hold: one step slower each second.'],
   tap:['Stop / start','Stop saves bank and sample for the next boot.'],
-  mode:['nothing','Voice clips are off in this build.'],
+  mode:['Half time','MODE + MULT: half time against the MIDI clock, and back, on the next bar line.'],
   bank:['+ MODE','BANK + MODE + MULT reboots.']},
  TAP:{x:306,y:350,r:20,t:'btn',name:'TAP',
   play:['Tap tempo','Tap tempo on the internal clock. Starts playback when stopped.'],
@@ -379,7 +385,7 @@ let layer='play',pick=null;
 
 function draw(){
  const lc=col(layer);let s='<rect x="2" y="2" width="356" height="496" rx="10" fill="#202225" stroke="#2f3236"/>';
- s+='<text x="20" y="30" fill="#8d939a" font-family="Archivo,sans-serif" font-stretch="80%" font-size="13" font-weight="700">ECTOCORE v0.3 BETA · fx-v0.17.1</text>';
+ s+='<text x="20" y="30" fill="#8d939a" font-family="Archivo,sans-serif" font-stretch="80%" font-size="13" font-weight="700">ECTOCORE v0.3 BETA · fx-v0.21.0</text>';
  for(const [k,c] of Object.entries(C)){
   const f=c[layer],held=f&&f[0]==='held',on=!!f,sel=pick===k;
   const op=on?1:.28,st=on?(held?'#ffffff':lc):'#555a60';
@@ -425,10 +431,10 @@ const combos=[
  [['MODE held','any knob'],'The digital effects layer (wavefold, smear, 8-bit, jitter, tremble). Values stay after release.','up'],
  [['BANK','MODE','MULT'],'Reboot the module.','up'],
  [['BANK','TAP','power on'],'Calibrate knob centres: every knob at 12 o\'clock first. The ring flashes, then the module reboots.','up'],
- [['MODE','MULT'],'Nothing in this build (it plays a voice clip upstream; voice clips stay off).','up'],
+ [['MODE held','MULT'],'Half time against the MIDI clock, and back (0.18.0). Applies on the next bar line; the ring flashes blue for half, green for back. Keep BANK off: BANK + MODE + MULT reboots.','ok'],
  [['BOOTSEL','reset'],'Firmware loader: the RPI-RP2 drive appears. MIDI CC 0 no longer does this.','up']
 ];
-const bl={ok:'<span class="b ok">Tested</span>',up:'<span class="b up">Upstream</span>'};
+const bl={ok:'<span class="b ok">Tested</span>',new:'<span class="b new">Untested</span>',up:'<span class="b up">Upstream</span>'};
 document.getElementById('combolist').innerHTML=combos.map(([k,t,s])=>`<div class="combo"><div class="keys">${k.map(x=>`<span class="k">${esc(x)}</span>`).join('<span class="plus">+</span>')}</div><p>${esc(t)}</p><p style="margin-top:8px">${bl[s]}</p></div>`).join('');
 
 // effects
@@ -448,6 +454,8 @@ const cc=[
  ['85','Beats per bar','1 to 16','fork','ok'],
  ['87','Beat note value (0.17.0)','2, 4, 8 or 16','fork','ok'],
  ['86','Bars per protected downbeat','1 to 16','fork','ok'],
+ ['89','Bank 1-8 and sample, on the next beat 1 (0.19.0)','bank x 16 + sample: 0 = bank 1 sample 1, 17 = bank 2 sample 2, 127 = bank 8 sample 16','fork','new'],
+ ['90','Bank 9-16 and sample, on the next beat 1 (0.19.0)','as CC 89: 0 = bank 9 sample 1','fork','new'],
  ['18','AMEN knob (Turing loop level)','0 original, 127 fully right','fork','ok'],
  ['24','AMEN attenuverter (mutation)','64 locked','fork','ok'],
  ['25','BREAK amount','0 to 127','up','up'],
@@ -457,7 +465,7 @@ const cc=[
  ['16','Pitch','about 64 is normal','up','up'],
  ['19','DJ filter','low-pass, off near 64, high-pass','up','up'],
  ['20','Time stretch (manual)','0 to 127','up','up'],
- ['21','Sample, across all banks','0 to 127','up','up'],
+ ['21','Sample across all banks: zeptocore only, does nothing on this module','none','up','up'],
  ['22','Random slice tunnel chance','below 10 off','up','up'],
  ['23','Sequencer quantize (zeptocore)','no use expected here','up','up']
 ];
@@ -469,7 +477,7 @@ const R=(arr)=>`<div class="ring">${arr.map(c=>`<i style="background:${c}"></i>`
 const fill=(n,c,o='#333')=>Array.from({length:8},(_,i)=>i<n?c:o);
 const leds=[
  [fill(8,'#ff4fa8'),'AMEN fully left: original loop, variations rerolled.'],
- [['#3a1a2a','#ff9a1e','#3a1a2a','#ff2f9b','#ff2b2b','#3a1a2a','#ff9a1e','#3a1a2a'],'AMEN moved: first 16 steps. Dim original, orange shuffle, magenta jump, red added kick.'],
+ [['#3a1a2a','#ff9a1e','#3a1a2a','#ff2f9b','#ff2b2b','#3a1a2a','#ff9a1e','#3a1a2a'],'AMEN moved: first 16 steps. Dim original, orange shuffle, magenta jump, red added kick (in odd meters also a bar start moved onto a kick).'],
  [['#ff2f9b','#ff5a3c','#ffb21e','#d8e81a','#333','#333','#333','#333'],'BREAK: position on a colour wheel.'],
  [['#ff9090','#333','#ff9090','#ff9090','#333','#333','#ff9090','#333'],'BREAK atten: the rune\'s effect slots in pink.'],
  [['#2a6bff','#2a6bff','#2a6bff','#333','#333','#333','#333','#333'],'SAMPLE: blue up to the sample\'s place in the bank.'],
@@ -477,7 +485,8 @@ const leds=[
  [['#2bd16b','#2bd16b','#f5d90a','#f5d90a','#ff3b2b','#333','#333','#333'],'TAP + BREAK: green, yellow, red as volume turns to drive.'],
  [fill(4,'#f5d90a'),'TAP + SAMPLE: gate in yellow. TAP + BREAK atten: stutter chance in blue.'],
  [fill(3,'#ff2b2b'),'MODE held: any knob shows red.'],
- [['#2bd16b','#2bd16b','#2bd16b','#2bd16b','#2bd16b','#2bd16b','#2bd16b','#2bd16b'],'Boot: green count is the MINOR version (16 at most), blue from the end the PATCH.']
+ [fill(8,'#2a6bff'),'MODE + MULT: all blue = half time from the next bar line; all green = back to the default.'],
+ [['#f5d90a','#333','#ffffff','#333','#2bd16b','#333','#2bd16b','#333'],'Boot: the version, red MAJOR, green MINOR, blue PATCH in turn. Yellow = 10, white = 5, each coloured LED = 1 (shown: 10 + 5 + 2 = 17).']
 ];
 document.getElementById('ledlist').innerHTML=leds.map(([a,t])=>`<div class="led">${R(a)}<span>${esc(t)}</span></div>`).join('');
 }

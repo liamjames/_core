@@ -22,10 +22,17 @@ specific to the owner's v0.3 BETA module. For status and next steps, read
 | Branch | What it is |
 |---|---|
 | `ectocore-fx-triplet-tunnel` | **The working branch.** All fork work since 0.7.0. Commit here. |
-| `ectocore-beta-8.1.0` | The fork's base: upstream v8.1.0 plus the v0.3 CI build, the output limiter and the BREAK turn-down fix. Fully contained in the working branch. CI builds on every push to it. |
-| `ectocore-beta` | Older line on upstream core 7.1.2 (`v7.1.2.1`). Superseded; do not build on it. |
 | `main` | Since `fx-v0.17.1` (12 December 2026): the fork's tested releases, merged from the working branch, on top of upstream's commits after v8.1.0 (VCV Rack toolchain, sample manager fixes; none touch the firmware sources). Merge the working branch in after each approved release. To take later upstream work, merge `upstream/main` into the working branch first. |
-| `zack/*` | Upstream feature branches. Not fork work. |
+
+Older branches were deleted on 12 December 2026. Their history is still reachable:
+
+- `ectocore-beta-8.1.0`, the fork's base (upstream v8.1.0 plus the v0.3 CI
+  build, the output limiter and the BREAK turn-down fix), ends at `6be2c14`,
+  which is in `main`.
+- `ectocore-beta`, the older line on upstream core 7.1.2, is the tag
+  `v7.1.2.1`. Superseded; do not build on it.
+- `zack/*` were copies of upstream feature branches, not fork work. See
+  `schollz/_core`.
 
 ## Building
 
@@ -72,6 +79,10 @@ the production Ectocore builds:
   Amen loop length (whole bars) and the MIDI-clock realign (every 4 bars).
   Since 0.15.1, CC 0 no longer reboots into the loader, and USB writes
   happen only in the main loop (interrupts queue MIDI clock/start/stop).
+  Since 0.18.0 the MIDI clock rate can be half or double time: SD card file
+  `midi_clock-half` / `-double` for the default, MODE + MULT to halve it.
+  Since 0.19.0, CC 89/90 pick bank and sample (bank x 16 + sample; 90 for
+  banks 9-16) on the next beat 1. CC 21 does nothing on the Ectocore.
 - WS2812 ring LEDs on GPIO 7 (the 16 slice LEDs).
 - Clock in GPIO 14, clock out 19, trigger out 18.
 - `INCLUDE_CUEDSOUNDS` is commented out: the voice clips stay off in this
@@ -79,9 +90,10 @@ the production Ectocore builds:
 - USB PID `0x1837`. With MIDI on, the default build prints over UART only;
   the `_cpu` and `_clk` debug builds print over USB serial (and leave MIDI
   out), so use one of those to read `printf` output on a PC.
-- At boot the fork version shows on the LEDs for 2.5 s: green ring LEDs for
-  MINOR, blue for PATCH, red mode LEDs for MAJOR (from 1.0.0). It is also
-  printed over serial (for example `[ectocore] fork fx-v0.13.0`).
+- At boot the fork version shows on the ring (0.19.1 layout): MAJOR, MINOR and PATCH in turn, two seconds each and the whole version twice (0.20.1), in red, green and blue (a 0 is skipped), counted on every other ring LED: yellow = 10, white = 5, each LED in the number's colour = 1.
+  The owner's ring is hard to read, so displays use gaps between lit LEDs
+  and colours rather than long counts. The version is also printed over
+  serial (for example `[ectocore] fork fx-v0.19.1`).
 
 ## Where the fork's code lives
 
@@ -100,7 +112,7 @@ files; fork headers say "Ectocore fork" at the top.
 | `lib/break_rhythm.h` | Rhythmic edits (BREAK 9, replaces autopan) |
 | `lib/retrig_extreme.h` | Extreme retrigger bursts on tight slices (BREAK 13, 14) |
 | `lib/comb.h` | Comb (BREAK 6), kept as it is |
-| `lib/amen_turing.h` | The Amen knob: full-length Turing-style slice loops, kick insertion, shuffles, mutation rate on the attenuverter |
+| `lib/amen_turing.h` | The Amen knob: full-length Turing-style slice loops, kick insertion, shuffles, mutation rate on the attenuverter; in odd meters every bar starts on a kick (0.21.0) |
 | `lib/slice_fade.h` | 0.7–1.5 ms fades on slice jumps, so attacks survive |
 | `lib/ott.h` | Two-band upward compressor (on since 0.11.1) |
 | `lib/output_limiter.h` | Analog-style limiter at the end of the chain |
@@ -108,7 +120,7 @@ files; fork headers say "Ectocore fork" at the top.
 | `lib/audio_callback.h` | The audio callback; where the effects are wired in and profiled (`AP_*`) |
 | `lib/globals.h` | Fork state shared between the control and audio paths |
 | `dev/fork-sim/` | Python models of the fork's DSP and pattern logic (see its README) |
-| `docs/fork/` | Design, effects review, release checklist, versioning, changelog |
+| `docs/fork/` | Design, effects review, release checklist, versioning, changelog; `SETS.md` scopes the planned sample sets |
 
 BREAK effect slots are numbered 0–15; the slot number is also the grimoire
 rune bit, so runes can switch single effects on and off for testing.

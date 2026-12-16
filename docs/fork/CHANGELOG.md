@@ -5,6 +5,168 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.21.0
+
+Tested on the module and passed (owner, 16 December 2026), with the
+0.20.1 boot display. Half time against the MIDI clock (0.18.0) passed the
+same day.
+
+- **AMEN: every bar starts on a kick in odd time signatures** (owner's
+  choice, 16 December 2026, of three proposals). AMEN is otherwise exactly
+  as in 0.17.0. When the bar is not 4/4 (CC 85/87), a beat is whole slices
+  and AMEN is off its original loop (anywhere right of fully left, where
+  the loop is whole bars), the first step of each bar plays the slice
+  AMEN picked if it is a kick, else the kick slice nearest it (looking
+  back first). In the model about half of the bar starts move, on the
+  Amen-like test break in 5/4. The LED preview shows a moved bar start
+  red, like an added kick. 4/4, fully left and samples without kick tags
+  are unchanged. Model `dev/fork-sim/amen7.py`; the C matches it on 943,800
+  cases. No new RAM.
+- `dev/fork-sim/amen6.py`: the splice proposal that was not chosen, kept
+  as a record.
+
+## 0.20.1
+
+Owner listened to 0.20.0 (16 December 2026): none of its changes worked
+well. This version takes them back and slows the boot display.
+
+- **The SAMPLE knob switches at once again**, as up to 0.19.1. Waiting for
+  beat 1 made it feel slow, and you could no longer hear each sample while
+  turning before letting go. A knob change now also drops a CC 89/90
+  change still waiting for beat 1. CC 89/90 keep switching on beat 1.
+- **The AMEN odd-meter rebuild is withdrawn.** The loops in groups of 2
+  and 3 sounded too repetitive. AMEN is back to the 0.17.0 behaviour in
+  every meter (whole-bar loops, meter-aware shuffles). `amen5.py` stays
+  in `dev/fork-sim/` as a record. The 8/8 meter fix from 0.20.0 stays.
+- **Boot version display slower:** each number holds 2 s with a 0.7 s dark
+  gap (was 1.1 s and 0.25 s), and the whole version plays twice. A knob
+  display in the first second (knobs settling at boot) only pauses it. 0.20.1
+  shows yellow, yellow (MINOR 20), then one blue (PATCH 1), twice, in about
+  11 s.
+
+## 0.20.0
+
+- **Knob sample and bank changes land on beat 1** (owner request). Turning
+  SAMPLE, BANK + SAMPLE or a BANK change no longer cuts the playing sample
+  off: the change waits for the next beat 1 of the bar and goes through the
+  CC 89/90 path from 0.19.0 (`ecto_select_pending`, renamed from
+  `ecto_midi_select`). A sample in the same bank starts exactly on beat 1;
+  another bank fades out there and plays once it has loaded. Turning back
+  to the playing sample before beat 1 cancels the change. While stopped,
+  and for the SAMPLE CV input, it still switches at once.
+- **AMEN grooves for odd time signatures** (owner request). When the bar
+  is not 4/4 (CC 85/87), a beat is whole slices and the sample has kick
+  and snare tags, the Amen knob from about 10 o'clock rebuilds each bar
+  from the sample's own slices:
+  - the beats are split into groups of 2 and 3 (5 = 2+3 or 3+2, 7 =
+    2+2+3 ...). Near 10 o'clock every bar uses the same split; further
+    right bars take their own, one by one;
+  - every group starts on a hit, kick then snare in turn, so beat 1 is
+    always a kick. Near 10 o'clock it is the sample's kick or snare nearest
+    that spot; further right, any of them;
+  - the steps between are fills: near 10 o'clock the original slice (or
+    the nearest untagged one, so hits fall only on group starts); further
+    right, more and more steps get a random untagged slice (hats, ghosts);
+  - at 10 o'clock the loop repeats exactly. Further right, up to 2 fills per
+    bar get a new slice each pass (fully right), even with the attenuverter
+    at 12 o'clock; the attenuverter adds more on top. In odd meters a
+    mutation changes a fill.
+  - The LED preview: red hits, orange new fills, dim original fills.
+  - 4/4, untagged samples and the knob left of 10 o'clock are unchanged.
+    Model `dev/fork-sim/amen5.py`; the C matches it on 1,061,775 cases
+    (slices and roles, 11 meters, 9 levels, 4 tag sets). RAM: +320 bytes.
+- Fix: the Amen meter now notices a change of beat unit alone (4/4 to 8/8
+  have the same bar length, so the beat count stayed stale).
+
+## 0.19.1
+
+- **A boot version display you can read.** The old display lit up to 16
+  touching LEDs (green MINOR from one end, blue PATCH from the other), hard
+  to count on the owner's module, where the ring is partly hidden. Now
+  MAJOR, MINOR and PATCH play in turn, about a second each with a short
+  dark gap, in red, green and blue (a 0 is skipped). Each number is counted
+  in beads on every other LED: yellow = 10, white = 5, and each LED in the
+  number's colour = 1 (up to 39). 0.19.1 shows yellow, white, four green,
+  then one blue. `fork_version_hold()` in `lib/ectocore.h` draws each
+  phase; checked on the host for 0.19.0, 0.19.1, 1.0.3 and 0.39.23.
+- Owner decisions for the planned sample sets (`docs/fork/SETS.md`): a set
+  change goes to bank 1 sample 1; no ring display for the set.
+
+## 0.19.0
+
+- **Bank and sample over MIDI, in one message.** CC 89 (channel 1, jack
+  or USB): value = bank × 16 + sample, banks 1–8 (0 = bank 1 sample 1,
+  127 = bank 8 sample 16). CC 90: the same for banks 9–16. A CC value is 7
+  bits (0–127), which is why one CC reaches 8 banks of 16; the firmware
+  itself has 16.
+  - The switch waits for the next beat 1 of the CC 85/87 bar
+    (`break_bar_line()` in `lib/break_bar.h`), then the timer asks for it
+    with the slice that starts the bar (`main.c`). A sample in the same bank
+    switches in that block on a slice start (the 0.8.1 path the slice
+    tunnel uses), so it starts on beat 1. Another bank fades out there and
+    plays once its data has loaded.
+  - While stopped it switches at once. A bank or sample that is not on the
+    card is ignored. A later CC before beat 1 replaces an earlier one.
+- CC 21 (upstream's sample across all banks) does nothing on the Ectocore:
+  its sample list is built for the zeptocore only. The manual said
+  otherwise; corrected.
+- Owner confirmed 0.18.1 fixed the MIDI-at-power-on, cable-out and
+  plug-noise issues (15 December 2026).
+
+## 0.18.1
+
+Fixes for the MIDI input jack, from the owner's test of 0.18.0:
+
+- **Silent with MIDI connected at power-on.** With "Clock stop" on (the
+  sample manager's default), the module mutes when the clock stops: when
+  no pulse has come for `clock_in_diff_2x`. Only the analog clock set that
+  wait. Under MIDI clock it stayed 0 from power-on, so the audio muted
+  after every pulse while the LEDs kept time. (It worked when the analog
+  clock had set the wait earlier.) Each MIDI step now sets it, as the
+  analog clock does: three steps plus 50 ms, as bytes are read in the main
+  loop and can arrive late. A half or double time switch scales it.
+- **Cable out:** the MIDI clock now counts as stopped about three steps
+  after its last pulse. With Clock stop on, the module mutes as with the
+  analog clock, and one tap of TAP returns to the internal clock; with it
+  off, the module plays on at the last tempo. Before, the loop kept
+  stepping on a clock that had gone, which is likely the choppy slices.
+- **Half contact while plugging or unplugging:** the line chatters, and
+  some of the noise frames as MIDI bytes: a flood of clocks raced through
+  the slices, and stray CCs could change settings. The UART flags each
+  byte with a bad stop bit; on one, the parser now drops every byte for
+  300 ms and forgets any half-received message (`lib/onewiremidi2.h`).
+- Host checks: the MIDI clock path still matches `dev/fork-sim/midiclock.py`
+  clock for clock (192 cases); a 170 BPM clock read up to 20 ms late never
+  trips the clock stop at any rate; the DIN parser drops noise for 300 ms
+  and then reads clocks, CCs and running status again.
+
+## 0.18.0
+
+- **Half and double time against the MIDI clock.** The loop used to play
+  one step every 12 MIDI clocks (a 1/8 note), fixed. Now:
+  - an empty file named `midi_clock-half` or `midi_clock-double` in the SD
+    card's root or `settings/` folder sets the default at power-on
+    (`midi_clock-normal`, or no file, is as before);
+  - **MODE + MULT** halves the current rate and switches back
+    (normal to half, double to normal, half to quarter). The ring flashes
+    blue for half time and green for back. MODE + MULT did nothing in this
+    build before (it plays a voice clip upstream, and voice clips are off).
+  - A change waits for the sequencer's next bar line (the CC 85/87 bar)
+    where the new step grid lines up: every bar in 4/4 and 5/4, every 2
+    bars from 7/8 into half time. There the loop and the bar restart on
+    their first slice, and the tempo changes at once.
+  - The loop's bars play at its own rate: in half time one loop bar spans
+    two sequencer bars. Clean downbeats, Amen loops and the 4-bar realign
+    all count loop bars.
+- MIDI clock only. The analog clock input stays 2 PPQN; the internal clock
+  is unchanged.
+- Code: `lib/midicallback.h` (`midi_div_now`, `midi_bar_clock`),
+  `lib/globals.h` (`ecto_midi_clock_div`, `ecto_midi_half`),
+  `lib/sdcard_startup.h`, `lib/ectocore.h`. Model:
+  `dev/fork-sim/midiclock.py` (every meter and rate: the realign stays on a
+  step and a bar line; a switch lands on a bar line and restarts the loop).
+  The C port matches the model clock for clock in 192 cases.
+
 ## 0.17.1
 
 **Release `fx-v0.17.1`**: tested on the module and approved, 12 December
