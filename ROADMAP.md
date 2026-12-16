@@ -1,6 +1,6 @@
 # Ectocore fork: status and roadmap
 
-Status as of 15 December 2026, fork **0.21.0** on upstream core **8.1.0**,
+Status as of 15 December 2026, fork **0.21.1** on upstream core **8.1.0**,
 branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
@@ -15,7 +15,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
   repeat-type effects ran far too long at high BREAK settings, which 0.13.0
   changes. 0.9.0, 0.10.0 and the 0.11.0 OTT were also listened to with no
   bugs heard.
-- **Tags:** `fx-v0.13.3` (10 December 2026). **0.17.1 is tested on the
+- **Tags:** `fx-v0.13.3` (10 December 2026), `fx-v0.17.1`, `fx-v0.21.0` (16 December 2026). **0.17.1 is tested on the
   module and approved** (12 December 2026): everything from 0.14.0 to
   0.17.1 (clean downbeats, MIDI over the jack, the crash fixes, time
   signatures, whole-bar Amen loops, MODE effects before the limiter). It
@@ -67,6 +67,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.20.0 | Panel sample and bank changes on the next beat 1; AMEN odd-meter rebuild in groups of 2 and 3. **Rejected on the module** (knob too slow, loops too repetitive). |
 | 0.20.1 | 0.20.0 withdrawn; boot version slower (2 s per number, played twice). **Passed with 0.21.0.** |
 | 0.21.0 | AMEN in odd meters: every bar starts on a kick (the nearest kick slice), otherwise as 0.17.0. **Tested and passed on the module** (16 December 2026). |
+| 0.21.1 | Sample sets step 0: the `_cpu` debug build prints SD scan, read and bank-change times and free heap. Default build unchanged. |
 | 0.19.0 | Bank and sample over MIDI in one CC: CC 89 (banks 1-8) and CC 90 (banks 9-16), value = bank x 16 + sample, on the next beat 1. **Untested.** |
 | 0.18.1 | MIDI jack fixes: audio no longer silent with MIDI connected at power-on (clock stop now works under MIDI clock), the clock counts as stopped once the cable is out, and line noise while plugging is ignored. Fixed on the module (owner, 15 December 2026). |
 | 0.18.0 | Half and double time against the MIDI clock: SD card file `midi_clock-half` or `midi_clock-double` sets the default, MODE + MULT halves it and back on the next bar line. **Half time passed on the module** (16 December 2026); double time not reported. |

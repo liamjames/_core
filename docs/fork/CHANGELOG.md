@@ -5,6 +5,16 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.21.1
+
+- **Sample sets, step 0: measurements** (`docs/fork/SETS.md`). The `_cpu`
+  debug build (CI input `cpu_report`) now also prints two `[sd]` lines
+  every 2 s over USB serial: the power-on scan time for all `.info`
+  files, the time for one open and a 4 KB read (what one set's index file
+  would cost), the last and longest bank change, the detail arena in use
+  and its size, and free heap now and at its lowest. The default build is
+  unchanged.
+
 ## 0.21.0
 
 Tested on the module and passed (owner, 16 December 2026), with the

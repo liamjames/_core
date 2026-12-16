@@ -17,7 +17,12 @@
 // is over the blocks in which that effect was running, so comparing it with
 // "no BREAK effect" gives its cost. Muted blocks are not counted.
 //
-// RAM: about 0.7 KB. Off (the default), it compiles to nothing.
+// Since 0.21.1 it also prints two [sd] lines for the sample sets plan
+// (docs/fork/SETS.md step 0): the boot scan time, a 4 KB read, bank load
+// times, the detail arena and free heap.
+//
+// RAM: about 0.7 KB (plus 0.5 KB of read buffer at boot). Off (the
+// default), it compiles to nothing.
 
 #ifndef CPU_REPORT_H
 #define CPU_REPORT_H
@@ -169,6 +174,23 @@ void cpu_report_poll(void) {
       if (r->worst_fx & (1u << i)) printf(" %u", i);
     }
     printf("\n");
+    // sample sets step 0 (docs/fork/SETS.md): SD card and bank-load costs
+    printf("[sd] boot scan %lu ms for %u samples (%lu files rejected); one "
+           "open + %lu B read %lu us\n",
+           (unsigned long)(sd_report_scan_us / 1000),
+           (unsigned)total_number_samples, (unsigned long)sd_report_rejected,
+           (unsigned long)sd_report_probe_bytes,
+           (unsigned long)sd_report_probe_us);
+    printf("[sd] bank %lu resident, %lu loads; last load %lu ms, max %lu ms; "
+           "arena %lu/%lu B; free heap %lu B, min %lu B\n",
+           (unsigned long)(metadata_status.resident_bank + 1),
+           (unsigned long)metadata_status.generation,
+           (unsigned long)(metadata_status.transition_us / 1000),
+           (unsigned long)(metadata_status.maximum_transition_us / 1000),
+           (unsigned long)metadata_status.arena_used,
+           (unsigned long)metadata_status.arena_capacity,
+           (unsigned long)getFreeHeap(),
+           (unsigned long)metadata_status.minimum_free_heap);
     cpu_report_ready = false;
   }
   uint32_t now = time_us_32();

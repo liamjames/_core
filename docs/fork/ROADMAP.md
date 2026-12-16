@@ -295,6 +295,13 @@ start odds on the downbeat, and effects end at the barline.
       first step to a kick (model `amen7.py`, C checked against it).
 - [x] On the module: tested and passed (owner, 16 December 2026).
 
+## 0.21.1: sample sets step 0, measurements
+
+- [x] `[sd]` lines in the `_cpu` build: boot scan, 4 KB read, bank change
+      times, arena, free heap.
+- [ ] On the module: the owner captures the `[sd]` lines (PuTTY, 115200)
+      after switching banks a few times; record them in `docs/fork/SETS.md`.
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock

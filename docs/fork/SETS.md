@@ -113,12 +113,18 @@ bank1/ ... bank16/        (no sets/ folder: today's 16-bank behaviour,
 
 0. **Measure on the module** with a serial debug build: power-on scan time,
    bank load time (`metadata_status.transition_us`), free heap. These set
-   the arena budget and show what the index saves.
+   the arena budget and show what the index saves. Since 0.21.1 the `_cpu`
+   build prints these as `[sd]` lines (`lib/cpu_report.h`); results go in
+   "Measurements" below.
 1. **Index file + sets with a stop.** `sets/` layout, `index.bin` cache,
    CC 90 set select that stops briefly to load. Usable on its own.
 2. **Background set load + swap on the downbeat.**
 3. **Bank preload:** CC 89 to another bank and knob changes land on beat 1.
 4. **Sample manager export to sets.**
+
+## Measurements
+
+Not taken yet (0.21.1 `_cpu` build).
 
 ## Owner decisions (15 December 2026)
 

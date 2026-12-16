@@ -9,6 +9,13 @@
 #ifdef INCLUDE_ZEPTOCORE
 #include "midi_receive.h"
 #include "midi_channel_settings.h"
+#ifdef FORK_CPU_REPORT
+// Ectocore fork, sample sets step 0 (docs/fork/SETS.md): what the boot scan
+// costs on this card, and a 4 KB read as a stand-in for one set's index
+// file. Printed by lib/cpu_report.h. Debug builds only.
+uint32_t sd_report_scan_us = 0, sd_report_probe_us = 0;
+uint32_t sd_report_rejected = 0, sd_report_probe_bytes = 0;
+#endif
 void printStringWithDelay2(char *str) {
   int len = strlen(str);
   for (int i = 0; i < len; i++) {
@@ -735,7 +742,14 @@ void sdcard_startup() {
   // sleep_ms(3000);
 
 
+#ifdef FORK_CPU_REPORT
+  uint32_t sd_scan_t0 = time_us_32();
+#endif
   metadata_catalogue_scan();
+#ifdef FORK_CPU_REPORT
+  sd_report_scan_us = time_us_32() - sd_scan_t0;
+  sd_report_rejected = metadata_status.rejected_files;
+#endif
   banks_with_samples_num=0;total_number_samples=0;
   for (unsigned bi=0;bi<16;++bi) {
     if(banks[bi]->num_samples) {
@@ -746,6 +760,30 @@ void sdcard_startup() {
     }
   }
   if(banks_with_samples_num)sel_bank_cur=sel_bank_next=banks_with_samples[0];
+#ifdef FORK_CPU_REPORT
+  if (banks_with_samples_num) {
+    // one open and 4 KB read in 512-byte steps, as an index file would be
+    static FIL sd_probe;
+    static uint8_t sd_probe_buf[512];
+    unsigned pb = banks_with_samples[0];
+    char pname[32];
+    snprintf(pname, sizeof pname, "bank%u/%u.0.wav", pb + 1,
+             metadata_filename_index(pb, 0));
+    uint32_t t0 = time_us_32();
+    if (f_open(&sd_probe, pname, FA_READ) == FR_OK) {
+      for (int k = 0; k < 8; k++) {
+        UINT got = 0;
+        if (f_read(&sd_probe, sd_probe_buf, sizeof sd_probe_buf, &got) !=
+                FR_OK ||
+            got == 0)
+          break;
+        sd_report_probe_bytes += got;
+      }
+      f_close(&sd_probe);
+    }
+    sd_report_probe_us = time_us_32() - t0;
+  }
+#endif
 
 #ifdef INCLUDE_ECTOCORE
   // Try to restore last used bank and sample from flash
