@@ -1,4 +1,11 @@
 #include "start_tempo_settings.h"
+#ifdef FORK_CPU_REPORT
+// Ectocore fork, sample sets step 0 (docs/fork/SETS.md): what the boot scan
+// costs on this card, and a 4 KB read as a stand-in for one set's index
+// file. Printed by lib/cpu_report.h. Debug builds only.
+uint32_t sd_report_scan_us = 0, sd_report_probe_us = 0;
+uint32_t sd_report_rejected = 0, sd_report_probe_bytes = 0;
+#endif
 #ifdef INCLUDE_ECTOCORE
 #include "startup_playback_settings.h"
 #endif
@@ -9,13 +16,6 @@
 #ifdef INCLUDE_ZEPTOCORE
 #include "midi_receive.h"
 #include "midi_channel_settings.h"
-#ifdef FORK_CPU_REPORT
-// Ectocore fork, sample sets step 0 (docs/fork/SETS.md): what the boot scan
-// costs on this card, and a 4 KB read as a stand-in for one set's index
-// file. Printed by lib/cpu_report.h. Debug builds only.
-uint32_t sd_report_scan_us = 0, sd_report_probe_us = 0;
-uint32_t sd_report_rejected = 0, sd_report_probe_bytes = 0;
-#endif
 void printStringWithDelay2(char *str) {
   int len = strlen(str);
   for (int i = 0; i < len; i++) {
