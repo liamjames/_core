@@ -5,6 +5,25 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.20.1
+
+Owner listened to 0.20.0 (16 December 2026): none of its changes worked
+well. This version takes them back and slows the boot display.
+
+- **The SAMPLE knob switches at once again**, as up to 0.19.1. Waiting for
+  beat 1 made it feel slow, and you could no longer hear each sample while
+  turning before letting go. A knob change now also drops a CC 89/90
+  change still waiting for beat 1. CC 89/90 keep switching on beat 1.
+- **The AMEN odd-meter rebuild is withdrawn.** The loops in groups of 2
+  and 3 sounded too repetitive. AMEN is back to the 0.17.0 behaviour in
+  every meter (whole-bar loops, meter-aware shuffles). `amen5.py` stays
+  in `dev/fork-sim/` as a record. The 8/8 meter fix from 0.20.0 stays.
+- **Boot version display slower:** each number holds 2 s with a 0.7 s dark
+  gap (was 1.1 s and 0.25 s), and the whole version plays twice. A knob
+  display in the first second (knobs settling at boot) only pauses it. 0.20.1
+  shows yellow, yellow (MINOR 20), then one blue (PATCH 1), twice, in about
+  11 s.
+
 ## 0.20.0
 
 - **Knob sample and bank changes land on beat 1** (owner request). Turning

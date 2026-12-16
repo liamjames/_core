@@ -62,29 +62,8 @@
 //     always inside the bar. A beat is the bar's beat unit (an 1/8 in 7/8).
 // In 4/4 with 1/16 slices the moves and threshold classes are as in 0.8.0.
 //
-// Odd meters (0.20.0, owner request). When the bar is not 4/4, a beat is
-// whole slices and the sample has kick and snare tags, the knob from about
-// 10 o'clock (level AMEN_TURING_REBUILD_FROM) rebuilds every bar from the
-// sample instead of shuffling its 4/4 groove:
-//   - the bar's beats are split into groups of 2 and 3 (5 = 2+3, 7 = 2+2+3,
-//     6 = 3+3 or 2+2+2 ...): one split for every bar near 10 o'clock,
-//     further right each bar takes its own split, one by one;
-//   - each group starts with a hit, kick, snare, kick, snare ..., so beat 1
-//     is always a kick. Near 10 o'clock the hit is the sample's own kick or
-//     snare nearest that spot; further right, any of them;
-//   - the other steps are fills: near 10 o'clock the original slice, or
-//     the nearest untagged one when the original is a kick or snare (hits
-//     land only on group starts); further right, step by step, a random
-//     untagged slice (hats, ghosts);
-//   - at 10 o'clock the loop repeats exactly; further right, up to
-//     AMEN_TURING_REPICK_MAX fills per bar get a new slice at the start of
-//     each pass (less change per loop to the left, as asked). The
-//     attenuverter's mutations re-pick fills too.
-// 4/4 and samples without tags keep the behaviour above.
-//
-// RAM: 8 bytes per step for 256 steps (2 KB), plus the registers; 0.20.0
-// adds 1 byte per step and 2 per bar (320 bytes).
-// Model: dev/fork-sim/amen5.py (odd meters), amen4.py (amen3.py for 0.8.0).
+// RAM: 8 bytes per step for 256 steps (2 KB), plus the registers.
+// Model: dev/fork-sim/amen4.py (amen3.py for 0.8.0).
 
 #ifndef AMEN_TURING_LIB
 #define AMEN_TURING_LIB 1
@@ -121,11 +100,6 @@
 // shuffle moves (near): 0-1 swap within the half beat (twice as likely),
 // 2 one back, 3 one forward, 4 one beat away, 5 half a bar away, 6 two back
 #define AMEN_TURING_NEAR_KINDS 7
-// odd-meter rebuild (0.20.0): from this level (about 10 o'clock); fills
-// re-picked per bar per pass, fully right; bars with their own split
-#define AMEN_TURING_REBUILD_FROM 9
-#define AMEN_TURING_REPICK_MAX 2
-#define AMEN_TURING_BARS 32
 
 typedef struct {
   uint8_t thu[AMEN_TURING_STEPS];      // change threshold, uniform 0..255;
@@ -140,9 +114,6 @@ typedef struct {
   uint8_t kinc[AMEN_TURING_STEPS];     // (snare step) extra levels for each
                                        // earlier kick of the roll
   uint16_t reg[AMEN_TURING_BLOCKS];    // Turing register per 16 steps
-  uint8_t fsalt[AMEN_TURING_STEPS];    // odd meters: fill / hit pick salt
-  uint8_t gseed[AMEN_TURING_BARS];     // odd meters: bar's 2s-and-3s split
-  uint8_t gthr[AMEN_TURING_BARS];      // odd meters: when it takes its own
 } AmenTuring;
 
 static AmenTuring amen_turing;
@@ -158,7 +129,6 @@ static int32_t amen_turing_step_last = -1;
 static volatile uint16_t amen_turing_spb = 4;
 static volatile uint16_t amen_turing_unit = 0;
 static volatile uint8_t amen_turing_beats = 4;
-static volatile bool amen_turing_odd = false;  // the bar is not 4/4
 static uint16_t amen_turing_meter_st = 0;
 static int32_t amen_turing_meter_bar = 0;
 static uint8_t amen_turing_meter_unit = 0;
@@ -175,7 +145,7 @@ static inline uint32_t AmenTuring_gcd(uint32_t a, uint32_t b) {
 // Slices of `st` timer ticks (0: variable slices). Timer.
 void AmenTuring_meter(uint16_t st) {
   int32_t bar = break_bar_ticks();
-  // (the unit too: 8/8 is as long as 4/4)
+  // (the unit too: 8/8 is as long as 4/4; 0.20.0)
   if (st == amen_turing_meter_st && bar == amen_turing_meter_bar &&
       break_bar_unit == amen_turing_meter_unit)
     return;
@@ -186,7 +156,6 @@ void AmenTuring_meter(uint16_t st) {
   if (unit_note != 2 && unit_note != 8 && unit_note != 16) unit_note = 4;
   int32_t beat = 4 * BREAK_BAR_QUARTER / unit_note;
   amen_turing_beats = (uint8_t)(bar / beat);
-  amen_turing_odd = !(amen_turing_beats == 4 && unit_note == 4);
   if (st == 0) {
     amen_turing_unit = 0;
     amen_turing_spb = 0;
@@ -251,11 +220,6 @@ void AmenTuring_reroll(void) {
     t->kroll[i] =
         (uint8_t)random_integer_in_range(AMEN_TURING_KICK_FROM + 4, 26);
     t->kinc[i] = (uint8_t)random_integer_in_range(2, 4);
-    t->fsalt[i] = (uint8_t)random_integer_in_range(0, 255);
-  }
-  for (uint8_t b = 0; b < AMEN_TURING_BARS; b++) {
-    t->gseed[b] = (uint8_t)random_integer_in_range(0, 255);
-    t->gthr[b] = (uint8_t)random_integer_in_range(0, 255);
   }
 }
 
@@ -380,146 +344,12 @@ static inline uint16_t AmenTuring_target(uint16_t i, uint16_t k, uint8_t kind,
   }
 }
 
-// ---- odd-meter rebuild (0.20.0, dev/fork-sim/amen5.py) ----
-
-// tag predicates: 0 kick, 1 snare, 2 untagged
-static inline bool AmenTuring_is(uint8_t t, uint8_t what) {
-  if (what == 0) return t & AMEN_TURING_TYPE_KICK;
-  if (what == 1) return t & AMEN_TURING_TYPE_SNARE;
-  return t == 0;
-}
-
-// has something with the uniform byte u changed at level lv?
-static inline bool AmenTuring_rb_at(uint8_t u, uint8_t lv) {
-  return lv >= AMEN_TURING_REBUILD_FROM + 1 +
-                  ((uint16_t)u * (AMEN_TURING_LEVELS -
-                                  AMEN_TURING_REBUILD_FROM) >> 8);
-}
-
-// is the rebuild on for this sample? (the tag scan stops at the first
-// kick and snare, a few slices into a tagged break)
-static inline bool AmenTuring_rebuild_on(uint16_t n, const int8_t *types) {
-  if (!amen_turing_odd || amen_turing_spb == 0 || amen_turing_beats == 0 ||
-      types == NULL ||
-      amen_turing_level < AMEN_TURING_REBUILD_FROM)
-    return false;
-  uint8_t seen = 0;
-  for (uint16_t j = 0; j < n && seen != 3; j++)
-    seen |= AmenTuring_type(types, j, n);
-  return seen == 3;
-}
-
-// the nearest slice to i with tag `what`, looking back first; -1 if none
-static int32_t AmenTuring_nearest(const int8_t *types, uint16_t n, uint16_t i,
-                                  uint8_t what) {
-  for (uint16_t d = 0; d < n; d++) {
-    uint16_t a = AmenTuring_wrap((int32_t)i - d, n);
-    if (AmenTuring_is(AmenTuring_type(types, a, n), what)) return a;
-    uint16_t b = AmenTuring_wrap((int32_t)i + d, n);
-    if (AmenTuring_is(AmenTuring_type(types, b, n), what)) return b;
-  }
-  return -1;
-}
-
-// the slice with tag `what` at h/256 of the way through them; -1 if none
-static int32_t AmenTuring_pick(const int8_t *types, uint16_t n, uint8_t h,
-                               uint8_t what) {
-  uint16_t c = 0;
-  for (uint16_t j = 0; j < n; j++)
-    if (AmenTuring_is(AmenTuring_type(types, j, n), what)) c++;
-  if (c == 0) return -1;
-  uint16_t m = (uint16_t)(((uint32_t)h * c) >> 8);
-  for (uint16_t j = 0; j < n; j++) {
-    if (AmenTuring_is(AmenTuring_type(types, j, n), what)) {
-      if (m == 0) return j;
-      m--;
-    }
-  }
-  return -1;
-}
-
-// a stable 8-bit pick for step k
-static inline uint8_t AmenTuring_h8(uint16_t k) {
-  uint16_t r = amen_turing.reg[(k / 16) % AMEN_TURING_BLOCKS];
-  uint8_t s = k % 16;
-  if (s) r = (uint16_t)((r << s) | (r >> (16 - s)));
-  return (uint8_t)((r >> 8) ^ amen_turing.fsalt[k] ^ (uint8_t)(k * 151u));
-}
-
-// rebuild roles
-#define AMEN_TURING_RB_KICK 0
-#define AMEN_TURING_RB_SNARE 1
-#define AMEN_TURING_RB_FILL 2  // a new fill
-#define AMEN_TURING_RB_ORIG 3  // the original slice
-
-// The slice for loop step i (in the loop, before any wrap by n) and its
-// role. Bars split into groups of 2 and 3 beats from an 8-bit seed.
-static uint16_t AmenTuring_rebuild(uint16_t i, uint16_t n, const int8_t *types,
-                                   uint8_t *role) {
-  uint8_t lv = amen_turing_level;
-  uint16_t spb = amen_turing_spb;
-  uint8_t beats = amen_turing_beats;
-  uint16_t bar = spb * beats;
-  uint16_t b = i / bar, q = i % bar;
-  uint16_t k = i % AMEN_TURING_STEPS;
-  uint16_t in = i % n;
-  uint8_t bb = (uint8_t)(b % AMEN_TURING_BARS);
-  uint8_t seed = AmenTuring_rb_at(amen_turing.gthr[bb], lv)
-                     ? amen_turing.gseed[bb]
-                     : amen_turing.gseed[0];
-  // walk the groups of this bar
-  uint8_t rem = beats, start = 0, g = 0, bit = 0;
-  while (rem) {
-    uint8_t size;
-    if (beats <= 3) {
-      size = beats;
-    } else {
-      bool ok2 = rem == 2 || rem >= 4;
-      bool ok3 = rem == 3 || rem >= 5;
-      if (ok2 && ok3)
-        size = ((seed >> (bit % 8)) & 1) ? 3 : 2;
-      else
-        size = ok2 ? 2 : 3;
-      bit++;
-    }
-    if (q == (uint16_t)start * spb) {
-      uint8_t what = (g % 2 == 0) ? 0 : 1;
-      int32_t j = AmenTuring_rb_at(amen_turing.thu[k], lv)
-                      ? AmenTuring_pick(types, n, AmenTuring_h8(k), what)
-                      : AmenTuring_nearest(types, n, in, what);
-      *role = what == 0 ? AMEN_TURING_RB_KICK : AMEN_TURING_RB_SNARE;
-      return j >= 0 ? (uint16_t)j : in;
-    }
-    start += size;
-    rem -= size;
-    g++;
-  }
-  if (AmenTuring_rb_at(amen_turing.thu[k], lv)) {
-    int32_t j = AmenTuring_pick(types, n, AmenTuring_h8(k), 2);
-    if (j >= 0) {
-      *role = AMEN_TURING_RB_FILL;
-      return (uint16_t)j;
-    }
-  }
-  if (AmenTuring_type(types, in, n) == 0) {
-    *role = AMEN_TURING_RB_ORIG;
-    return in;
-  }
-  int32_t j = AmenTuring_nearest(types, n, in, 2);
-  *role = AMEN_TURING_RB_FILL;
-  return j >= 0 ? (uint16_t)j : in;
-}
-
 // The slice to play for loop step `step` of a sample with n slices; `types`
 // is the sample's slice_type array (may be NULL).
 uint16_t AmenTuring_slice(int32_t step, uint16_t n, const int8_t *types) {
   if (n == 0) return 0;
   uint16_t loop = AmenTuring_loop(n);
   uint16_t i = AmenTuring_wrap(step, loop);
-  if (AmenTuring_rebuild_on(n, types)) {
-    uint8_t role;
-    return AmenTuring_rebuild(i, n, types, &role);
-  }
   if (i >= n) i %= n;  // a bar longer than the sample: start it again
   uint16_t k = i % AMEN_TURING_STEPS;
   int32_t kick = AmenTuring_kick(i, n, types);
@@ -547,42 +377,14 @@ uint16_t AmenTuring_slice(int32_t step, uint16_t n, const int8_t *types) {
 // For the LED preview: what loop step i does at the current level.
 uint8_t AmenTuring_show(uint16_t i, uint16_t n, const int8_t *types) {
   if (n == 0) return AMEN_TURING_SAME;
-  if (AmenTuring_rebuild_on(n, types)) {
-    // odd meters: hits red, new fills orange, original fills dim
-    uint8_t role;
-    AmenTuring_rebuild(AmenTuring_wrap(i, AmenTuring_loop(n)), n, types,
-                       &role);
-    if (role <= AMEN_TURING_RB_SNARE) return AMEN_TURING_KICK;
-    return role == AMEN_TURING_RB_FILL ? AMEN_TURING_NEAR : AMEN_TURING_SAME;
-  }
   i = AmenTuring_wrap(i, n);
   if (AmenTuring_kick(i, n, types) >= 0) return AMEN_TURING_KICK;
   return AmenTuring_kind(i, AmenTuring_type(types, i, n));
 }
 
-// Odd meters: one fill that has a new slice at this level gets another.
-static void AmenTuring_repick_one(uint16_t n, const int8_t *types) {
-  uint16_t loop = AmenTuring_loop(n);
-  for (uint8_t tries = 0; tries < 8; tries++) {
-    uint16_t i = (uint16_t)random_integer_in_range(0, loop - 1);
-    uint8_t role;
-    AmenTuring_rebuild(i, n, types, &role);
-    if (role < AMEN_TURING_RB_FILL) continue;
-    uint16_t k = i % AMEN_TURING_STEPS;
-    if (!AmenTuring_rb_at(amen_turing.thu[k], amen_turing_level)) continue;
-    amen_turing.fsalt[k] = (uint8_t)random_integer_in_range(0, 255);
-    return;
-  }
-}
-
 // One mutation: a step that is changed at the current level (kick
-// insertion aside) gets a new shuffle move or a new jump target; in odd
-// meters a fill gets a new slice.
+// insertion aside) gets a new shuffle move or a new jump target.
 static void AmenTuring_mutate_one(uint16_t n, const int8_t *types) {
-  if (AmenTuring_rebuild_on(n, types)) {
-    AmenTuring_repick_one(n, types);
-    return;
-  }
   uint16_t steps = n < AMEN_TURING_STEPS ? n : AMEN_TURING_STEPS;
   for (uint8_t tries = 0; tries < 8; tries++) {
     uint16_t k = (uint16_t)random_integer_in_range(0, steps - 1);
@@ -610,15 +412,6 @@ void AmenTuring_step(int32_t step, uint16_t n, const int8_t *types) {
   bool pass = i == 0 && amen_turing_step_last != 0;
   amen_turing_step_last = i;
   if (!pass || amen_turing_level == 0) return;
-  if (AmenTuring_rebuild_on(n, types)) {
-    // odd meters: more fills change each pass further right
-    uint16_t spb = amen_turing_spb;
-    uint16_t bars = AmenTuring_loop(n) / (spb * amen_turing_beats);
-    uint16_t r = (uint16_t)(amen_turing_level - AMEN_TURING_REBUILD_FROM) *
-                 AMEN_TURING_REPICK_MAX * bars /
-                 (AMEN_TURING_LEVELS - AMEN_TURING_REBUILD_FROM);
-    for (uint16_t j = 0; j < r; j++) AmenTuring_repick_one(n, types);
-  }
   uint16_t m = amen_turing_mutation;
   while (m > 0) {
     uint16_t c = m > 100 ? 100 : m;

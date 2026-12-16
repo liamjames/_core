@@ -1,3 +1,6 @@
+# WITHDRAWN in 0.20.1: the owner found these loops too repetitive on the
+# module. Kept as a record; the firmware no longer has the rebuild.
+#
 # Model of the Amen knob's odd-meter rebuild (fork 0.20.0), on top of
 # amen4.py (0.17.0). Owner request, 15 December 2026: "the Amen knob needs
 # to create better grooves for interesting time signatures ... reconstruct

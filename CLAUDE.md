@@ -90,7 +90,7 @@ the production Ectocore builds:
 - USB PID `0x1837`. With MIDI on, the default build prints over UART only;
   the `_cpu` and `_clk` debug builds print over USB serial (and leave MIDI
   out), so use one of those to read `printf` output on a PC.
-- At boot the fork version shows on the ring (0.19.1 layout): MAJOR, MINOR and PATCH in turn, about a second each, in red, green and blue (a 0 is skipped), counted on every other ring LED: yellow = 10, white = 5, each LED in the number's colour = 1.
+- At boot the fork version shows on the ring (0.19.1 layout): MAJOR, MINOR and PATCH in turn, two seconds each and the whole version twice (0.20.1), in red, green and blue (a 0 is skipped), counted on every other ring LED: yellow = 10, white = 5, each LED in the number's colour = 1.
   The owner's ring is hard to read, so displays use gaps between lit LEDs
   and colours rather than long counts. The version is also printed over
   serial (for example `[ectocore] fork fx-v0.19.1`).
@@ -112,7 +112,7 @@ files; fork headers say "Ectocore fork" at the top.
 | `lib/break_rhythm.h` | Rhythmic edits (BREAK 9, replaces autopan) |
 | `lib/retrig_extreme.h` | Extreme retrigger bursts on tight slices (BREAK 13, 14) |
 | `lib/comb.h` | Comb (BREAK 6), kept as it is |
-| `lib/amen_turing.h` | The Amen knob: full-length Turing-style slice loops, kick insertion, shuffles, mutation rate on the attenuverter; in odd meters (0.20.0) bars rebuilt from kicks and snares in groups of 2 and 3 |
+| `lib/amen_turing.h` | The Amen knob: full-length Turing-style slice loops, kick insertion, shuffles, mutation rate on the attenuverter |
 | `lib/slice_fade.h` | 0.7–1.5 ms fades on slice jumps, so attacks survive |
 | `lib/ott.h` | Two-band upward compressor (on since 0.11.1) |
 | `lib/output_limiter.h` | Analog-style limiter at the end of the chain |

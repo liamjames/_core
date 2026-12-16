@@ -1,6 +1,6 @@
 # Ectocore fork: status and roadmap
 
-Status as of 15 December 2026, fork **0.20.0** on upstream core **8.1.0**,
+Status as of 15 December 2026, fork **0.20.1** on upstream core **8.1.0**,
 branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
@@ -62,7 +62,8 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.11.1 | OTT on by default after a listen on the module. |
 | 0.12.0 | Fork version on the boot LEDs, CPU headroom report build, release workflow for `fx-v*` tags. **Tested on the module.** |
 | 0.19.1 | Boot version display readable on the module: red/green/blue phases for MAJOR/MINOR/PATCH, beads on every other LED (yellow 10, white 5, colour 1). **Untested.** |
-| 0.20.0 | Panel sample and bank changes land on the next beat 1. AMEN in odd meters rebuilds bars from the sample's kicks and snares in groups of 2 and 3, with fills that loosen to the right. **Untested** (with 0.19.1). |
+| 0.20.0 | Panel sample and bank changes on the next beat 1; AMEN odd-meter rebuild in groups of 2 and 3. **Rejected on the module** (knob too slow, loops too repetitive). |
+| 0.20.1 | 0.20.0 withdrawn; boot version slower (2 s per number, played twice). **Untested.** |
 | 0.19.0 | Bank and sample over MIDI in one CC: CC 89 (banks 1-8) and CC 90 (banks 9-16), value = bank x 16 + sample, on the next beat 1. **Untested.** |
 | 0.18.1 | MIDI jack fixes: audio no longer silent with MIDI connected at power-on (clock stop now works under MIDI clock), the clock counts as stopped once the cable is out, and line noise while plugging is ignored. Fixed on the module (owner, 15 December 2026). |
 | 0.18.0 | Half and double time against the MIDI clock: SD card file `midi_clock-half` or `midi_clock-double` sets the default, MODE + MULT halves it and back on the next bar line. **Untested.** |
@@ -81,9 +82,9 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 
 From [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
 
-0. **Try 0.20.0:** the boot version display (0.19.1); SAMPLE knob and
-   CC 89/90 changes landing on beat 1; the Amen knob past 10 o'clock in
-   5/4 and 7/8; half and double time (the SD card file and MODE + MULT).
+0. **Try 0.20.1:** the slower boot version display; CC 89/90 changes
+   landing on beat 1; half and double time (the SD card file and MODE +
+   MULT).
 0. **Listen to 0.14.0** (clean downbeats) under the external clock: downbeats
    mostly dry, nothing cut harshly at the barline.
 1. **Record the CPU budget (0.12.0).** Run the `_cpu` build at 180 BPM with
@@ -113,7 +114,9 @@ In order:
    `docs/fork/REVIEW.md`. Fix in PATCH releases.
 4. **Planned (owner requests, 15 December 2026)**, details in
    [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
-   - done in 0.20.0: knob changes on the downbeat, AMEN odd-meter grooves;
+   - AMEN grooves for odd time signatures: a new approach after the
+     0.20.0 rebuild was too repetitive (knob changes on the downbeat were
+     tried and dropped);
    - one-shot samples an effect can play in place of a slice (decision
      pending);
    - sample sets: CC 90 picks one of up to 128 sets of 8 banks, loaded in

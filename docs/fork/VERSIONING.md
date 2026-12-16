@@ -64,8 +64,10 @@ The module shows its fork version on the ring at boot, once startup is
 done (since 0.12.0; this layout since 0.19.1, so it can be read on a ring
 that is hard to see):
 
-- **MAJOR, MINOR, PATCH in turn,** about a second each with a short dark
-  gap, in **red, green and blue**. A number that is 0 is skipped; the
+- **MAJOR, MINOR, PATCH in turn,** two seconds each with a dark gap, in
+  **red, green and blue**, and the whole version plays twice (0.20.1; at
+  0.19.1 it was a second each, too fast to read). A knob display in the
+  first second only pauses it. A number that is 0 is skipped; the
   colour says which number is showing.
 - **Beads on every other LED**, from the first slice's LED, so lit LEDs
   never touch: a **yellow** LED is 10, a **white** LED is 5, and each LED in

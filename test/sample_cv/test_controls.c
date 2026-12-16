@@ -26,7 +26,6 @@ static uint8_t sel_bank_cur, sel_bank_next_new, sel_sample_cur,
     sel_sample_next_new;
 static int debounce_file_change, mode_held_duration, mode_chaos_trembler;
 static bool dont_wait, fil_current_change, sync_using_sdcard, bank_held;
-static bool select_from_cv;  // fork 0.20.0: CV changes skip the beat-1 wait
 static int gpio_btn_taptempo_val = 1;
 typedef struct {
   bool fx_active[1];
@@ -104,8 +103,7 @@ int main(void) {
   cv(683);  // Note 20 maps to the same sample; no retrigger.
   assert(sel_sample_next_new == 4 && debounce_file_change == 0 && !dont_wait);
   cv(521);
-  assert(sel_sample_next_new == 1 && debounce_file_change == 1 && dont_wait &&
-         select_from_cv);
+  assert(sel_sample_next_new == 1 && debounce_file_change == 1 && dont_wait);
   cv(503);
   assert(sel_sample_next_new == 7);
   global_sample_cv_bipolar = false;

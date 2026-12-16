@@ -56,8 +56,9 @@ void ws2812_mode_color(WS2812 *ws2812) {
 }
 
 // Ectocore fork: show the fork version on the LEDs once at boot (0.12.0;
-// readable layout since 0.19.1). MAJOR, MINOR and PATCH play in turn, about
-// a second each, in red, green and blue; a number that is 0 is skipped (the
+// readable layout since 0.19.1). MAJOR, MINOR and PATCH play in turn, two
+// seconds each with a dark gap, in red, green and blue, and the whole
+// version plays twice (0.20.1); a number that is 0 is skipped (the
 // colour says which number is showing). Each number is counted in beads on
 // every other ring LED, so there is always a gap between lit LEDs: a yellow
 // LED is 10, a white LED is 5, and each LED in the number's own colour is 1.
@@ -65,8 +66,13 @@ void ws2812_mode_color(WS2812 *ws2812) {
 // Up to 39 fits in the 8 beads. Turning a knob ends the display early. The
 // version is also printed over serial. The sysex version is not touched
 // (the web tool checks it).
-#define FORK_VERSION_PHASE_US 1100000  // each number
-#define FORK_VERSION_GAP_US 250000     // dark between numbers
+// 0.20.1: slower (the owner found 1.1 s too fast to read) and played twice
+#define FORK_VERSION_PHASE_US 2000000  // each number
+#define FORK_VERSION_GAP_US 700000     // dark between numbers
+#define FORK_VERSION_PASSES 2          // the whole version, this many times
+// a knob display in the first second (knobs settling at boot) only pauses
+// the version; after that it ends it
+#define FORK_VERSION_GRACE_US 1000000
 uint32_t fork_version_start = 0;
 bool fork_version_showing = false;
 uint8_t fork_version_phase = 255;  // the phase now drawn (255 = none)
@@ -116,14 +122,19 @@ bool fork_version_hold(WS2812 *ws2812) {
   uint8_t which[3], count = 0;
   for (uint8_t i = 0; i < 3; i++)
     if (fork_version_numbers[i] > 0) which[count++] = i;
+  if (count == 0) {
+    fork_version_showing = false;
+    return false;
+  }
   uint32_t t = time_us_32() - fork_version_start;
   uint32_t step = FORK_VERSION_PHASE_US + FORK_VERSION_GAP_US;
   uint32_t k = t / step;
-  if (k >= count) {
+  if (k >= (uint32_t)count * FORK_VERSION_PASSES) {
     fork_version_showing = false;
     return false;
   }
   // phase k: the number, then a short dark gap (phase + 3)
+  k %= count;
   uint8_t phase = (t % step) < FORK_VERSION_PHASE_US ? (uint8_t)k
                                                      : (uint8_t)(k + 3);
   if (phase != fork_version_phase) {
@@ -648,8 +659,6 @@ void gpio_callback(uint gpio, uint32_t events) {
 }
 
 bool dont_wait = false;
-// fork 0.20.0: the pending sample change came from the SAMPLE CV
-bool select_from_cv = false;
 #if SEEK_CLOCK_LATENCY
 // Test-only pulse generator: same GPIO callback as CV input, no host/USB time
 // in the latency measurement. No sleeps or SD logging in this path.
@@ -1145,7 +1154,6 @@ void __not_in_flash_func(input_handling)() {
           if (sel_sample_cur != sel_sample_next_new) {
             debounce_file_change = 1;
             dont_wait = true;
-            select_from_cv = true;  // CV changes are not held for beat 1
           }
         }
       }
@@ -1172,28 +1180,17 @@ void __not_in_flash_func(input_handling)() {
             !tunnel_hold &&
             (sel_sample_next_new != sel_sample_cur ||
              sel_bank_cur != sel_bank_next_new)) {
-          if (!select_from_cv && !playback_stopped && !do_restart_playback) {
-            // fork 0.20.0: a knob or BANK change waits for the next beat 1
-            // and lands there with the slice that starts the bar (the CC
-            // 89/90 path in main.c), instead of cutting the sample now
-            ecto_select_pending =
-                (int16_t)((sel_bank_next_new << 8) | sel_sample_next_new);
-          } else {
-            ecto_select_pending = -1;
-            sel_sample_next = sel_sample_next_new;
-            sel_bank_next = sel_bank_next_new;
-            // printf("[ectocore] switch bank/sample %d/%d\n", sel_bank_next,
-            //        sel_sample_next);
-            fil_current_change = true;
-          }
-          debounce_file_switching = current_time;
-        } else if (debounce_file_change == 0 && !tunnel_hold &&
-                   sel_sample_next_new == sel_sample_cur &&
-                   sel_bank_next_new == sel_bank_cur) {
-          // turned back to what is playing before beat 1: nothing to change
+          // the knob switches at once (0.20.0 waited for beat 1; the
+          // owner preferred hearing each sample while turning, 0.20.1). A
+          // knob change drops a CC 89/90 change still waiting for beat 1.
           ecto_select_pending = -1;
+          sel_sample_next = sel_sample_next_new;
+          sel_bank_next = sel_bank_next_new;
+          // printf("[ectocore] switch bank/sample %d/%d\n", sel_bank_next,
+          //        sel_sample_next);
+          fil_current_change = true;
+          debounce_file_switching = current_time;
         }
-        if (debounce_file_change == 0) select_from_cv = false;
       }
     }
 
@@ -2136,7 +2133,12 @@ void __not_in_flash_func(input_handling)() {
     // updating the leds
     if (debounce_ws2812_set_wheel > 0) {
       debounce_ws2812_set_wheel--;
-      fork_version_showing = false;  // a knob display ends the version
+      // a knob display ends the version, except while knobs settle at boot
+      if (fork_version_showing &&
+          time_us_32() - fork_version_start > FORK_VERSION_GRACE_US) {
+        fork_version_showing = false;
+      }
+      fork_version_phase = 255;  // redraw the version if it carries on
     } else if (fork_version_hold(ws2812)) {
       // the boot version display stays up (0.12.0)
     } else {

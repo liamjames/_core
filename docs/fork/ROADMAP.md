@@ -277,11 +277,15 @@ start odds on the downbeat, and effects end at the barline.
       CC 89/90 path); CV and stopped playback switch at once.
 - [x] AMEN rebuild in odd meters from 10 o'clock: 2s and 3s, kick/snare
       group starts, fills; model `amen5.py`, C checked against it.
-- [ ] On the module: in 5/4 and 7/8 the Amen knob past 10 o'clock keeps a
-      kick on every beat 1 and groups of 2 and 3; turning right frees the
-      fills; 4/4 sounds as in 0.19.x.
-- [ ] On the module: a SAMPLE knob turn lands on the next beat 1 with no
-      cut-out; another bank lands soon after beat 1.
+- [x] Owner listen (16 December 2026): both rejected. The knob felt
+      slow and you could not audition samples; the AMEN loops were too
+      repetitive. Withdrawn in 0.20.1.
+
+## 0.20.1: 0.20.0 withdrawn, slower boot display
+
+- [x] SAMPLE knob switches at once again; AMEN odd-meter rebuild removed.
+- [x] Boot version: 2 s per number, 0.7 s gaps, played twice.
+- [ ] On the module: the version reads as yellow, yellow, then blue.
 
 ## 1.0.0: hardware-verified
 
@@ -295,13 +299,17 @@ start odds on the downbeat, and effects end at the barline.
 
 ## Planned (owner requests, 15 December 2026)
 
-- [x] **Seamless bank and sample changes from the knobs** (0.20.0; a new
-      bank still loads after the barline, see sample sets). Turning SAMPLE
+- [ ] ~~**Seamless bank and sample changes from the knobs**~~: tried in
+      0.20.0, rejected by the owner (the knob must respond at once so
+      samples can be auditioned while turning). Not planned. Turning SAMPLE
       (or BANK + SAMPLE) cuts the playing sample off. Switch on the next
       downbeat instead, the way CC 89/90 do since 0.19.0: in the same bank
       the new sample starts on beat 1; another bank should load before the
       barline so it lands there too.
-- [x] **AMEN grooves for odd time signatures** (0.20.0). From about 10 o'clock,
+- [ ] **AMEN grooves for odd time signatures.** The 0.20.0 rebuild (kicks
+      and snares in groups of 2 and 3) was too repetitive and is
+      withdrawn. A new approach is proposed to the owner (16 December
+      2026). From about 10 o'clock,
       rebuild the loop from the sample's own kicks and snares placed in
       groups of 2s and 3s that add up to the bar (5/4 = 2+3, 7/8 = 2+2+3),
       and fill the gaps with other slices. Towards the left: closer to the
