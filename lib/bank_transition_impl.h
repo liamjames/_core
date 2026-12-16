@@ -6,6 +6,9 @@ static struct {
     uint8_t bank, sample, previous_bank, previous_sample;
     uint8_t variant;
     bool owned, rollback, previous_valid, silent, exhausted, changed_phase, replay;
+#ifdef INCLUDE_ECTOCORE
+    int16_t set;  // a sample set to enter first (lib/fork_sets.h), or -1
+#endif
     unsigned stage;
     uint32_t started, load_started;
     int32_t phase[2], next_phase, beat;
@@ -48,15 +51,32 @@ static void bank_transition_service(void) {
     }
     bool request=fil_current_change && metadata_selection_valid(sel_bank_next,sel_sample_next);
     if(state==BANK_IDLE) {
-        if(!request || (metadata_ready(sel_bank_next)&&fil_is_open))return;
+#ifdef INCLUDE_ECTOCORE
+        // a sample set change (CC 90 with sets/ on the card)
+        int16_t set=fork_set_request;
+        if(set>=0 && (!fork_sets_on || set==fork_set_cur)) {fork_set_request=-1;set=-1;}
+        if(set<0 &&
+#else
+        if(
+#endif
+           (!request || (metadata_ready(sel_bank_next)&&fil_is_open)))return;
         memset(&bank_job,0,sizeof bank_job);
         bank_job.bank=sel_bank_next;bank_job.sample=sel_sample_next;
+#ifdef INCLUDE_ECTOCORE
+        bank_job.set=set;fork_set_request=-1;
+        if(set>=0) {bank_job.bank=sel_bank_cur;bank_job.sample=sel_sample_cur;}
+#endif
         bank_job.started=time_us_32();bank_state(BANK_REQUESTED);
         fil_current_change=false;
         return;
     }
     // Accept the latest selection, including same-bank requests while loading.
+    // (A sample set change finishes first; a request then follows it.)
+#ifdef INCLUDE_ECTOCORE
+    if(request && bank_job.set<0) {
+#else
     if(request) {
+#endif
         fil_current_change=false;
         if(bank_job.rollback)bank_job.replay=true;
         bool changed=sel_bank_next!=bank_job.bank;
@@ -102,6 +122,19 @@ static void bank_transition_service(void) {
             bank_job.stage=1;return;
         }
         if(bank_job.stage==1) {
+#ifdef INCLUDE_ECTOCORE
+            if(!bank_job.rollback && bank_job.set>=0) {
+                // enter the set and read its catalogue, then load its first
+                // bank; it starts from the top (owner decision: bank 1,
+                // sample 1). No rollback across sets once it is entered.
+                // on failure the playing set is back; the rollback reloads its
+                // bank and the commit prepares its seek maps again (set>=0)
+                if(!fork_set_load((uint8_t)bank_job.set)) {bank_fail();return;}
+                bank_job.bank=bank=banks_with_samples[0];bank_job.sample=0;
+                sel_bank_next=bank_job.bank;sel_sample_next=0;
+                bank_job.silent=true;bank_job.previous_valid=false;
+            }
+#endif
             bank_job.load_started=time_us_32();
             if(!metadata_load_begin(bank,bank_job.load_started)) {bank_fail();return;}
             bank_job.stage=2;return;
@@ -119,6 +152,16 @@ static void bank_transition_service(void) {
         }
         char name[32];
         format_sample_filename(name,bank,sample,bank_job.variant*2);
+#ifdef INCLUDE_ECTOCORE
+        if(bank_job.set>=0) {
+            // the new set's seek maps (its .core_seek), as at power-on
+            uint32_t t0=time_us_32();
+            sd_card_t *card=sd_get_by_num(0);
+            FRESULT fr=seek_maps_prepare(&card->state.fatfs,card->state.CID,card->state.sectors,name);
+            if(fr==FR_DISK_ERR) {seek_maps_unmount();f_unmount(card->pcName);run_mount();}
+            fork_set_prepare_us=time_us_32()-t0;bank_job.set=-1;
+        }
+#endif
         if(audio_file_open(name)!=FR_OK) {metadata_status.last_error=META_AUDIO;bank_fail();return;}
         // All readers are excluded until file, pointers, selection and phase
         // have been published together by releasing filesystem ownership.

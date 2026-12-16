@@ -29,6 +29,17 @@ typedef struct {
 extern volatile MetadataStatus metadata_status;
 
 bool metadata_catalogue_scan(void);
+#ifdef INCLUDE_ECTOCORE
+// Ectocore fork, sample sets (docs/fork/SETS.md): with the index on, the
+// scan first reads `index.bin` in the current directory (one per set) and
+// trusts it while the bank folders' listing (names, sizes, dates) is
+// unchanged; otherwise it scans the .info files and rewrites the index.
+extern bool metadata_index_enabled;
+typedef struct {
+    uint32_t loaded, written, listing_us, read_us, scan_us, records;
+} MetadataIndexStats;
+extern MetadataIndexStats metadata_index_stats;
+#endif
 void metadata_catalogue_destroy(void);
 bool metadata_reserve(void);
 bool metadata_ready(unsigned bank);

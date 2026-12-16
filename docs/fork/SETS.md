@@ -1,4 +1,6 @@
-# Sample sets: scope (planned, not built)
+# Sample sets: scope and progress
+
+Step 1 is built in 0.22.0 (untested on the module); steps 2–4 are planned.
 
 Owner request, 15 December 2026: more than 16 banks on one card. **CC 90
 picks a set of 8 banks** (up to 128 sets). **CC 89 picks a bank (1–8) and a
@@ -118,6 +120,11 @@ bank1/ ... bank16/        (no sets/ folder: today's 16-bank behaviour,
    "Measurements" below.
 1. **Index file + sets with a stop.** `sets/` layout, `index.bin` cache,
    CC 90 set select that stops briefly to load. Usable on its own.
+   **Built in 0.22.0** (`lib/fork_sets.h`, `lib/bank_metadata.c`,
+   `lib/bank_transition_impl.h`). Instead of set-aware paths, the set's
+   folder becomes the current directory, so every relative path is the
+   set's. The index's staleness check is a fingerprint of the bank
+   folders' listings rather than per-record repair.
 2. **Background set load + swap on the downbeat.**
 3. **Bank preload:** CC 89 to another bank and knob changes land on beat 1.
 4. **Sample manager export to sets.**

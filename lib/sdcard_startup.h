@@ -745,6 +745,9 @@ void sdcard_startup() {
 #ifdef FORK_CPU_REPORT
   uint32_t sd_scan_t0 = time_us_32();
 #endif
+#ifdef INCLUDE_ECTOCORE
+  fork_sets_detect();  // a sets/ folder: enter set 1 (lib/fork_sets.h)
+#endif
   metadata_catalogue_scan();
 #ifdef FORK_CPU_REPORT
   sd_report_scan_us = time_us_32() - sd_scan_t0;

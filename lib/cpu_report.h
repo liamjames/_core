@@ -191,6 +191,21 @@ void cpu_report_poll(void) {
            (unsigned long)metadata_status.arena_capacity,
            (unsigned long)getFreeHeap(),
            (unsigned long)metadata_status.minimum_free_heap);
+#ifdef INCLUDE_ECTOCORE
+    // sample sets (0.22.0): the set, its catalogue index and set changes
+    printf("[sd] sets %s, set %u; index: listing %lu ms, read %lu ms, "
+           "file scan %lu ms, %lu loaded, %lu written; %lu set changes, last "
+           "%lu ms + seek maps %lu ms\n",
+           fork_sets_on ? "on" : "off", (unsigned)fork_set_cur + 1,
+           (unsigned long)(metadata_index_stats.listing_us / 1000),
+           (unsigned long)(metadata_index_stats.read_us / 1000),
+           (unsigned long)(metadata_index_stats.scan_us / 1000),
+           (unsigned long)metadata_index_stats.loaded,
+           (unsigned long)metadata_index_stats.written,
+           (unsigned long)fork_set_switches,
+           (unsigned long)(fork_set_switch_us / 1000),
+           (unsigned long)(fork_set_prepare_us / 1000));
+#endif
     cpu_report_ready = false;
   }
   uint32_t now = time_us_32();

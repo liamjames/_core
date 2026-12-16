@@ -172,7 +172,19 @@ void metadata_catalogue_destroy(void) {
     }
     metadata_status.arena_capacity=0;
 }
+#ifdef INCLUDE_ECTOCORE
+static bool metadata_scan_files(void);
+static bool index_try(void);
+#endif
 bool metadata_catalogue_scan(void) {
+#ifdef INCLUDE_ECTOCORE
+    if(metadata_index_enabled)return index_try();
+#endif
+#ifdef INCLUDE_ECTOCORE
+    return metadata_scan_files();
+}
+static bool metadata_scan_files(void) {
+#endif
     metadata_catalogue_destroy();bool ok=true;
     for(unsigned b=0;b<16;++b) {
         unsigned count=0;uint16_t slots=0;size_t bytes=0;
@@ -298,3 +310,155 @@ void metadata_publish(void) {
     metadata_status.resident_bank=loader.bank;metadata_status.generation=g;
     metadata_status.arena_used=used;metadata_status.loading_bank=16;
 }
+
+#ifdef INCLUDE_ECTOCORE
+// ---- Ectocore fork: one catalogue index per sample set (SETS.md) ----
+// index.bin: a 16-byte header (magic, listing fingerprint, record count,
+// record checksum), then one 32-byte record per sample, sorted by bank and
+// slot. 128 samples (one set of 8 full banks) is 4,112 bytes.
+bool metadata_index_enabled=false;
+MetadataIndexStats metadata_index_stats;
+#define INDEX_MAGIC 0x31495345u  /* "ESI1" */
+#define INDEX_NAME "index.bin"
+#define INDEX_RECORD 32u
+#ifndef METADATA_NOW_US
+#include "pico/time.h"
+#define METADATA_NOW_US() time_us_32()
+#endif
+static DIR index_dir;
+static FILINFO index_info;
+static void put32(uint8_t *p,uint32_t x) {p[0]=x;p[1]=x>>8;p[2]=x>>16;p[3]=x>>24;}
+static uint32_t fnv(uint32_t h,const uint8_t *p,unsigned n) {
+    while(n--)h=(h^*p++)*16777619u;
+    return h;
+}
+// A fingerprint of the bank folders' listings: every entry's name, size,
+// date and time. A sample copied, replaced or removed changes it.
+static bool index_listing(uint32_t *out) {
+    uint32_t h=2166136261u;
+    for(unsigned b=1;b<=16;++b) {
+        char name[8];snprintf(name,sizeof name,"bank%u",b);
+        uint8_t mark[2]={0xB0,(uint8_t)b};h=fnv(h,mark,2);
+        FRESULT r=f_opendir(&index_dir,name);
+        if(r==FR_NO_PATH||r==FR_NO_FILE)continue;
+        if(r!=FR_OK)return false;
+        for(;;) {
+            r=f_readdir(&index_dir,&index_info);
+            if(r!=FR_OK) {f_closedir(&index_dir);return false;}
+            if(!index_info.fname[0])break;
+            uint8_t meta[12];put32(meta,(uint32_t)index_info.fsize);
+            put32(meta+4,(uint32_t)((uint64_t)index_info.fsize>>32));
+            meta[8]=index_info.fdate;meta[9]=index_info.fdate>>8;
+            meta[10]=index_info.ftime;meta[11]=index_info.ftime>>8;
+            h=fnv(h,(const uint8_t*)index_info.fname,strlen(index_info.fname)+1);
+            h=fnv(h,meta,12);
+        }
+        if(f_closedir(&index_dir)!=FR_OK)return false;
+    }
+    *out=h;return true;
+}
+static void index_encode(uint8_t *r,unsigned b,const SampleInfo *s) {
+    memset(r,0,INDEX_RECORD);
+    r[0]=b;r[1]=s->filename_index;r[2]=s->slice_num;
+    put32(r+4,s->size);
+    put32(r+8,(uint32_t)s->bpm|(uint32_t)s->play_mode<<9|(uint32_t)s->one_shot<<12|
+        (uint32_t)s->tempo_match<<13|(uint32_t)s->oversampling<<14|
+        (uint32_t)s->num_channels<<15|(uint32_t)s->version<<16|(uint32_t)s->reserved<<23);
+    unsigned splice=s->splice_trigger|(unsigned)s->splice_variable<<15;
+    r[12]=splice;r[13]=splice>>8;
+    r[14]=s->transient_num_1;r[15]=s->transient_num_2;r[16]=s->transient_num_3;
+    put32(r+20,s->metadata_bytes);put32(r+24,s->metadata_checksum);put32(r+28,s->detail_bytes);
+}
+static bool index_decode(const uint8_t *r,SampleInfo *s) {
+    memset(s,0,sizeof *s);
+    s->filename_index=r[1];s->slice_num=r[2];s->size=le32(r+4);
+    uint32_t f=le32(r+8);
+    s->bpm=f&511;s->play_mode=(f>>9)&7;s->one_shot=(f>>12)&1;
+    s->tempo_match=(f>>13)&1;s->oversampling=(f>>14)&1;s->num_channels=(f>>15)&1;
+    s->version=(f>>16)&127;s->reserved=f>>23;
+    unsigned splice=r[12]|r[13]<<8;
+    s->splice_trigger=splice&32767;s->splice_variable=splice>>15;
+    s->transient_num_1=r[14];s->transient_num_2=r[15];s->transient_num_3=r[16];
+    s->metadata_bytes=le32(r+20);s->metadata_checksum=le32(r+24);s->detail_bytes=le32(r+28);
+    return r[0]<16&&r[1]<16&&s->slice_num&&s->size&&s->version<=1&&
+        r[14]<=16&&r[15]<=16&&r[16]<=16&&s->detail_bytes&&s->metadata_bytes>=11;
+}
+// one bank's catalogue list from scanned[0..count), as the file scan does
+static bool index_commit(unsigned b,unsigned count,uint16_t slots,size_t bytes) {
+    SampleList *list=&catalogue[b];
+    size_t offset=aligned(count*sizeof(Sample));
+    list->sample=calloc(1,offset+count*sizeof(SampleInfo));
+    if(!list->sample) {error(META_MEMORY);return false;}
+    SampleInfo *infos=(SampleInfo*)((uint8_t*)list->sample+offset);
+    for(unsigned s=0;s<count;++s) {
+        infos[s]=scanned[s];list->sample[s].snd[0]=&infos[s];
+    }
+    list->num_samples=count;list->valid_slots=slots;list->detail_bytes=bytes;
+    if(bytes>capacity)capacity=bytes;
+    return true;
+}
+static bool index_read(uint32_t listing) {
+    if(f_open(&file,INDEX_NAME,FA_READ)!=FR_OK)return false;
+    bool ok=false;UINT got=0;
+    if(f_read(&file,scratch,16,&got)!=FR_OK||got!=16)goto done;
+    uint32_t count=le32(scratch+8),sum=le32(scratch+12);
+    if(le32(scratch)!=INDEX_MAGIC||le32(scratch+4)!=listing||count>256||
+       f_size(&file)!=16+count*INDEX_RECORD)goto done;
+    uint32_t h=2166136261u;int bank=-1;unsigned n=0;uint16_t slots=0;size_t bytes=0;
+    for(uint32_t done_records=0;done_records<count;) {
+        unsigned chunk=count-done_records;if(chunk>512/INDEX_RECORD)chunk=512/INDEX_RECORD;
+        if(f_read(&file,scratch,chunk*INDEX_RECORD,&got)!=FR_OK||got!=chunk*INDEX_RECORD)goto done;
+        h=fnv(h,scratch,got);
+        for(unsigned k=0;k<chunk;++k) {
+            const uint8_t *r=scratch+k*INDEX_RECORD;SampleInfo s;
+            if(!index_decode(r,&s))goto done;
+            if((int)r[0]!=bank) {
+                if((int)r[0]<bank)goto done;
+                if(bank>=0&&!index_commit(bank,n,slots,bytes))goto done;
+                bank=r[0];n=0;slots=0;bytes=0;
+            } else if(slots>>r[1])goto done;  // slots ascend within a bank
+            scanned[n++]=s;slots|=1u<<r[1];bytes+=s.detail_bytes;
+        }
+        done_records+=chunk;
+    }
+    if(h!=sum)goto done;
+    if(bank>=0&&!index_commit(bank,n,slots,bytes))goto done;
+    metadata_index_stats.records=count;ok=true;
+done:
+    if(f_close(&file)!=FR_OK)ok=false;
+    return ok;
+}
+static void index_write(uint32_t listing) {
+    uint32_t count=0,h=2166136261u;uint8_t r[INDEX_RECORD];
+    for(unsigned b=0;b<16;++b)for(unsigned s=0;s<catalogue[b].num_samples;++s) {
+        index_encode(r,b,catalogue[b].sample[s].snd[0]);h=fnv(h,r,INDEX_RECORD);++count;
+    }
+    if(f_open(&file,INDEX_NAME,FA_WRITE|FA_CREATE_ALWAYS)!=FR_OK)return;
+    put32(scratch,INDEX_MAGIC);put32(scratch+4,listing);put32(scratch+8,count);put32(scratch+12,h);
+    UINT put=0;bool ok=f_write(&file,scratch,16,&put)==FR_OK&&put==16;
+    unsigned fill=0;
+    for(unsigned b=0;ok&&b<16;++b)for(unsigned s=0;ok&&s<catalogue[b].num_samples;++s) {
+        index_encode(scratch+fill,b,catalogue[b].sample[s].snd[0]);fill+=INDEX_RECORD;
+        if(fill==512) {ok=f_write(&file,scratch,fill,&put)==FR_OK&&put==fill;fill=0;}
+    }
+    if(ok&&fill)ok=f_write(&file,scratch,fill,&put)==FR_OK&&put==fill;
+    if(f_close(&file)!=FR_OK)ok=false;
+    if(!ok) {f_unlink(INDEX_NAME);return;}  // a half-written index is never trusted
+    metadata_index_stats.written++;metadata_index_stats.records=count;
+}
+static bool index_try(void) {
+    uint32_t t0=METADATA_NOW_US(),listing=0;
+    bool have=index_listing(&listing);
+    uint32_t t1=METADATA_NOW_US();metadata_index_stats.listing_us=t1-t0;
+    metadata_catalogue_destroy();
+    if(have&&index_read(listing)) {
+        metadata_index_stats.read_us=METADATA_NOW_US()-t1;metadata_index_stats.scan_us=0;
+        metadata_index_stats.loaded++;return true;
+    }
+    metadata_catalogue_destroy();
+    bool ok=metadata_scan_files();
+    metadata_index_stats.scan_us=METADATA_NOW_US()-t1;
+    if(ok&&have)index_write(listing);
+    return ok;
+}
+#endif

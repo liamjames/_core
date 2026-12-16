@@ -293,6 +293,15 @@ volatile bool ecto_stop_skip_state_save = false;
 // or -1. The timer switches to it on the next beat 1 (main.c); while
 // stopped the CC switches at once. The panel always switches at once.
 volatile int16_t ecto_select_pending = -1;
+// 0.22.0, sample sets (docs/fork/SETS.md, lib/fork_sets.h): a card with
+// sets/001/ ... sets/128/ plays one set (its bank folders) at a time, and
+// CC 90 picks the set. The set asked for waits for beat 1 (pending), then
+// the bank transition switches to it (request).
+volatile bool fork_sets_on = false;
+volatile uint8_t fork_set_cur = 0;  // 0-based: set 1 is 0
+volatile int16_t fork_set_pending = -1;
+volatile int16_t fork_set_request = -1;
+uint32_t fork_set_switch_us = 0, fork_set_prepare_us = 0, fork_set_switches = 0;
 volatile uint8_t ecto_midi_clock_div = 12;
 volatile bool ecto_midi_half = false;
 static inline uint8_t ecto_midi_clock_target(void) {

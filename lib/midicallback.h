@@ -282,6 +282,18 @@ void midi_control_change (uint8_t channel, uint8_t control, uint8_t value) {
     break;
   case cc_fork_select_lo:  // bank 1-8 and sample: value = bank x 16 + sample
   case cc_fork_select_hi: {  // the same for banks 9-16 (0.19.0)
+    if (control == cc_fork_select_hi && fork_sets_on) {
+      // 0.22.0, a card with sets/: CC 90 picks the set, 0-127 = set 1-128
+      // (lib/fork_sets.h), on the next beat 1 (at once while stopped)
+      ecto_select_pending = -1;
+      if (playback_stopped) {
+        fork_set_pending = -1;
+        fork_set_request = value;
+      } else {
+        fork_set_pending = value;
+      }
+      break;
+    }
     uint8_t bank = (value >> 4) + (control == cc_fork_select_hi ? 8 : 0);
     uint8_t sample = value & 15;
     // a bank or sample that is not on the card is ignored

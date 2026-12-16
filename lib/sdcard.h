@@ -43,6 +43,10 @@ bool run_mount() {
   sd_card_t *pSD = sd_get_by_name(arg1);
   myASSERT(pSD);
   pSD->state.mounted = true;
+#ifdef INCLUDE_ECTOCORE
+  // a remount starts at the card root: back into the playing set
+  if (fork_sets_on) fork_sets_enter(fork_set_cur);
+#endif
   audio_media_release();
   return true;
 }

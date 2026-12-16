@@ -5,6 +5,37 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.22.0
+
+- **Sample sets, step 1** (`docs/fork/SETS.md`, owner request): up to 128
+  sets of banks on one card. Card layout: `sets/001/` … `sets/128/`, each
+  like the card root today (`bank1/` … `bank8/`, up to `bank16/`). A card
+  without `sets/001` works exactly as before.
+  - The module plays one set at a time by making its folder the current
+    directory (`f_chdir`), so samples, `.info` files, seek maps
+    (`.core_seek`) and savefiles are per set, with no path changes
+    elsewhere. Settings files are read from the root first. A remount goes
+    back into the playing set. It starts in set 1 at power-on.
+  - **CC 90 picks the set** (0–127 = set 1–128) when `sets/` is on the
+    card; CC 89 picks bank 1–8 and sample in it. The change waits for the
+    next beat 1 (at once while stopped). The bank transition fades out,
+    enters the set, reads its catalogue, loads its first bank, prepares its
+    seek maps and starts bank 1 sample 1 from the top (owner decision). A
+    missing or empty set folder is ignored and the playing set carries on.
+  - **`index.bin` per set** (`lib/bank_metadata.c`): 16-byte header and a
+    32-byte record per sample (4 KB for 128 samples). Trusted while a
+    fingerprint of the bank folders' listings (names, sizes, dates, times)
+    is unchanged; otherwise the `.info` files are scanned as before and the
+    index is rewritten. A damaged or half-written index is never trusted.
+    Host test `test/set_index` (build, read, a replaced, added and removed
+    sample, damage, a failed write, index off).
+  - Power-on with `sets/` reads set 1's index instead of every `.info`
+    file once it exists (1.44 s before on the owner's card).
+  - The `_cpu` build adds a third `[sd]` line: sets on or off, the set,
+    index listing, read and scan times, set changes and their time, and
+    the seek maps' preparation time.
+  - New `lib/fork_sets.h`. RAM: none beyond the catalogue.
+
 ## 0.21.1
 
 - **Sample sets, step 0: measurements** (`docs/fork/SETS.md`). The `_cpu`

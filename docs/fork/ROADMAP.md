@@ -304,6 +304,17 @@ start odds on the downbeat, and effects end at the barline.
       96–117 ms, arena 10.9 KB, free heap 22.8 KB. Recorded in
       `docs/fork/SETS.md`.
 
+## 0.22.0: sample sets, step 1
+
+- [x] `sets/NNN/` folders entered as the current directory; CC 90 picks
+      the set on beat 1; bank 1 sample 1 of the new set.
+- [x] `index.bin` per set, rebuilt when the bank folders change (host test
+      `test/set_index`).
+- [ ] On the module: a card with `sets/001` and `sets/002`; boot, CC 90 = 1
+      and 0 on the Performer; each change lands after beat 1 with a short
+      gap; the second visit to a set is quicker than the first.
+- [ ] On the module: a card without `sets/` plays as in 0.21.0.
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock
@@ -332,7 +343,7 @@ start odds on the downbeat, and effects end at the barline.
       and fill the gaps with other slices. Towards the left: closer to the
       original pattern and less change from loop to loop; towards the right:
       freer. Model it in `dev/fork-sim/` first (amen4.py is the base).
-- [ ] **Sample sets: up to 128 sets of 8 banks.** CC 90 picks the set,
+- [ ] **Sample sets: up to 128 sets of 8 banks** (step 1 in 0.22.0). CC 90 picks the set,
       CC 89 the bank and sample in it; the new set loads in the background
       and swaps on a downbeat. One index file per set (built and kept by
       the firmware) instead of reading 128 `.info` files. Scope and steps:

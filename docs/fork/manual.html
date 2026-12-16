@@ -125,7 +125,7 @@ footer.band{font-size:14px;color:var(--soft)}
   <div>
     <h1>Ectocore fork manual</h1>
     <p style="font-size:18px;margin-top:10px">How to play the jungle and breakcore firmware on the v0.3 BETA module: every knob, every held-button layer and combo, the clock, the bar and MIDI.</p>
-    <div class="meta"><span>Firmware fx-v0.21.0 on core 8.1.0</span><span>Ectocore v0.3 BETA</span><span>Read from the source at 0.21.0, 16 December 2026</span></div>
+    <div class="meta"><span>Firmware fx-v0.22.0 on core 8.1.0</span><span>Ectocore v0.3 BETA</span><span>Read from the source at 0.22.0, 16 December 2026</span></div>
     <div class="legend">
       <span><span class="b ok">Tested</span> played on the module</span>
       <span><span class="b pend">Listen pending</span> built, not yet heard</span>
@@ -244,6 +244,7 @@ footer.band{font-size:14px;color:var(--soft)}
         <p><b>MIDI clock</b> (jack or USB, channel 1) <span class="b ok">Tested</span>: start and stop follow the sequencer. The loop realigns to its first slice every 4 bars of the CC 85/87 bar: 16 beats in 4/4, 20 in 5/4 (heard on the module in 0.16.0). A MIDI stop does not save the bank and sample; TAP + MULT does.</p>
         <p><b>MIDI clock gone</b> <span class="b ok">Tested</span> (0.18.1): about three steps after the last MIDI clock pulse (cable out, sequencer off), the clock counts as stopped, as the analog clock does. With "Clock stop" on in the sample manager (the default) the module goes quiet; tap TAP to play on the internal clock. With it off, the module plays on at the last tempo. Noise while a MIDI cable goes in or out is ignored for 300 ms.</p>
         <p><b>Bank and sample over MIDI</b> <span class="b new">Untested</span> (0.19.0): one CC picks both. CC 89 = bank × 16 + sample for banks 1 to 8, CC 90 the same for banks 9 to 16 (counting from 0: CC 89 value 35 is bank 3, sample 4). The switch waits for the next beat 1 of the CC 85/87 bar. A sample in the same bank starts exactly on beat 1; another bank fades out there and comes in once loaded. While stopped it switches at once. Banks or samples not on the card are ignored.</p>
+        <p><b>Sample sets</b> <span class="b new">Untested</span> (0.22.0): up to 128 sets of banks on one card. Make a folder <code>sets</code> in the card root, and in it <code>001</code>, <code>002</code> … <code>128</code>, each laid out like the card root: <code>bank1</code> … <code>bank8</code> with their samples (copy bank folders the sample manager made). With <code>sets/001</code> on the card, <b>CC 90 picks the set</b> (value 0 = set 1, 127 = set 128) and CC 89 the bank and sample in it. A set change waits for the next beat 1, fades out, and starts the new set's bank 1 sample 1 from the top after a short gap (about the length of a bank change; the first visit to a set takes longer while the module writes its <code>index.bin</code> and seek maps). A set folder that is missing or empty is ignored. The module starts in set 1; each set keeps its own savefiles. Without a <code>sets</code> folder everything works as before and CC 90 picks banks 9 to 16.</p>
         <p><b>Half and double time</b> <span class="b ok">Tested</span> (0.18.0, MIDI clock only; half time played on the module, double time not yet): the loop plays one step every 1/8 note of the MIDI clock. For half or double time by default, put an empty file named <code>midi_clock-half</code> or <code>midi_clock-double</code> in the SD card's root or <code>settings/</code> folder; it is read at power-on. Hold <b>MODE</b> and tap <b>MULT</b> to halve the rate and tap again to go back: normal to half time, double to normal. The ring flashes blue for half time, green for back. The change waits for the sequencer's next bar line (every bar in 4/4 and 5/4, every 2 bars from 7/8 into half time), then the loop and the bar restart on the first slice. In half time one loop bar spans two of the sequencer's bars, and the clean downbeats, AMEN loops and the 4-bar realign count loop bars.</p>
         <h3>Clock out (MULT)</h3>
         <p>Tap MULT for a faster clock out, hold it to step slower once a second. It starts on 1/8 notes, which is 2 PPQN.</p>
@@ -302,7 +303,7 @@ footer.band{font-size:14px;color:var(--soft)}
     <div class="two">
       <div>
         <h2>Boot, save and flash</h2>
-        <p><b>Boot</b> <span class="b ok">Tested</span> (0.20.1): the fork version shows on the ring as MAJOR, MINOR and PATCH in turn, two seconds each with a dark gap, in red, green and blue, and the whole version plays twice; a 0 is skipped. Each number is counted on every other LED, so lit LEDs never touch: yellow = 10, white = 5, each LED in the number's colour = 1. So 0.19.1 is yellow, white, four green, then one blue, and 0.21.0 is two yellow (MINOR 20) then one green. The serial line (<code>[ectocore] fork fx-v0.21.0</code>) says the same.</p>
+        <p><b>Boot</b> <span class="b ok">Tested</span> (0.20.1): the fork version shows on the ring as MAJOR, MINOR and PATCH in turn, two seconds each with a dark gap, in red, green and blue, and the whole version plays twice; a 0 is skipped. Each number is counted on every other LED, so lit LEDs never touch: yellow = 10, white = 5, each LED in the number's colour = 1. So 0.19.1 is yellow, white, four green, then one blue, and 0.22.0 is two yellow (MINOR 20) then two green. The serial line (<code>[ectocore] fork fx-v0.22.0</code>) says the same.</p>
         <p><b>Saving:</b> TAP + MULT to stop saves the bank and sample to flash, and the module comes back to them at power-on. A MIDI stop does not save.</p>
         <p><b>Silent power-up:</b> set Startup playback to "Wait for clock or button" in the sample manager.</p>
         <p><b>Flashing:</b> hold the back-panel BOOTSEL button while resetting, then copy the .uf2 to the RPI-RP2 drive. Builds come from GitHub Actions.</p>
@@ -319,9 +320,9 @@ footer.band{font-size:14px;color:var(--soft)}
 
 <section class="band" id="status">
   <div>
-    <h2>Test status at 0.21.0</h2>
+    <h2>Test status at 0.22.0</h2>
     <p>Everything up to 0.17.1 has been played on the module and approved (12 December 2026): clean downbeats, MIDI over the jack (start/stop, CC 18, 24, 85, 86, 87), the 4-bar realign, 5/4 and 7/8, AMEN loops of whole bars, and the MODE layer before the limiter. Since then: the 0.18.1 MIDI fixes (power-on with MIDI, clock stop, the noise guard; 15 December) and 0.21.0, AMEN bars on a kick in odd meters and the slower boot display, and half time against the MIDI clock (16 December).</p>
-    <p><span class="b new">Untested</span> 0.18.0: double time against the MIDI clock. 0.19.0: bank and sample over MIDI, CC 89 and 90. (0.20.0, knob changes on beat 1 and AMEN grooves in 2s and 3s, was tried and taken back in 0.20.1.)</p>
+    <p><span class="b new">Untested</span> 0.18.0: double time against the MIDI clock. 0.19.0: bank and sample over MIDI, CC 89 and 90. 0.22.0: sample sets (CC 90 with a sets folder). (0.20.0, knob changes on beat 1 and AMEN grooves in 2s and 3s, was tried and taken back in 0.20.1.)</p>
     <p><span class="b up">Upstream</span> TAP + grimoire stutter, CV modes and the cheat sheet's other upstream lines have not been checked against the fork's design.</p>
     <p>Release history and next steps live in <code>ROADMAP.md</code> and <code>docs/fork/CHANGELOG.md</code>; this manual only covers how to play.</p>
   </div>
@@ -385,7 +386,7 @@ let layer='play',pick=null;
 
 function draw(){
  const lc=col(layer);let s='<rect x="2" y="2" width="356" height="496" rx="10" fill="#202225" stroke="#2f3236"/>';
- s+='<text x="20" y="30" fill="#8d939a" font-family="Archivo,sans-serif" font-stretch="80%" font-size="13" font-weight="700">ECTOCORE v0.3 BETA · fx-v0.21.0</text>';
+ s+='<text x="20" y="30" fill="#8d939a" font-family="Archivo,sans-serif" font-stretch="80%" font-size="13" font-weight="700">ECTOCORE v0.3 BETA · fx-v0.22.0</text>';
  for(const [k,c] of Object.entries(C)){
   const f=c[layer],held=f&&f[0]==='held',on=!!f,sel=pick===k;
   const op=on?1:.28,st=on?(held?'#ffffff':lc):'#555a60';
@@ -455,7 +456,7 @@ const cc=[
  ['87','Beat note value (0.17.0)','2, 4, 8 or 16','fork','ok'],
  ['86','Bars per protected downbeat','1 to 16','fork','ok'],
  ['89','Bank 1-8 and sample, on the next beat 1 (0.19.0)','bank x 16 + sample: 0 = bank 1 sample 1, 17 = bank 2 sample 2, 127 = bank 8 sample 16','fork','new'],
- ['90','Bank 9-16 and sample, on the next beat 1 (0.19.0)','as CC 89: 0 = bank 9 sample 1','fork','new'],
+ ['90','Bank 9-16 and sample, on the next beat 1 (0.19.0). With a sets folder on the card: the sample set (0.22.0)','as CC 89: 0 = bank 9 sample 1; with sets: 0 = set 1, 127 = set 128','fork','new'],
  ['18','AMEN knob (Turing loop level)','0 original, 127 fully right','fork','ok'],
  ['24','AMEN attenuverter (mutation)','64 locked','fork','ok'],
  ['25','BREAK amount','0 to 127','up','up'],
