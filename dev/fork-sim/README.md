@@ -23,6 +23,7 @@ this folder, for example `python tg.py`.
 | `clockstart.py` | Boot under a running external clock: the first slices played when pulses arrive before the sample is ready (0.13.0 against 0.13.1) |
 | `clockslice.py` | External clock pulse to slice mapping: upstream's rounding (a pulse early with two pulses per slice) against the fork's (0.13.3) |
 | `amen5.py` | Withdrawn (in 0.20.0 only, too repetitive on the module): the odd-meter rebuild (groups of 2 and 3, kick/snare hits, fills, per-pass re-picks); checks hits, beat 1, fills, range, nesting and 4/4 against amen4 |
+| `amen6.py` | Proposed (16 December 2026, not in the firmware): AMEN in odd meters by splicing whole beats of the break, a kick-led beat on every beat 1, splices keep the opening hit; amen4 moves on top; checks beat 1, range, roles, nesting and 4/4 against amen4 |
 | `midiclock.py` | MIDI clock rate (0.18.0): half, normal and double time, the switch on a bar line, and the 4-bar realign at every rate and meter |
 | `downbeat.py` | Clean downbeats (0.14.0): how often BREAK effects play on the bar's first slice, before and after |
 | `xfade.py` | The playback crossfade on slice jumps and the beat repeat fades, against each hit's attack |
