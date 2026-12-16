@@ -299,8 +299,10 @@ start odds on the downbeat, and effects end at the barline.
 
 - [x] `[sd]` lines in the `_cpu` build: boot scan, 4 KB read, bank change
       times, arena, free heap.
-- [ ] On the module: the owner captures the `[sd]` lines (PuTTY, 115200)
-      after switching banks a few times; record them in `docs/fork/SETS.md`.
+- [x] On the module: the owner captured the `[sd]` lines (16 December
+      2026): boot scan 1.44 s for 128 samples, 4 KB read 5.7 ms, bank change
+      96–117 ms, arena 10.9 KB, free heap 22.8 KB. Recorded in
+      `docs/fork/SETS.md`.
 
 ## 1.0.0: hardware-verified
 

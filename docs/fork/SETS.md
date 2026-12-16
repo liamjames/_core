@@ -124,7 +124,29 @@ bank1/ ... bank16/        (no sets/ folder: today's 16-bank behaviour,
 
 ## Measurements
 
-Not taken yet (0.21.1 `_cpu` build).
+Owner's module and card, 16 December 2026, 0.21.1 `_cpu` build (8 banks
+of 16 samples, 128 in all; 13 bank changes):
+
+| What | Measured | What it means for sets |
+|---|---|---|
+| Power-on scan of every `.info` (open, full read, `f_stat` of the `.wav`) | **1,441 ms** for 128 samples, about 11 ms each | A set change done the same way would stall for about 1.4 s |
+| One open + 4 KB read (an `index.bin` stand-in) | **5.7 ms** | The index makes a set's catalogue about 250 times faster to read |
+| Bank change today (fade out, load, fade in) | **96–117 ms** | A set change with the index costs about the same as a bank change today |
+| Detail arena (largest bank) | **10.9 KB** | A second arena for bank preload costs about 11 KB |
+| Free heap (steady and lowest) | **22.8 KB** | Room for a second catalogue (~8 KB); not for a second catalogue *and* a preload arena (~19 KB, leaving ~4 KB) |
+| Audio core load, no BREAK effect | mean 38 %, max 75 % | Most blocks have room for one background SD step |
+
+Conclusions:
+
+- **Step 1 is worth it on its own.** With `index.bin`, a set change is one
+  6 ms read plus a normal bank change: about 0.12 s, the gap already heard
+  on a CC 89 change to another bank today.
+- **Step 2** (background set load) fits in RAM: a second catalogue of
+  about 8 KB.
+- **Step 3** (a full second arena for bank preload) does not fit next to
+  step 2 with a safe margin. It needs a smaller design, such as preloading
+  only the one sample that will play, or RAM freed elsewhere. Decide after
+  step 2.
 
 ## Owner decisions (15 December 2026)
 
