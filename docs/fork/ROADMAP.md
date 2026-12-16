@@ -268,8 +268,8 @@ start odds on the downbeat, and effects end at the barline.
 ## 0.19.1: readable boot version
 
 - [x] Version in red/green/blue phases, beads on every other LED.
-- [ ] On the module: 0.19.1 reads as yellow, white, four green, then one
-      blue.
+- [x] Superseded: 0.19.1 was too fast to read; the slower 0.20.1 timing
+      passed at 0.21.0.
 
 ## 0.20.0: knob changes on beat 1, AMEN odd-meter grooves
 
@@ -285,14 +285,13 @@ start odds on the downbeat, and effects end at the barline.
 
 - [x] SAMPLE knob switches at once again; AMEN odd-meter rebuild removed.
 - [x] Boot version: 2 s per number, 0.7 s gaps, played twice.
-- [ ] On the module: the version reads as yellow, yellow, then blue.
+- [x] On the module: passed at 0.21.0 (owner, 16 December 2026).
 
 ## 0.21.0: AMEN bars start on a kick in odd meters
 
 - [x] Owner's choice of three: keep the 0.17.0 AMEN, anchor each bar's
       first step to a kick (model `amen7.py`, C checked against it).
-- [ ] On the module: in 5/4 and 7/8 with AMEN off fully left, every bar
-      starts on a kick and the rest sounds as in 0.17.x.
+- [x] On the module: tested and passed (owner, 16 December 2026).
 
 ## 1.0.0: hardware-verified
 

@@ -20,7 +20,9 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
   0.17.1 (clean downbeats, MIDI over the jack, the crash fixes, time
   signatures, whole-bar Amen loops, MODE effects before the limiter). It
   is the next release, `fx-v0.17.1`, and is merged into `main`, which from
-  here carries the fork's tested releases.
+  here carries the fork's tested releases. **0.21.0 passed on the module**
+  (16 December 2026): AMEN bars on a kick in odd meters and the slower
+  boot display; 0.18.1's MIDI fixes were confirmed on 15 December.
 - **0.13.0** (shorter repeats) played on the module: effects fine. It
   showed most loops starting on their second slice at boot under an
   external clock. 0.13.1 tried a fix that would have put the loop a pulse
@@ -63,8 +65,8 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.12.0 | Fork version on the boot LEDs, CPU headroom report build, release workflow for `fx-v*` tags. **Tested on the module.** |
 | 0.19.1 | Boot version display readable on the module: red/green/blue phases for MAJOR/MINOR/PATCH, beads on every other LED (yellow 10, white 5, colour 1). **Untested.** |
 | 0.20.0 | Panel sample and bank changes on the next beat 1; AMEN odd-meter rebuild in groups of 2 and 3. **Rejected on the module** (knob too slow, loops too repetitive). |
-| 0.20.1 | 0.20.0 withdrawn; boot version slower (2 s per number, played twice). **Untested.** |
-| 0.21.0 | AMEN in odd meters: every bar starts on a kick (the nearest kick slice), otherwise as 0.17.0. **Untested.** |
+| 0.20.1 | 0.20.0 withdrawn; boot version slower (2 s per number, played twice). **Passed with 0.21.0.** |
+| 0.21.0 | AMEN in odd meters: every bar starts on a kick (the nearest kick slice), otherwise as 0.17.0. **Tested and passed on the module** (16 December 2026). |
 | 0.19.0 | Bank and sample over MIDI in one CC: CC 89 (banks 1-8) and CC 90 (banks 9-16), value = bank x 16 + sample, on the next beat 1. **Untested.** |
 | 0.18.1 | MIDI jack fixes: audio no longer silent with MIDI connected at power-on (clock stop now works under MIDI clock), the clock counts as stopped once the cable is out, and line noise while plugging is ignored. Fixed on the module (owner, 15 December 2026). |
 | 0.18.0 | Half and double time against the MIDI clock: SD card file `midi_clock-half` or `midi_clock-double` sets the default, MODE + MULT halves it and back on the next bar line. **Untested.** |
@@ -83,8 +85,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 
 From [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
 
-0. **Try 0.21.0:** AMEN bars starting on a kick in 5/4 and 7/8; the
-   slower boot version display; CC 89/90 changes landing on beat 1; half and double time (the SD card file and MODE +
+0. **Still to try:** CC 89/90 changes landing on beat 1; half and double time (the SD card file and MODE +
    MULT).
 0. **Listen to 0.14.0** (clean downbeats) under the external clock: downbeats
    mostly dry, nothing cut harshly at the barline.
