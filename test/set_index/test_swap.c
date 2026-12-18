@@ -59,7 +59,7 @@ static volatile bool at_bar_end;
 static bool break_bar_line(int32_t d) {(void)d;return at_bar_end;}
 static FIL fil_current;static char fil_current_name[32];
 static volatile bool fil_is_open=true,playback_stopped=false,audio_callback_in_mute=false;
-static volatile bool phase_change,fil_current_change,fil_current_change_force,do_open_file_ready;
+static volatile bool phase_change,fil_current_change,fil_current_change_force;bool do_open_file_ready;
 static volatile int32_t phase_new,phases[2];
 static int32_t beat_current;
 static volatile int16_t slice_tunnel_switch_slice=-1;

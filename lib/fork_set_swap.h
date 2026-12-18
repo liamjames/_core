@@ -43,6 +43,9 @@
 #define FORK_SET_SWAP_H
 #ifdef INCLUDE_ECTOCORE
 
+// defined in lib/audio_callback.h, included later
+extern bool do_open_file_ready;
+
 enum {
   FSJ_IDLE,     // nothing
   FSJ_CHDIR,    // audio core: find the set's folder
