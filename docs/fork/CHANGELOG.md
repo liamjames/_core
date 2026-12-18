@@ -5,6 +5,24 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.24.0
+
+- **Every set is indexed at power-on** (owner request, 18 December 2026:
+  "can the firmware ready each set on startup so I don't have to do
+  that?"). After the settings are read, the module looks through `sets/`
+  and builds `index.bin` for any set that has none (or a damaged one), so
+  a set's first CC 90 visit is gap-free too. A set that has its index
+  costs one small read at power-on; building one reads all the set's
+  `.info` files, about 1.5 s for 128 samples, so a card of new sets takes
+  a while the first time. The two mode LEDs flash in turn while it works.
+  - The index is checked against the samples (its listing fingerprint)
+    when the set is read, as before: a set changed on a PC since its index
+    was written still takes the 0.22.0 path on its next visit, once.
+  - New `metadata_index_build_missing()` in `lib/bank_metadata.c` and
+    `fork_sets_prepare()` in `lib/fork_sets.h`; host tests in
+    `test/set_index/`. The `_cpu` report has a `[sd] sets at power-on`
+    line.
+
 ## 0.23.0
 
 - **Sample set changes without a gap** (`docs/fork/SETS.md` step 2, owner

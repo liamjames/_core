@@ -491,6 +491,32 @@ static bool index_try(void) {
     return ok;
 }
 
+// Power-on (0.24.0): give the current folder's set an index if it has none,
+// so its first CC 90 visit can take the gap-free path. A file with a sound
+// header is trusted here; whether it still matches the samples is checked
+// when the set is read (its listing fingerprint), as before. Leaves the
+// catalogue empty. Returns false only when the set could not be indexed.
+bool metadata_index_build_missing(bool *built) {
+    *built=false;
+    if(f_open(&file,INDEX_NAME,FA_READ)==FR_OK) {
+        UINT got=0;
+        bool sound=f_read(&file,scratch,16,&got)==FR_OK&&got==16&&
+            le32(scratch)==INDEX_MAGIC&&le32(scratch+8)<=256&&
+            f_size(&file)==16+le32(scratch+8)*INDEX_RECORD;
+        f_close(&file);
+        if(sound)return true;
+    }
+    uint32_t listing=0;
+    if(!index_listing(&listing))return false;
+    metadata_catalogue_destroy();
+    unsigned written=metadata_index_stats.written;
+    bool ok=metadata_scan_files();
+    if(ok)index_write(listing);
+    metadata_catalogue_destroy();
+    *built=metadata_index_stats.written!=written;
+    return *built;
+}
+
 // ---- Ectocore fork: the next set's catalogue, read while the current set
 // plays (0.23.0, SETS.md step 2) ----
 // The reader runs on the filesystem owner (the audio core, in the time a

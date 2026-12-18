@@ -71,6 +71,8 @@ static volatile uint8_t fork_set_cur;
 static volatile int16_t fork_set_pending=-1,fork_set_request=-1,ecto_select_pending=-1;
 static volatile bool fork_set_reload;
 static uint32_t fork_set_switch_us,fork_set_prepare_us,fork_set_switches;
+static uint16_t fork_sets_found,fork_sets_built,fork_sets_failed;
+static uint32_t fork_sets_prepare_ms;
 #include "../../lib/fork_sets.h"
 #include "../../lib/fork_set_swap.h"
 
@@ -138,11 +140,16 @@ int main(void) {
     // set 1: 8 banks of 16; set 2: banks 2-7, other slice counts
     for(unsigned b=0;b<8;++b)for(unsigned s=0;s<16;++s)sample(&sets[0],b,s,8+(b*16+s)%40,120+b);
     for(unsigned b=1;b<7;++b)for(unsigned s=0;s<14;++s)sample(&sets[1],b,s,20+(b*7+s)%60,90+b);
-    // boot: sets found, set 1 entered, its index written; set 2's written
-    // by a visit through the slow path
-    fork_sets_on=true;metadata_index_enabled=true;
-    card.state.fatfs.cdir=2;assert(metadata_catalogue_scan());
-    card.state.fatfs.cdir=1;assert(metadata_catalogue_scan()&&fork_sets_list()&&metadata_reserve());
+    // boot: sets found, set 1 entered; the power-on pass (0.24.0) indexes
+    // set 2 and comes back to set 1, whose index the scan writes
+    fork_sets_on=true;metadata_index_enabled=true;card.state.fatfs.cdir=1;
+    fork_sets_prepare();
+    assert(fork_sets_found==2&&fork_sets_built==1&&fork_sets_failed==0);
+    assert(sets[1].index_exists&&!sets[0].index_exists&&card.state.fatfs.cdir==1&&open_files==0);
+    fork_sets_found=fork_sets_built=0;fork_sets_prepare();  // a second power-on: nothing to build
+    assert(fork_sets_found==2&&fork_sets_built==0&&card.state.fatfs.cdir==1);
+    assert(metadata_catalogue_scan()&&fork_sets_list()&&metadata_reserve());
+    assert(sets[0].index_exists);
     sel_bank_cur=sel_bank_next=2;sel_sample_cur=sel_sample_next=5;
     assert(metadata_load_begin(2,time_us_32()));{int r;do r=metadata_load_step(time_us_32());while(!r);assert(r==1);}
     metadata_publish();

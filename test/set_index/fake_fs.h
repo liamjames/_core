@@ -53,6 +53,8 @@ FRESULT f_stat(const char *name,FILINFO *fi) {
 }
 FRESULT f_unlink(const char *name) {assert(!strcmp(name,"index.bin"));FAKE_CUR->index_exists=false;FAKE_CUR->index_size=0;return FR_OK;}
 FRESULT f_opendir(DIR *d,const char *name) {
+    // "/sets": the two set folders among a file and a folder that is no set
+    if(!strcmp(name,"/sets")) {*d=(DIR){.bank=-1,.next=0,.open=1};++open_files;return FR_OK;}
     ++ops;unsigned b;assert(sscanf(name,"bank%u",&b)==1);
     bool any=false;for(unsigned s=0;s<16;++s)any|=FAKE_CUR->info[b-1][s].exists;
     if(!any)return FR_NO_PATH;
@@ -60,6 +62,12 @@ FRESULT f_opendir(DIR *d,const char *name) {
 }
 FRESULT f_readdir(DIR *d,FILINFO *fi) {
     ++ops;assert(d->open);memset(fi,0,sizeof *fi);
+    if(d->bank<0) {
+        static const char *names[]={"001","notes.txt","002","old",""};
+        static const uint8_t attr[]={AM_DIR,0,AM_DIR,AM_DIR,0};
+        if(d->next<5) {snprintf(fi->fname,sizeof fi->fname,"%s",names[d->next]);fi->fattrib=attr[d->next];++d->next;}
+        return FR_OK;
+    }
     while(d->next<32) {
         unsigned s=d->next/2,wav=d->next%2==0;++d->next;
         struct Info *f=&FAKE_CUR->info[d->bank][s];if(!f->exists)continue;

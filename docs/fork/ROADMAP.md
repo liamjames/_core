@@ -325,13 +325,23 @@ start odds on the downbeat, and effects end at the barline.
       over 1.5 ms, new one starts on its first slice; rest of bank 1 loads
       in the background; seek maps at the next bank change or stop.
 - [x] Host tests `test/set_index/test_next.c` and `test_swap.c`.
-- [ ] On the module: visit each set once (first visit has the 0.22.0 gap and
-      writes `index.bin`), then CC 90 between them while playing, sent a beat
+- [ ] On the module: CC 90 between them while playing, sent a beat
       or more before the bar line: the new set starts on beat 1 with no gap,
       no flam and no click.
 - [ ] On the module: right after a set change, turn SAMPLE or send CC 89:
       the change follows within about a second and plays normally.
 - [ ] On the module: CC 90 sent right on the bar line lands a bar later.
+
+## 0.24.0: every set indexed at power-on
+
+- [x] At power-on, any set in `sets/` without a sound `index.bin` gets one;
+      the mode LEDs flash in turn while it works; ends in set 1.
+- [x] Host tests: `test/set_index/test_index.c` (missing, damaged, sound
+      index) and `test_swap.c` (the power-on pass over two sets).
+- [ ] On the module: with new sets on the card (or their `index.bin`
+      files deleted), power on: the mode LEDs flash for a while, then the
+      module starts in set 1; the first CC 90 to each set is gap-free.
+- [ ] On the module: a second power-on starts as quickly as before.
 
 ## 1.0.0: hardware-verified
 

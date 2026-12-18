@@ -304,6 +304,9 @@ volatile int16_t fork_set_request = -1;
 // reload the playing set the slow way (a background bank load failed, 0.23.0)
 volatile bool fork_set_reload = false;
 uint32_t fork_set_switch_us = 0, fork_set_prepare_us = 0, fork_set_switches = 0;
+// power-on indexing of every set (0.24.0, lib/fork_sets.h)
+uint16_t fork_sets_found = 0, fork_sets_built = 0, fork_sets_failed = 0;
+uint32_t fork_sets_prepare_ms = 0;
 volatile uint8_t ecto_midi_clock_div = 12;
 volatile bool ecto_midi_half = false;
 static inline uint8_t ecto_midi_clock_target(void) {

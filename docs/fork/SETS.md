@@ -2,8 +2,9 @@
 
 Step 1 is built in 0.22.0 (the owner found it works, apart from the short
 gap on a set change, 18 December 2026). Step 2, with the first sample
-preloaded so the change has no gap, is built in 0.23.0 (untested on the
-module). Steps 3–4 are planned.
+preloaded so the change has no gap, is built in 0.23.0, and since 0.24.0
+every set is indexed at power-on, so first visits are gap-free too (both
+untested on the module). Steps 3–4 are planned.
 
 Owner request, 15 December 2026: more than 16 banks on one card. **CC 90
 picks a set of 8 banks** (up to 128 sets). **CC 89 picks a bank (1–8) and a
@@ -190,10 +191,13 @@ The full design notes are at the top of `lib/fork_set_swap.h`. In short:
 
 Limits:
 
-- **The set needs a valid `index.bin`.** A set's first visit takes the
-  0.22.0 path (fade, load, index and seek maps written); every later visit
-  is gap-free. Visiting each set once with the transport stopped (CC 90
-  while stopped) prepares a card for a gig.
+- **The set needs a valid `index.bin`.** Since 0.24.0 the module builds
+  any missing one at power-on (about 1.5 s per new set of 128 samples, once;
+  the mode LEDs flash in turn). A set whose samples changed on a PC after
+  its index was written fails the index check when it is read and takes
+  the 0.22.0 path once (fade, load, index and seek maps written). Only
+  missing or damaged index files are rebuilt at power-on: checking every
+  set's listing would cost every boot several seconds.
 - **The CC needs to come before beat 1** by the reading time (an estimate
   of 0.1–0.3 s; the debug report measures it). A CC too late for one beat 1
   waits for the next; if the reading is still not done at the second beat

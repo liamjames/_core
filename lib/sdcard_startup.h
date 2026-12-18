@@ -747,6 +747,7 @@ void sdcard_startup() {
 #endif
 #ifdef INCLUDE_ECTOCORE
   fork_sets_detect();  // a sets/ folder: enter set 1 (lib/fork_sets.h)
+  fork_sets_prepare();  // index every set that has none (0.24.0)
 #endif
   metadata_catalogue_scan();
 #ifdef FORK_CPU_REPORT

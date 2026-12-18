@@ -39,6 +39,7 @@ typedef struct {
     uint32_t loaded, written, listing_us, read_us, scan_us, records;
 } MetadataIndexStats;
 extern MetadataIndexStats metadata_index_stats;
+bool metadata_index_build_missing(bool *built);
 // 0.23.0: the next set's catalogue, read in the background (see the notes
 // in lib/bank_metadata.c and lib/fork_sets.h).
 enum MetadataNextState {

@@ -14,7 +14,8 @@
 //
 // CC 90 (channel 1) picks the set: value 0-127 = set 1-128. Since 0.23.0 a
 // set with a valid index is read in the background and swaps in on beat 1
-// with no gap (lib/fork_set_swap.h). Otherwise (its first visit, a CC while
+// with no gap (lib/fork_set_swap.h); every set is indexed at power-on
+// (0.24.0, fork_sets_prepare). Otherwise (a stale index, a CC while
 // stopped, a read not done by the second beat 1) the change takes the path
 // here: on beat 1 the bank transition fades out, enters the set, reads its
 // index (writing it if needed), loads its first bank and plays its first
@@ -43,6 +44,72 @@ static void fork_sets_detect(void) {
   fork_set_cur = 0;
   metadata_index_enabled = fork_sets_on;
   if (fork_sets_on) printf("[sets] sets/ found: playing set 1\n");
+}
+
+// At power-on, after fork_sets_detect: every set without an index gets one
+// (0.24.0), so a set's first CC 90 visit is gap-free too. Sets that have one
+// cost one small read each. Building an index reads all of the set's .info
+// files, about 1.5 s for 128 samples, so a card of new sets takes a while,
+// once: the two mode LEDs flash in turn while it works. Ends in set 1.
+static void fork_sets_mode_leds(bool a) {
+#ifdef ECTOCORE_VERSION_3
+  gpio_put(GPIO_MODE_LEDA, a);
+  gpio_put(GPIO_MODE_LEDB, !a);
+#else
+  (void)a;
+#endif
+}
+static void fork_sets_prepare(void) {
+  if (!fork_sets_on) return;
+  uint32_t t0 = time_us_32();
+  static DIR dir;
+  static FILINFO fi;
+  uint32_t present[4] = {0, 0, 0, 0};  // sets 1-128, bit per set
+  if (f_opendir(&dir, "/sets") == FR_OK) {
+    while (f_readdir(&dir, &fi) == FR_OK && fi.fname[0]) {
+      const char *n = fi.fname;
+      if (!(fi.fattrib & AM_DIR) || strlen(n) != 3 || n[0] < '0' ||
+          n[0] > '9' || n[1] < '0' || n[1] > '9' || n[2] < '0' || n[2] > '9')
+        continue;
+      unsigned k = (n[0] - '0') * 100 + (n[1] - '0') * 10 + (n[2] - '0');
+      if (k >= 1 && k <= 128) present[(k - 1) / 32] |= 1u << ((k - 1) % 32);
+    }
+    f_closedir(&dir);
+  }
+#ifdef ECTOCORE_VERSION_3
+  gpio_init(GPIO_MODE_LEDA);
+  gpio_set_dir(GPIO_MODE_LEDA, GPIO_OUT);
+  gpio_init(GPIO_MODE_LEDB);
+  gpio_set_dir(GPIO_MODE_LEDB, GPIO_OUT);
+#endif
+  bool flash = false;
+  for (unsigned set = 0; set < 128; ++set) {
+    if (!(present[set / 32] & (1u << (set % 32)))) continue;
+    fork_sets_found++;
+    if (!fork_sets_enter(set)) continue;
+    // set 1 is indexed by the scan that follows (index_try)
+    if (set == 0) continue;
+    bool built = false;
+    uint32_t t1 = time_us_32();
+    fork_sets_mode_leds(flash = !flash);
+    if (!metadata_index_build_missing(&built)) {
+      fork_sets_failed++;
+      printf("[sets] set %u: no index (empty or unreadable)\n", set + 1);
+    } else if (built) {
+      fork_sets_built++;
+      printf("[sets] set %u: index built, %lu ms\n", set + 1,
+             (unsigned long)((time_us_32() - t1) / 1000));
+    }
+  }
+#ifdef ECTOCORE_VERSION_3
+  gpio_put(GPIO_MODE_LEDA, 0);
+  gpio_put(GPIO_MODE_LEDB, 0);
+#endif
+  fork_sets_enter(0);
+  fork_sets_prepare_ms = (time_us_32() - t0) / 1000;
+  printf("[sets] power-on: %u sets, %u indexes built, %u failed, %lu ms\n",
+         fork_sets_found, fork_sets_built, fork_sets_failed,
+         (unsigned long)fork_sets_prepare_ms);
 }
 
 // The bank list the BANK controls walk, from the catalogue.

@@ -138,10 +138,26 @@ int main(void) {
     assert(metadata_catalogue_scan());assert(!index_exists&&metadata_index_stats.written==6);
     fail_write=false;
     assert(metadata_catalogue_scan());assert(index_exists&&metadata_index_stats.written==7);
-    // 7. index off: the catalogue comes from the files and nothing is written
+    // 7. power-on pass (0.24.0): a missing or damaged index is built, a sound
+    // one is left alone, and the catalogue is left empty either way
+    {
+        bool built=true;unsigned w=metadata_index_stats.written;
+        info_opens=0;assert(metadata_index_build_missing(&built));
+        assert(!built&&info_opens==0&&metadata_index_stats.written==w);
+        f_unlink("index.bin");
+        assert(metadata_index_build_missing(&built));
+        assert(built&&index_exists&&info_opens==127&&metadata_index_stats.written==w+1);
+        for(unsigned b=0;b<16;++b)assert(!banks[b]->num_samples);
+        index_size-=32;info_opens=0;
+        assert(metadata_index_build_missing(&built));
+        assert(built&&info_opens==127&&index_size==16+127*32u);
+        assert(metadata_catalogue_scan());same_as_snapshot();
+        assert(metadata_index_stats.written==w+2);
+    }
+    // 8. index off: the catalogue comes from the files and nothing is written
     metadata_index_enabled=false;index_exists=false;opens=info_opens=0;
     assert(metadata_catalogue_scan());assert(!index_exists&&info_opens==127);
     metadata_catalogue_destroy();assert(open_files==0);
-    puts("sets index: build, read, staleness, damage, failed write and off passed");
+    puts("sets index: build, read, staleness, damage, failed write, power-on pass and off passed");
     return 0;
 }
