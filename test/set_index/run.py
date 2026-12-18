@@ -1,12 +1,15 @@
-"""Host test of the sample sets catalogue index (lib/bank_metadata.c)."""
+"""Host tests of the sample sets: the catalogue index, the background reader
+and the gap-free swap (lib/bank_metadata.c, lib/fork_set_swap.h)."""
 from pathlib import Path
 import os
 import subprocess
 import tempfile
 root = Path(__file__).resolve().parents[2]
 with tempfile.TemporaryDirectory() as directory:
-    exe = str(Path(directory) / 'set_index')
-    subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
-                    '-fsanitize=address,undefined', '-Itest/set_index', '-Ilib',
-                    'test/set_index/test_index.c', '-lm', '-o', exe], cwd=root, check=True)
-    subprocess.run([exe], cwd=root, check=True)
+    for name in ('test_index', 'test_next', 'test_swap'):
+        exe = str(Path(directory) / name)
+        extra = ['-pthread', '-Wno-unused-function'] if name == 'test_swap' else []
+        subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
+                        '-fsanitize=address,undefined', '-Itest/set_index', '-Ilib', *extra,
+                        f'test/set_index/{name}.c', '-lm', '-o', exe], cwd=root, check=True)
+        subprocess.run([exe], cwd=root, check=True)

@@ -1,6 +1,9 @@
 # Sample sets: scope and progress
 
-Step 1 is built in 0.22.0 (untested on the module); steps 2–4 are planned.
+Step 1 is built in 0.22.0 (the owner found it works, apart from the short
+gap on a set change, 18 December 2026). Step 2, with the first sample
+preloaded so the change has no gap, is built in 0.23.0 (untested on the
+module). Steps 3–4 are planned.
 
 Owner request, 15 December 2026: more than 16 banks on one card. **CC 90
 picks a set of 8 banks** (up to 128 sets). **CC 89 picks a bank (1–8) and a
@@ -125,7 +128,11 @@ bank1/ ... bank16/        (no sets/ folder: today's 16-bank behaviour,
    folder becomes the current directory, so every relative path is the
    set's. The index's staleness check is a fingerprint of the bank
    folders' listings rather than per-record repair.
-2. **Background set load + swap on the downbeat.**
+2. **Background set load + swap on the downbeat.** **Built in 0.23.0**
+   (`lib/fork_set_swap.h`, `lib/bank_metadata.c` `metadata_next_*` and
+   `metadata_bg_*`), with the owner's request of 18 December 2026 that the
+   first sample be preloaded so live set changes have no gap. See "Step 2
+   as built" below.
 3. **Bank preload:** CC 89 to another bank and knob changes land on beat 1.
 4. **Sample manager export to sets.**
 
@@ -154,6 +161,54 @@ Conclusions:
   step 2 with a safe margin. It needs a smaller design, such as preloading
   only the one sample that will play, or RAM freed elsewhere. Decide after
   step 2.
+
+## Step 2 as built (0.23.0)
+
+The full design notes are at the top of `lib/fork_set_swap.h`. In short:
+
+1. **Read in the background.** After CC 90 the audio core uses the time
+   each block leaves over (while the block has used under half its 10 ms;
+   upstream's `AUDIO_PREPARE_NEXT` rule) for one file operation at a time:
+   the set's bank listing (the index fingerprint), `index.bin` into a
+   second catalogue, and the first sample's `.info` into a small buffer.
+   The new set's folder is made current around each step by swapping
+   FatFs's current-directory fields, which costs no disk access, so the
+   playing set's paths never move. The control core allocates the memory.
+2. **Swap at the start of the beat-1 block.** On beat 1 the timer arms the
+   swap; the main loop, which has waited for beat 1 since the step before
+   it, asks the audio core to wait at the start of its next block, swaps
+   the catalogues and the folder with its interrupts off (no disk access,
+   a few microseconds), and lets the block run. The block switches sample
+   as a sample change on a step does since 0.8.1: the old sample fades out
+   over 1.5 ms and the new one starts on its first slice. The old sample's
+   details are kept in a spare catalogue entry for that one block.
+3. **The rest of bank 1** loads in the background afterwards and is
+   published by pointer stores. Other samples and banks asked for meanwhile
+   wait and then play.
+4. **Seek maps** for the new set are prepared at the next bank change or
+   when the transport stops (plain FatFs seeking until then).
+
+Limits:
+
+- **The set needs a valid `index.bin`.** A set's first visit takes the
+  0.22.0 path (fade, load, index and seek maps written); every later visit
+  is gap-free. Visiting each set once with the transport stopped (CC 90
+  while stopped) prepares a card for a gig.
+- **The CC needs to come before beat 1** by the reading time (an estimate
+  of 0.1–0.3 s; the debug report measures it). A CC too late for one beat 1
+  waits for the next; if the reading is still not done at the second beat
+  1, the change takes the slow path.
+- RAM: the second catalogue (7.2 KB for 128 samples) exists only while a
+  change is pending; the first sample's details (under 2.5 KB, usually a
+  few hundred bytes) stay with the catalogue. With the 22.8 KB measured
+  free this leaves about 15 KB while a change is pending.
+
+Host tests in `test/set_index/` (`run.py`): `test_next.c` checks the
+reader one file operation per step, the swap, the background bank load,
+a stale, missing or damaged index, a changed first sample, cancelling in
+every state and a failed allocation. `test_swap.c` runs the whole change
+with two threads standing in for the two cores, on a fake card with two
+set folders.
 
 ## Owner decisions (15 December 2026)
 

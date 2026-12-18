@@ -186,8 +186,15 @@ static int32_t slice_switch_phase(uint8_t bank, uint8_t sample) {
 static void __not_in_flash_func(zeptocore_render_audio)() {
   // A foreground control can update the pending selection during a render.
   // Use one bounded snapshot for every lookup/open in this block.
+#ifdef INCLUDE_ECTOCORE
+  // While a new sample set's first bank loads (0.23.0, lib/fork_set_swap.h)
+  // only its first sample can play; another request waits in sel_*_next.
+  const uint8_t audio_next_bank=fork_set_partial?fsj_b0:sel_bank_next;
+  uint8_t audio_next_sample=fork_set_partial?0:sel_sample_next;
+#else
   const uint8_t audio_next_bank=sel_bank_next;
   uint8_t audio_next_sample=sel_sample_next;
+#endif
   if(audio_next_bank<16 && banks[audio_next_bank] && banks[audio_next_bank]->num_samples)
     audio_next_sample%=banks[audio_next_bank]->num_samples;
 
@@ -1487,7 +1494,14 @@ static unsigned audio_queued_blocks(void) {
 #endif
 void __not_in_flash_func(i2s_callback_func)() {
   ZD_CALL(zd_audio_begin());
+#ifdef INCLUDE_ECTOCORE
+  uint32_t fork_block_start=time_us_32();
+#endif
   bool owns_media=audio_media_begin();
+#ifdef INCLUDE_ECTOCORE
+  // a sample set swap waits here, before anything renders (0.23.0)
+  if(owns_media)fork_swap_park();
+#endif
   AP_CALL(audio_profile_begin(owns_media&&zeptocore_diag.header[21]>=3,
       audio_profile_source(owns_media),audio_profile_effects(),
       sf?sf->pitch_val_index:0,realtime_stretch_applied_q8));
@@ -1577,6 +1591,10 @@ void __not_in_flash_func(i2s_callback_func)() {
       for(unsigned osc=0;osc<WAVETABLESYN_MAX;++osc)
         if(wavebass->osc[voice]->active[osc])quiescent=false;
   }
+#endif
+#ifdef INCLUDE_ECTOCORE
+  // the next sample set, read in the time this block left over (0.23.0)
+  if(owns_media)fork_set_background(fork_block_start);
 #endif
   audio_media_end(quiescent);
 }

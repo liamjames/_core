@@ -205,6 +205,12 @@ void cpu_report_poll(void) {
            (unsigned long)fork_set_switches,
            (unsigned long)(fork_set_switch_us / 1000),
            (unsigned long)(fork_set_prepare_us / 1000));
+    // gap-free set changes (0.23.0, lib/fork_set_swap.h)
+    printf("[sd] background sets: %lu swaps (%lu late, %lu slow path); last "
+           "read %lu ms, swap %lu us, bank %lu ms\n",
+           (unsigned long)fork_set_swaps, (unsigned long)fork_set_late,
+           (unsigned long)fork_set_slow, (unsigned long)fork_set_ready_ms,
+           (unsigned long)fork_set_swap_us, (unsigned long)fork_set_bank_ms);
 #endif
     cpu_report_ready = false;
   }

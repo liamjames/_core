@@ -1,6 +1,6 @@
 # Ectocore fork: status and roadmap
 
-Status as of 15 December 2026, fork **0.22.0** on upstream core **8.1.0**,
+Status as of 18 December 2026, fork **0.23.0** on upstream core **8.1.0**,
 branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
@@ -68,7 +68,8 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.20.1 | 0.20.0 withdrawn; boot version slower (2 s per number, played twice). **Passed with 0.21.0.** |
 | 0.21.0 | AMEN in odd meters: every bar starts on a kick (the nearest kick slice), otherwise as 0.17.0. **Tested and passed on the module** (16 December 2026). |
 | 0.21.1 | Sample sets step 0: the `_cpu` debug build prints SD scan, read and bank-change times and free heap. Default build unchanged. Measured on the module. |
-| 0.22.0 | Sample sets step 1: `sets/001` … `sets/128` on the card, CC 90 picks the set on beat 1, `index.bin` per set. **Untested.** |
+| 0.22.0 | Sample sets step 1: `sets/001` … `sets/128` on the card, CC 90 picks the set on beat 1, `index.bin` per set. **Works on the module** (owner, 18 December 2026), with a short gap on each change. |
+| 0.23.0 | Sample sets step 2: the next set is read while the current one plays and swaps in on beat 1 with no gap (first sample preloaded; rest of the bank loads after). A set's first visit still has the gap. **Untested.** |
 | 0.19.0 | Bank and sample over MIDI in one CC: CC 89 (banks 1-8) and CC 90 (banks 9-16), value = bank x 16 + sample, on the next beat 1. **Untested.** |
 | 0.18.1 | MIDI jack fixes: audio no longer silent with MIDI connected at power-on (clock stop now works under MIDI clock), the clock counts as stopped once the cable is out, and line noise while plugging is ignored. Fixed on the module (owner, 15 December 2026). |
 | 0.18.0 | Half and double time against the MIDI clock: SD card file `midi_clock-half` or `midi_clock-double` sets the default, MODE + MULT halves it and back on the next bar line. **Half time passed on the module** (16 December 2026); double time not reported. |
@@ -87,7 +88,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 
 From [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
 
-0. **Still to try:** sample sets (0.22.0, CC 90 with a `sets` folder);
+0. **Still to try:** gap-free sample set changes (0.23.0);
    CC 89/90 changes landing on beat 1; half and double time (the SD card file and MODE +
    MULT).
 0. **Listen to 0.14.0** (clean downbeats) under the external clock: downbeats
@@ -121,8 +122,8 @@ In order:
    [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
    - one-shot samples an effect can play in place of a slice (decision
      pending);
-   - sample sets: CC 90 picks one of up to 128 sets of 8 banks, loaded in
-     the background with one index file per set and swapped on a downbeat
+   - sample sets: steps 1 and 2 are built (0.22.0, 0.23.0); next are bank
+     preload for CC 89 changes to another bank and sample manager export
      (scope: [docs/fork/SETS.md](docs/fork/SETS.md)).
 5. **Later, from the roadmap:**
    - grimoire rune presets for the zones ("jungle", "breakcore") in the web

@@ -39,6 +39,27 @@ typedef struct {
     uint32_t loaded, written, listing_us, read_us, scan_us, records;
 } MetadataIndexStats;
 extern MetadataIndexStats metadata_index_stats;
+// 0.23.0: the next set's catalogue, read in the background (see the notes
+// in lib/bank_metadata.c and lib/fork_sets.h).
+enum MetadataNextState {
+    NX_IDLE, NX_LIST_OPEN, NX_LIST_READ, NX_HEADER_OPEN, NX_HEADER_READ,
+    NX_NEED_BLOCK, NX_RECORDS, NX_NEED_PRELOAD, NX_INFO_OPEN, NX_INFO_READ,
+    NX_INFO_CLOSE, NX_READY, NX_FAILED, NX_CANCELLED
+};
+bool metadata_next_start(void);         // control core, reader idle
+int metadata_next_step(void);           // filesystem owner: one file operation
+unsigned metadata_next_state(void);
+unsigned metadata_next_error(void);
+unsigned metadata_next_first_bank(void);
+size_t metadata_next_need(void);        // bytes wanted in a NEED state
+void metadata_next_give(void *block);   // control core: that allocation
+void metadata_next_cancel(void);        // control core
+void metadata_next_reset(void);         // control core: READY/FAILED/CANCELLED -> IDLE
+bool metadata_next_publish(const SampleInfo *playing, unsigned *ghost);
+void metadata_next_free_old(void);
+bool metadata_arena_fit(void);
+bool metadata_bg_begin(unsigned bank, uint32_t now);
+bool metadata_bg_publish(void);
 #endif
 void metadata_catalogue_destroy(void);
 bool metadata_reserve(void);

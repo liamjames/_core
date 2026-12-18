@@ -177,6 +177,7 @@ bool usb_midi_present = false;
 //
 #include "seek_audio_fixture.h"
 #include "sdcard_startup.h"
+#include "fork_set_swap.h"  // Ectocore fork: gap-free set changes (0.23.0)
 //
 #include "keyboard.h"
 //

@@ -84,7 +84,8 @@ the production Ectocore builds:
   Since 0.19.0, CC 89/90 pick bank and sample (bank x 16 + sample; 90 for
   banks 9-16) on the next beat 1. CC 21 does nothing on the Ectocore.
   Since 0.22.0, with a `sets/` folder on the card, CC 90 picks the sample
-  set instead (`lib/fork_sets.h`).
+  set instead (`lib/fork_sets.h`); since 0.23.0 the set is read in the
+  background and swaps in on beat 1 with no gap (`lib/fork_set_swap.h`).
 - WS2812 ring LEDs on GPIO 7 (the 16 slice LEDs).
 - Clock in GPIO 14, clock out 19, trigger out 18.
 - `INCLUDE_CUEDSOUNDS` is commented out: the voice clips stay off in this
@@ -115,7 +116,8 @@ files; fork headers say "Ectocore fork" at the top.
 | `lib/retrig_extreme.h` | Extreme retrigger bursts on tight slices (BREAK 13, 14) |
 | `lib/comb.h` | Comb (BREAK 6), kept as it is |
 | `lib/amen_turing.h` | The Amen knob: full-length Turing-style slice loops, kick insertion, shuffles, mutation rate on the attenuverter; in odd meters every bar starts on a kick (0.21.0) |
-| `lib/fork_sets.h` | Sample sets (0.22.0): `sets/NNN` entered as the current directory, CC 90 set changes through the bank transition; the per-set `index.bin` is in `lib/bank_metadata.c` |
+| `lib/fork_sets.h` | Sample sets (0.22.0): `sets/NNN` entered as the current directory, CC 90 set changes through the bank transition (the slow path since 0.23.0); the per-set `index.bin` is in `lib/bank_metadata.c` |
+| `lib/fork_set_swap.h` | Gap-free set changes (0.23.0): the next set read in the audio core's spare time (`metadata_next_*`), the beat-1 swap handshake between the cores, the background bank load (`metadata_bg_*`); host tests in `test/set_index/` |
 | `lib/slice_fade.h` | 0.7–1.5 ms fades on slice jumps, so attacks survive |
 | `lib/ott.h` | Two-band upward compressor (on since 0.11.1) |
 | `lib/output_limiter.h` | Analog-style limiter at the end of the chain |

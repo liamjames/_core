@@ -32,8 +32,18 @@ static struct {
     unsigned bank, sample, stage;
     uint32_t started;
     bool failed, active;
+#ifdef INCLUDE_ECTOCORE
+    bool background;  // metadata_bg_begin: the bank keeps playing (0.23.0)
+#endif
     SampleInfo views[16];
 } loader;
+#ifdef INCLUDE_ECTOCORE
+// A catalogue read from a set's index in the background is one allocation
+// (lib/bank_metadata.c, metadata_next_*), with the first sample's details
+// in a second one; the boot scan's catalogue is one allocation per bank.
+static void *catalogue_block, *catalogue_preload;
+static size_t next_capacity;  // the arena the published catalogue needs
+#endif
 static SampleInfo scanned[16];
 
 static size_t aligned(size_t n) { return (n+sizeof(void*)-1)&~(sizeof(void*)-1); }
@@ -167,9 +177,17 @@ static bool finish(void) {
 void metadata_catalogue_destroy(void) {
     metadata_load_cancel();invalidate();free(arena);arena=NULL;capacity=0;
     for(unsigned b=0;b<16;++b) {
-        free(catalogue[b].sample);memset(&catalogue[b],0,sizeof catalogue[b]);
+#ifdef INCLUDE_ECTOCORE
+        if(!catalogue_block)
+#endif
+        free(catalogue[b].sample);
+        memset(&catalogue[b],0,sizeof catalogue[b]);
         banks[b]=&catalogue[b];
     }
+#ifdef INCLUDE_ECTOCORE
+    free(catalogue_block);free(catalogue_preload);
+    catalogue_block=catalogue_preload=NULL;next_capacity=0;
+#endif
     metadata_status.arena_capacity=0;
 }
 #ifdef INCLUDE_ECTOCORE
@@ -263,7 +281,12 @@ bool metadata_load_begin(unsigned bank,uint32_t now) {
 }
 int metadata_load_step(uint32_t now) {
     if(!loader.active||loader.failed)return -1;
-    if((uint32_t)(now-loader.started)>2000000u) {error(META_TIMEOUT);loader.failed=true;return -1;}
+    uint32_t limit=2000000u;
+#ifdef INCLUDE_ECTOCORE
+    // a background load steps only in the audio core's spare time
+    if(loader.background)limit=30000000u;
+#endif
+    if((uint32_t)(now-loader.started)>limit) {error(META_TIMEOUT);loader.failed=true;return -1;}
     if(loader.sample>=banks[loader.bank]->num_samples)return 1;
     SampleInfo *v=&loader.views[loader.sample];
     FRESULT r;
@@ -334,11 +357,22 @@ static uint32_t fnv(uint32_t h,const uint8_t *p,unsigned n) {
 }
 // A fingerprint of the bank folders' listings: every entry's name, size,
 // date and time. A sample copied, replaced or removed changes it.
+static uint32_t listing_bank(uint32_t h,unsigned b) {
+    uint8_t mark[2]={0xB0,(uint8_t)b};return fnv(h,mark,2);
+}
+static uint32_t listing_entry(uint32_t h,const FILINFO *fi) {
+    uint8_t meta[12];put32(meta,(uint32_t)fi->fsize);
+    put32(meta+4,(uint32_t)((uint64_t)fi->fsize>>32));
+    meta[8]=fi->fdate;meta[9]=fi->fdate>>8;
+    meta[10]=fi->ftime;meta[11]=fi->ftime>>8;
+    h=fnv(h,(const uint8_t*)fi->fname,strlen(fi->fname)+1);
+    return fnv(h,meta,12);
+}
 static bool index_listing(uint32_t *out) {
     uint32_t h=2166136261u;
     for(unsigned b=1;b<=16;++b) {
         char name[8];snprintf(name,sizeof name,"bank%u",b);
-        uint8_t mark[2]={0xB0,(uint8_t)b};h=fnv(h,mark,2);
+        h=listing_bank(h,b);
         FRESULT r=f_opendir(&index_dir,name);
         if(r==FR_NO_PATH||r==FR_NO_FILE)continue;
         if(r!=FR_OK)return false;
@@ -346,12 +380,7 @@ static bool index_listing(uint32_t *out) {
             r=f_readdir(&index_dir,&index_info);
             if(r!=FR_OK) {f_closedir(&index_dir);return false;}
             if(!index_info.fname[0])break;
-            uint8_t meta[12];put32(meta,(uint32_t)index_info.fsize);
-            put32(meta+4,(uint32_t)((uint64_t)index_info.fsize>>32));
-            meta[8]=index_info.fdate;meta[9]=index_info.fdate>>8;
-            meta[10]=index_info.ftime;meta[11]=index_info.ftime>>8;
-            h=fnv(h,(const uint8_t*)index_info.fname,strlen(index_info.fname)+1);
-            h=fnv(h,meta,12);
+            h=listing_entry(h,&index_info);
         }
         if(f_closedir(&index_dir)!=FR_OK)return false;
     }
@@ -460,5 +489,262 @@ static bool index_try(void) {
     metadata_index_stats.scan_us=METADATA_NOW_US()-t1;
     if(ok&&have)index_write(listing);
     return ok;
+}
+
+// ---- Ectocore fork: the next set's catalogue, read while the current set
+// plays (0.23.0, SETS.md step 2) ----
+// The reader runs on the filesystem owner (the audio core, in the time a
+// block leaves over), one file operation per step, with the next set's
+// folder made current around each step (lib/fork_sets.h). It checks the
+// set's bank listing against index.bin as metadata_catalogue_scan does,
+// reads the index into one block, and reads the first sample's details
+// (bank 1 sample 1 of the set) into a second, small block. Both blocks are
+// allocated by the control core (metadata_next_need/give), never by the
+// audio core. A set without a valid index fails the reader; the caller then
+// takes the slower path that scans the set and writes its index.
+static struct {
+    volatile uint8_t state;
+    volatile bool cancel;
+    bool dir_open, file_open;
+    uint8_t bank, b0, error;
+    uint32_t listing, count, sum, hash, done;
+    int cur;
+    unsigned n, shift;
+    uint16_t slots;
+    size_t bytes, cap, need;
+    uint8_t *block, *preload;
+    Sample *samples;
+    SampleInfo *infos;
+    SampleList lists[16];
+    SampleInfo view;  // the first sample, details in preload
+} next;
+static size_t next_layout(uint32_t count) {
+    return aligned((count+1)*sizeof(Sample))+(count+1)*sizeof(SampleInfo);
+}
+// the detail arrays of `v` (counts already set), laid out from *p
+static void carve(SampleInfo *v,uint8_t **p) {
+#define CARVE(field,n) do{v->field=(void*)*p;*p+=aligned(n);}while(0)
+    CARVE(slice_start,4u*v->slice_num);CARVE(slice_stop,4u*v->slice_num);
+    CARVE(slice_type,v->slice_num);
+    if(v->version) {
+        CARVE(transients,3*sizeof(uint16_t*));
+        v->transients[0]=(uint16_t*)*p;*p+=aligned(2u*v->transient_num_1);
+        v->transients[1]=(uint16_t*)*p;*p+=aligned(2u*v->transient_num_2);
+        v->transients[2]=(uint16_t*)*p;*p+=aligned(2u*v->transient_num_3);
+    }
+#undef CARVE
+}
+unsigned metadata_next_state(void) {return next.state;}
+unsigned metadata_next_error(void) {return next.error;}
+unsigned metadata_next_first_bank(void) {return next.b0;}
+bool metadata_next_start(void) {
+    if(next.state!=NX_IDLE||loader.active||opened)return false;
+    memset(&next,0,sizeof next);next.cur=-1;next.hash=2166136261u;next.bank=1;
+    next.state=NX_LIST_OPEN;return true;
+}
+static void next_close(void) {
+    if(next.dir_open) {f_closedir(&index_dir);next.dir_open=false;}
+    if(next.file_open) {f_close(&file);next.file_open=false;}
+}
+static int next_fail(unsigned e) {
+    next_close();next.error=e;error(e);next.state=NX_FAILED;return NX_FAILED;
+}
+static void next_bank_done(void) {
+    if(next.cur<0)return;
+    SampleList *l=&next.lists[next.cur];
+    l->num_samples=next.n;l->valid_slots=next.slots;l->detail_bytes=next.bytes;
+    if(next.bytes>next.cap)next.cap=next.bytes;
+    if(!next.shift) {
+        // the first bank: one more entry after its samples, for the sample
+        // the old set is playing until the swap (metadata_next_publish)
+        unsigned g=next.n;next.samples[g].snd[0]=&next.infos[g];next.shift=1;
+    }
+}
+int metadata_next_step(void) {
+    unsigned state=next.state;
+    atomic_thread_fence(memory_order_acquire);
+    if(next.cancel && state!=NX_IDLE && state<NX_READY) {
+        next_close();next.state=NX_CANCELLED;return NX_CANCELLED;
+    }
+    FRESULT r;UINT got=0;
+    switch(state) {
+    case NX_LIST_OPEN: {
+        if(next.bank>16) {next.listing=next.hash;next.state=NX_HEADER_OPEN;break;}
+        char name[8];snprintf(name,sizeof name,"bank%u",next.bank);
+        next.hash=listing_bank(next.hash,next.bank);
+        r=f_opendir(&index_dir,name);
+        if(r==FR_NO_PATH||r==FR_NO_FILE) {++next.bank;break;}
+        if(r!=FR_OK)return next_fail(META_IO);
+        next.dir_open=true;next.state=NX_LIST_READ;break;
+    }
+    case NX_LIST_READ:
+        r=f_readdir(&index_dir,&index_info);
+        if(r!=FR_OK)return next_fail(META_IO);
+        if(index_info.fname[0]) {next.hash=listing_entry(next.hash,&index_info);break;}
+        next.dir_open=false;
+        if(f_closedir(&index_dir)!=FR_OK)return next_fail(META_IO);
+        ++next.bank;next.state=NX_LIST_OPEN;break;
+    case NX_HEADER_OPEN:
+        if(f_open(&file,INDEX_NAME,FA_READ)!=FR_OK)return next_fail(META_CHANGED);
+        next.file_open=true;next.state=NX_HEADER_READ;break;
+    case NX_HEADER_READ:
+        if(f_read(&file,scratch,16,&got)!=FR_OK||got!=16)return next_fail(META_IO);
+        next.count=le32(scratch+8);next.sum=le32(scratch+12);
+        if(le32(scratch)!=INDEX_MAGIC||le32(scratch+4)!=next.listing||!next.count||
+           next.count>256||f_size(&file)!=16+next.count*INDEX_RECORD)return next_fail(META_CHANGED);
+        next.need=next_layout(next.count);next.state=NX_NEED_BLOCK;break;
+    case NX_RECORDS: {
+        unsigned chunk=next.count-next.done;if(chunk>512/INDEX_RECORD)chunk=512/INDEX_RECORD;
+        if(f_read(&file,scratch,chunk*INDEX_RECORD,&got)!=FR_OK||got!=chunk*INDEX_RECORD)
+            return next_fail(META_IO);
+        next.hash=fnv(next.hash,scratch,got);
+        for(unsigned k=0;k<chunk;++k) {
+            const uint8_t *rec=scratch+k*INDEX_RECORD;
+            unsigned i=next.done+k+next.shift;SampleInfo s;
+            if(!index_decode(rec,&s))return next_fail(META_FORMAT);
+            if((int)rec[0]!=next.cur) {
+                if((int)rec[0]<next.cur)return next_fail(META_FORMAT);
+                next_bank_done();i=next.done+k+next.shift;
+                if(next.cur<0)next.b0=rec[0];
+                next.cur=rec[0];next.n=0;next.slots=0;next.bytes=0;
+                next.lists[next.cur].sample=&next.samples[i];
+            } else if(next.slots>>rec[1])return next_fail(META_FORMAT);
+            next.infos[i]=s;next.samples[i].snd[0]=&next.infos[i];
+            ++next.n;next.slots|=1u<<rec[1];next.bytes+=s.detail_bytes;
+        }
+        next.done+=chunk;
+        if(next.done<next.count)break;
+        next_bank_done();
+        next.file_open=false;
+        if(f_close(&file)!=FR_OK)return next_fail(META_IO);
+        if(next.hash!=next.sum)return next_fail(META_CHANGED);
+        next.view=next.infos[0];  // the first bank's first sample
+        next.need=next.view.detail_bytes;next.state=NX_NEED_PRELOAD;break;
+    }
+    case NX_INFO_OPEN: {
+        char name[32];path(name,next.b0,next.view.filename_index);
+        if(f_open(&file,name,FA_READ)!=FR_OK)return next_fail(META_IO);
+        next.file_open=true;
+        if(f_size(&file)!=next.view.metadata_bytes)return next_fail(META_CHANGED);
+        uint8_t *p=next.preload;carve(&next.view,&p);
+        parser_begin(next.view.metadata_bytes,&next.view);next.state=NX_INFO_READ;break;
+    }
+    case NX_INFO_READ: {
+        UINT n=parser.length-parser.pos;if(n>512)n=512;
+        r=f_read(&file,scratch,n,&got);
+        if(r!=FR_OK||got!=n)return next_fail(r?META_IO:META_TRUNCATED);
+        if(!feed(scratch,n))return next_fail(META_CHANGED);
+        if(parser.pos<parser.length)break;
+        if(!finish()||parser.hash!=next.view.metadata_checksum||
+           parser.info.detail_bytes!=next.view.detail_bytes)return next_fail(META_CHANGED);
+        next.state=NX_INFO_CLOSE;break;
+    }
+    case NX_INFO_CLOSE:
+        next.file_open=false;
+        if(f_close(&file)!=FR_OK)return next_fail(META_IO);
+        next.state=NX_READY;break;
+    default: break;
+    }
+    return next.state;
+}
+size_t metadata_next_need(void) {
+    if(next.cancel)return 0;
+    return next.state==NX_NEED_BLOCK||next.state==NX_NEED_PRELOAD?next.need:0;
+}
+// Control core, in a NEED state (the owner does not step then, unless a
+// cancel is asked, and a give never follows a cancel). A failed allocation
+// is handed over as NULL and cancels the reader at the owner's next step.
+void metadata_next_give(void *p) {
+    if(next.state==NX_NEED_BLOCK) {
+        if(!p) {next.error=META_MEMORY;next.cancel=true;return;}
+        memset(p,0,next.need);next.block=p;
+        next.samples=(Sample*)p;
+        next.infos=(SampleInfo*)((uint8_t*)p+aligned((next.count+1)*sizeof(Sample)));
+        next.hash=2166136261u;
+        atomic_thread_fence(memory_order_release);next.state=NX_RECORDS;
+    } else if(next.state==NX_NEED_PRELOAD) {
+        if(!p) {next.error=META_MEMORY;next.cancel=true;return;}
+        next.preload=p;
+        atomic_thread_fence(memory_order_release);next.state=NX_INFO_OPEN;
+    }
+}
+// Control core: the owner closes the reader's files at its next step
+// (also while it waits for memory) and the state becomes CANCELLED.
+void metadata_next_cancel(void) {
+    if(next.state==NX_IDLE||next.state>=NX_READY)return;
+    next.cancel=true;
+}
+void metadata_next_reset(void) {
+    if(next.state!=NX_READY&&next.state!=NX_FAILED&&next.state!=NX_CANCELLED)return;
+    free(next.block);free(next.preload);
+    unsigned e=next.error;memset(&next,0,sizeof next);next.error=e;
+}
+// The swap, on the control core while the audio core waits at the start of
+// a block. No file operations. `playing` (the old set's sample) is copied
+// into the first bank's spare entry, *ghost, so the block that follows can
+// fade it out while the new set's first sample starts. The old catalogue
+// is freed by metadata_next_free_old() once nothing can reach it.
+static void *old_block,*old_preload,*old_lists[16];
+bool metadata_next_publish(const SampleInfo *playing,unsigned *ghost) {
+    if(next.state!=NX_READY)return false;
+    atomic_thread_fence(memory_order_acquire);
+    old_block=catalogue_block;old_preload=catalogue_preload;
+    for(unsigned b=0;b<16;++b)old_lists[b]=catalogue_block?NULL:catalogue[b].sample;
+    unsigned b0=next.b0,n0=next.lists[b0].num_samples;
+    *next.lists[b0].sample[n0].snd[0]=*playing;
+    SampleInfo *first=next.lists[b0].sample[0].snd[0];
+    first->slice_start=next.view.slice_start;first->slice_stop=next.view.slice_stop;
+    first->slice_type=next.view.slice_type;first->transients=next.view.transients;
+    for(unsigned b=0;b<16;++b) {catalogue[b]=next.lists[b];banks[b]=&catalogue[b];}
+    catalogue_block=next.block;catalogue_preload=next.preload;next_capacity=next.cap;
+    unsigned g=atomic_load_explicit(&generation,memory_order_relaxed)+1;
+    atomic_store_explicit(&generation,g,memory_order_release);
+    atomic_store_explicit(&resident,b0,memory_order_release);
+    metadata_status.resident_bank=b0;metadata_status.generation=g;
+    memset(&next,0,sizeof next);
+    *ghost=n0;return true;
+}
+void metadata_next_free_old(void) {
+    free(old_block);free(old_preload);old_block=old_preload=NULL;
+    for(unsigned b=0;b<16;++b) {free(old_lists[b]);old_lists[b]=NULL;}
+}
+// After the swap, once the old sample is gone: an arena big enough for the
+// new set's largest bank (control core; the arena holds nothing then).
+bool metadata_arena_fit(void) {
+    used=0;metadata_status.arena_used=0;
+    if(arena&&next_capacity<=capacity)return true;
+    free(arena);arena=NULL;capacity=0;metadata_status.arena_capacity=0;
+    if(!next_capacity) {error(META_MEMORY);return false;}
+    arena=malloc(next_capacity);
+    if(!arena) {error(META_MEMORY);return false;}
+    capacity=next_capacity;metadata_status.arena_capacity=capacity;return true;
+}
+// The rest of the playing bank, loaded while it plays: the views are laid
+// out in the arena as metadata_load_begin does, but nothing is invalidated,
+// so the playing sample keeps its details until metadata_bg_publish().
+bool metadata_bg_begin(unsigned bank,uint32_t now) {
+    if(opened||loader.active||!metadata_selection_valid(bank,0)||!arena) {error(META_FORMAT);return false;}
+    used=0;memset(&loader,0,sizeof loader);loader.bank=bank;loader.started=now;
+    loader.active=true;loader.background=true;metadata_status.loading_bank=bank;
+    for(unsigned i=0;i<banks[bank]->num_samples;++i) {
+        SampleInfo *v=&loader.views[i];*v=*banks[bank]->sample[i].snd[0];
+        if(v->detail_bytes>capacity-used) {error(META_MEMORY);loader.failed=true;return false;}
+        uint8_t *p=arena+used;carve(v,&p);used=p-arena;
+    }
+    return true;
+}
+// Pointer stores only: each one is a word, and the playing sample's old and
+// new arrays hold the same values, so a reader on either core sees either.
+bool metadata_bg_publish(void) {
+    if(!loader.active||!loader.background||loader.failed||opened||
+       loader.sample!=banks[loader.bank]->num_samples||!metadata_ready(loader.bank))return false;
+    for(unsigned i=0;i<loader.sample;++i) {
+        SampleInfo *to=banks[loader.bank]->sample[i].snd[0],*from=&loader.views[i];
+        to->slice_start=from->slice_start;to->slice_stop=from->slice_stop;
+        to->slice_type=from->slice_type;to->transients=from->transients;
+    }
+    loader.active=false;loader.background=false;
+    metadata_status.arena_used=used;metadata_status.loading_bank=16;
+    return true;
 }
 #endif

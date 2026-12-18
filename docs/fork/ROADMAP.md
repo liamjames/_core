@@ -310,10 +310,28 @@ start odds on the downbeat, and effects end at the barline.
       the set on beat 1; bank 1 sample 1 of the new set.
 - [x] `index.bin` per set, rebuilt when the bank folders change (host test
       `test/set_index`).
-- [ ] On the module: a card with `sets/001` and `sets/002`; boot, CC 90 = 1
+- [x] On the module: a card with `sets/001` and `sets/002`; boot, CC 90 = 1
       and 0 on the Performer; each change lands after beat 1 with a short
-      gap; the second visit to a set is quicker than the first.
+      gap. Owner, 18 December 2026: "It works well", but the gap is a
+      problem for live play (0.23.0).
 - [ ] On the module: a card without `sets/` plays as in 0.21.0.
+
+## 0.23.0: sample sets, step 2 (gap-free set changes)
+
+- [x] The next set read in the audio core's spare time (bank listing,
+      `index.bin`, first sample's details), with the new folder made current
+      only around each read.
+- [x] Swap at the start of the beat-1 block, no fade; old sample fades out
+      over 1.5 ms, new one starts on its first slice; rest of bank 1 loads
+      in the background; seek maps at the next bank change or stop.
+- [x] Host tests `test/set_index/test_next.c` and `test_swap.c`.
+- [ ] On the module: visit each set once (first visit has the 0.22.0 gap and
+      writes `index.bin`), then CC 90 between them while playing, sent a beat
+      or more before the bar line: the new set starts on beat 1 with no gap,
+      no flam and no click.
+- [ ] On the module: right after a set change, turn SAMPLE or send CC 89:
+      the change follows within about a second and plays normally.
+- [ ] On the module: CC 90 sent right on the bar line lands a bar later.
 
 ## 1.0.0: hardware-verified
 
@@ -343,7 +361,7 @@ start odds on the downbeat, and effects end at the barline.
       and fill the gaps with other slices. Towards the left: closer to the
       original pattern and less change from loop to loop; towards the right:
       freer. Model it in `dev/fork-sim/` first (amen4.py is the base).
-- [ ] **Sample sets: up to 128 sets of 8 banks** (step 1 in 0.22.0). CC 90 picks the set,
+- [ ] **Sample sets: up to 128 sets of 8 banks** (step 1 in 0.22.0, step 2 gap-free in 0.23.0). CC 90 picks the set,
       CC 89 the bank and sample in it; the new set loads in the background
       and swaps on a downbeat. One index file per set (built and kept by
       the firmware) instead of reading 128 `.info` files. Scope and steps:

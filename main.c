@@ -914,13 +914,13 @@ bool __not_in_flash_func(timer_step)() {
           // sample in this bank starts exactly on beat 1 (lib/audio_callback.h
           // lands a switch that arrives with a slice jump on a slice start).
           // Another bank fades out and loads from here.
-          // a sample set asked for by CC 90 (0.22.0) changes here too; the
-          // bank transition fades out, enters it and starts its first sample
+          // a sample set asked for by CC 90 changes here too: read in the
+          // background, it swaps in at the start of the next block (0.23.0,
+          // lib/fork_set_swap.h); otherwise the bank transition fades out,
+          // enters it and starts its first sample (0.22.0)
           if (stepped && fork_set_pending >= 0 &&
               (break_bar_tick < 0 || break_bar_line(0))) {
-            fork_set_request = fork_set_pending;
-            fork_set_pending = -1;
-            ecto_select_pending = -1;
+            fork_set_beat1();
           }
           if (stepped && ecto_select_pending >= 0 &&
               (break_bar_tick < 0 || break_bar_line(0))) {

@@ -12,10 +12,13 @@
 // Each set keeps a catalogue index, index.bin (lib/bank_metadata.c), so a
 // set change reads one 4 KB file instead of every .info file.
 //
-// CC 90 (channel 1) picks the set: value 0-127 = set 1-128. The change waits
-// for the next beat 1 (at once while stopped), then the bank transition
-// fades out, enters the set, reads its index, loads its first bank and
-// plays its first sample from the start (owner decision: bank 1 sample 1).
+// CC 90 (channel 1) picks the set: value 0-127 = set 1-128. Since 0.23.0 a
+// set with a valid index is read in the background and swaps in on beat 1
+// with no gap (lib/fork_set_swap.h). Otherwise (its first visit, a CC while
+// stopped, a read not done by the second beat 1) the change takes the path
+// here: on beat 1 the bank transition fades out, enters the set, reads its
+// index (writing it if needed), loads its first bank and plays its first
+// sample from the start (owner decision: bank 1 sample 1).
 // A set folder that is missing or empty is ignored and the playing set
 // carries on. At power-on the module starts in set 1.
 //

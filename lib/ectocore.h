@@ -709,6 +709,34 @@ static __attribute__((noinline)) void cl_test_service(void) {
   cl_next = now + (cl_pulse ? 250000 : 1200000 + (cl_trial * 997) % 17000);
 }
 #endif
+#ifdef INCLUDE_MIDI
+static Onewiremidi *ecto_onewiremidi;
+#endif
+// USB and DIN MIDI, every main loop pass (and while it waits for beat 1
+// with a sample set ready to swap in, lib/fork_set_swap.h).
+static void ectocore_midi_poll(void) {
+#ifdef INCLUDE_MIDI
+  tud_task();
+  ZV_CALL(zv_realtime_service(tud_mounted(), tud_midi_packet_write));
+#if !ZV_ENABLED
+  midi_rt_flush();  // clock/start/stop queued by the interrupts (0.15.1)
+#endif
+#if ZV_ENABLED
+  // Defer USB commands that can emit SysEx until this frame is complete.
+  // Hardware MIDI and the physical controls still run under backpressure.
+  if (!zv_tx_pending()) {
+#endif
+    midi_comm_task(midi_comm_callback_fn, midi_note_on, midi_note_off,
+                   midi_start, midi_continue, midi_stop, midi_timing,
+                   midi_control_change);
+#if ZV_ENABLED
+  }
+#endif
+  ZV_CALL(zv_service(time_us_32(), tud_mounted(), tud_midi_packet_write));
+  Onewiremidi_receive(ecto_onewiremidi);
+#endif
+}
+
 void __not_in_flash_func(input_handling)() {
   // flash bad signs
 
@@ -815,6 +843,7 @@ void __not_in_flash_func(input_handling)() {
   Onewiremidi *onewiremidi = Onewiremidi_new(
       pio0, 3, GPIO_MIDI_IN, midi_note_on, midi_note_off, midi_start,
       midi_continue, midi_stop, midi_timing, midi_control_change);
+  ecto_onewiremidi = onewiremidi;
 #endif
   clockinput = ClockInput_create(GPIO_CLOCK_IN, clock_handling_up,
                                  clock_handling_down, clock_handling_start);
@@ -876,26 +905,22 @@ void __not_in_flash_func(input_handling)() {
     audio_media_poll();
     metadata_deferred_presets();
     ZD_CALL(zd_service(ZD_CONTROL));
-#ifdef INCLUDE_MIDI
-    tud_task();
-    ZV_CALL(zv_realtime_service(tud_mounted(), tud_midi_packet_write));
-#if !ZV_ENABLED
-    midi_rt_flush();  // clock/start/stop queued by the interrupts (0.15.1)
-#endif
-#if ZV_ENABLED
-    // Defer USB commands that can emit SysEx until this frame is complete.
-    // Hardware MIDI and the physical controls still run under backpressure.
-    if (!zv_tx_pending()) {
-#endif
-    midi_comm_task(midi_comm_callback_fn, midi_note_on, midi_note_off,
-                   midi_start, midi_continue, midi_stop, midi_timing,
-                   midi_control_change);
-#if ZV_ENABLED
+    ectocore_midi_poll();
+    // sample sets read in the background and swapped on beat 1 (0.23.0)
+    fork_set_service();
+    if (fork_set_wait_beat1()) {
+      // the next step is beat 1 and the new set is ready: wait for it here,
+      // still reading MIDI (its clock may be what brings the step), so the
+      // swap lands on the block that plays beat 1. At most one step.
+      uint32_t t0 = time_us_32();
+      int32_t tick0 = break_bar_tick;
+      while (!fork_swap_go && !playback_stopped &&
+             break_bar_tick == tick0 &&
+             (uint32_t)(time_us_32() - t0) < 600000) {
+        ectocore_midi_poll();
+      }
+      fork_set_service();
     }
-#endif
-    ZV_CALL(zv_service(time_us_32(), tud_mounted(), tud_midi_packet_write));
-    Onewiremidi_receive(onewiremidi);
-#endif
     if(!total_number_samples) {sleep_ms(1);continue;}
     CPU_REPORT_POLL();  // debug builds only (lib/cpu_report.h)
     CLOCK_DEBUG_POLL();  // debug builds only (lib/clock_debug.h)

@@ -13,6 +13,7 @@ static uint32_t now;
 static bool connected = true;
 #endif
 static void *onewiremidi;
+typedef void Onewiremidi;
 static void audio_media_poll(void) {}
 static void metadata_deferred_presets(void) {}
 static const unsigned total_number_samples=1;
@@ -21,7 +22,13 @@ static void sleep_ms(unsigned n) {(void)n;}
 static void tud_task(void) { ++usb_tasks; }
 #if ZV_ENABLED
 static bool tud_mounted(void) { return connected; }
+#endif
+#if ZV_ENABLED
 static uint32_t time_us_32(void) { return now; }
+#else
+static uint32_t time_us_32(void) { return 0; }
+#endif
+#if ZV_ENABLED
 static bool tud_midi_packet_write(const uint8_t packet[4]) {
   if (!allowance) return false;
   --allowance;
@@ -47,12 +54,20 @@ static void Onewiremidi_receive(void *input) {
   assert(input == onewiremidi);
   ++hardware_polls;
 }
+#include "ectocore_midi_poll.h"
+// sample sets (0.23.0): the service runs each pass; no swap is waiting
+static unsigned set_services;
+static volatile int32_t break_bar_tick = -1;
+static volatile bool fork_swap_go, playback_stopped;
+static void fork_set_service(void) { ++set_services; }
+static bool fork_set_wait_beat1(void) { return false; }
 static void iteration(void) {
   for (unsigned i = 0; i < 1; ++i) {
 #include "ectocore_service.h"
     ++controls;
   }
   assert(usb_tasks == controls && hardware_polls == controls);
+  assert(set_services == controls);
 #if !ZV_ENABLED
   assert(rt_flushes == controls);
 #endif

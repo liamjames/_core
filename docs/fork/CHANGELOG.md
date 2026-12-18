@@ -5,7 +5,53 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.23.0
+
+- **Sample set changes without a gap** (`docs/fork/SETS.md` step 2, owner
+  request of 18 December 2026: "the short gap will be a problem during live
+  play. Is there any way the first sample can be pre-loaded in memory?").
+  - After CC 90, while the current set keeps playing, the audio core reads
+    the new set in the time each block leaves over (one file operation at
+    a time, only while the block has used under half its time): the bank
+    listing, the set's `index.bin` into a second catalogue, and the details
+    of its first sample (bank 1 sample 1). The new set's folder is made
+    current around each read by swapping FatFs's current-directory fields,
+    so the playing set is not disturbed.
+  - On beat 1 the new set swaps in at the start of the next audio block,
+    with no fade: the audio core waits a few microseconds while the main
+    loop swaps the catalogues and the folder. The old sample fades out
+    over 1.5 ms and the new one starts on its first slice, as on a sample
+    change on a step. The main loop waits for beat 1 from the step before
+    it (still reading MIDI), so the swap lands on the block that plays
+    beat 1; if it is late, the old sample's slice carries on for that block
+    instead of playing its beat 1 (no flam).
+  - The rest of bank 1 then loads in the background. Other samples or banks
+    asked for in that time play once it is in.
+  - The new set's seek maps are prepared at the next bank change or when
+    the transport stops.
+  - **A set needs its `index.bin` for this**, so its first visit still
+    takes the 0.22.0 path (short gap; index and seek maps written). A CC
+    that comes too close to beat 1 waits for the next one; if the set is
+    still not read by the second beat 1, or has no valid index, the change
+    takes the 0.22.0 path. A CC 90 while stopped takes it too (no gap to
+    hear then).
+  - New `lib/fork_set_swap.h`; `lib/bank_metadata.c` gains the background
+    reader (`metadata_next_*`) and a background bank load
+    (`metadata_bg_*`). The main loop's MIDI polling moved into
+    `ectocore_midi_poll()` (no change in behaviour).
+  - RAM: the second catalogue (7.2 KB for 128 samples) while a change is
+    pending; the first sample's details (under 2.5 KB) stay with the
+    catalogue.
+  - The `_cpu` build adds a fourth `[sd]` line (swaps, late swaps, slow
+    path changes, reading, swap and bank load times); that build has no
+    MIDI, so set changes are tested with the default build.
+  - Host tests: `test/set_index/test_next.c` and `test_swap.c` (two
+    threads standing in for the two cores).
+
 ## 0.22.0
+
+Owner, 18 December 2026: "It works well", apart from the short gap on a
+set change (0.23.0 removes it).
 
 - **Sample sets, step 1** (`docs/fork/SETS.md`, owner request): up to 128
   sets of banks on one card. Card layout: `sets/001/` … `sets/128/`, each
