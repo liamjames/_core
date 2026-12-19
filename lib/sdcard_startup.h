@@ -881,9 +881,22 @@ void sdcard_startup() {
   // Keep room for remaining control/filter startup allocations. Optional
   // reverb is constructed only once those allocations have completed.
   bool details_loaded=false;
-  void *startup_reserve=malloc(16384);
+#ifdef INCLUDE_ECTOCORE
+  // Ectocore fork (0.25.1): the fork never builds the reverb (see
+  // metadata_optional_reverb), so the rest of startup needs only the seek-map
+  // state (about 3.7 KB), the filters and the controls. Holding upstream's
+  // 16 KB on top of the arena left a full card of 32-slice banks with 31
+  // markers a lane (0.25.0) unable to load any bank: silence at power-on.
+  const size_t startup_hold=8192;
+#else
+  const size_t startup_hold=16384;
+#endif
+  void *startup_reserve=malloc(startup_hold);
   bool reserved=startup_reserve && metadata_reserve();
   free(startup_reserve);
+  if(!reserved)
+    printf("[sdcard_startup] no room for the metadata arena (%u B free)\n",
+           (unsigned)getFreeHeap());
   if(reserved && metadata_load_begin(sel_bank_cur,time_us_32())) {
     int result;
     do {

@@ -1,6 +1,6 @@
 # Ectocore fork: status and roadmap
 
-Status as of 18 December 2026, fork **0.24.0** on upstream core **8.1.0**,
+Status as of 19 December 2026, fork **0.25.1** on upstream core **8.1.0**,
 branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
@@ -70,7 +70,9 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.21.1 | Sample sets step 0: the `_cpu` debug build prints SD scan, read and bank-change times and free heap. Default build unchanged. Measured on the module. |
 | 0.22.0 | Sample sets step 1: `sets/001` … `sets/128` on the card, CC 90 picks the set on beat 1, `index.bin` per set. **Works on the module** (owner, 18 December 2026), with a short gap on each change. |
 | 0.23.0 | Sample sets step 2: the next set is read while the current one plays and swaps in on beat 1 with no gap (first sample preloaded; rest of the bank loads after). A set's first visit still has the gap. **Untested.** |
-| 0.24.0 | Every set without an `index.bin` gets one at power-on (mode LEDs flash while it works), so first visits are gap-free too. **Untested.** |
+| 0.24.0 | Every set without an `index.bin` gets one at power-on (mode LEDs flash while it works), so first visits are gap-free too. **Plays on the module** (owner, 19 December 2026; set indexing not reported). |
+| 0.25.0 | Up to 31 kick, snare and other markers a lane (was 16), for the ReeseGen v2.14 banks. **Broken on the module:** no sound at power-on with a full card of 32-slice banks (the bank details no longer fitted the startup memory hold). |
+| 0.25.1 | 0.25.0 fix: the startup memory hold is 8 KB on the Ectocore (was 16 KB), so the 31-marker banks load. **Untested.** |
 | 0.19.0 | Bank and sample over MIDI in one CC: CC 89 (banks 1-8) and CC 90 (banks 9-16), value = bank x 16 + sample, on the next beat 1. **Untested.** |
 | 0.18.1 | MIDI jack fixes: audio no longer silent with MIDI connected at power-on (clock stop now works under MIDI clock), the clock counts as stopped once the cable is out, and line noise while plugging is ignored. Fixed on the module (owner, 15 December 2026). |
 | 0.18.0 | Half and double time against the MIDI clock: SD card file `midi_clock-half` or `midi_clock-double` sets the default, MODE + MULT halves it and back on the next bar line. **Half time passed on the module** (16 December 2026); double time not reported. |

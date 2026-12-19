@@ -5,6 +5,22 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.25.1
+
+- **Fix: 0.25.0 played nothing with the ReeseGen v2.14 card** (owner report,
+  19 December 2026; 0.24.0 plays the same card). Every `.info` file was read,
+  but bank 1's details were never loaded, so the first sample could not open
+  ("The physical drive cannot work" in the `_cpu` log). Startup holds memory
+  back for the rest of initialisation while it reserves the metadata arena,
+  and upstream holds 16 KB. With 256 samples and 32-slice banks keeping up to
+  31 markers a lane, the arena grew to about 6.8 KB (about 0.5 KB more than
+  0.24.0) and the two no longer fitted the free heap (about 25 KB, most likely not in one
+  piece). The fork never builds the reverb, so the rest of startup needs only
+  the seek-map state (about 3.7 KB), the filters and the controls: the hold is
+  now 8 KB on the Ectocore (`lib/sdcard_startup.h`). Zeptocore builds keep
+  16 KB. When the arena still does not fit, startup now says so on serial with
+  the free heap.
+
 ## 0.25.0
 
 - **Up to 31 transient markers a lane** (owner request, 19 December 2026,
