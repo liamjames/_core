@@ -1,6 +1,6 @@
 # Ectocore fork: status and roadmap
 
-Status as of 19 December 2026, fork **0.25.1** on upstream core **8.1.0**,
+Status as of 19 December 2026, fork **0.25.2** on upstream core **8.1.0**,
 branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
@@ -72,7 +72,8 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.23.0 | Sample sets step 2: the next set is read while the current one plays and swaps in on beat 1 with no gap (first sample preloaded; rest of the bank loads after). A set's first visit still has the gap. **Untested.** |
 | 0.24.0 | Every set without an `index.bin` gets one at power-on (mode LEDs flash while it works), so first visits are gap-free too. **Plays on the module** (owner, 19 December 2026; set indexing not reported). |
 | 0.25.0 | Up to 31 kick, snare and other markers a lane (was 16), for the ReeseGen v2.14 banks. **Broken on the module:** no sound at power-on with a full card of 32-slice banks (the bank details no longer fitted the startup memory hold). |
-| 0.25.1 | 0.25.0 fix: the startup memory hold is 8 KB on the Ectocore (was 16 KB), so the 31-marker banks load. **Untested.** |
+| 0.25.1 | 0.25.0 fix: the startup memory hold is 8 KB on the Ectocore (was 16 KB), so the 31-marker banks load. **Passed on the module** (19 December 2026). |
+| 0.25.2 | Audit release: the stop save waits for the audio core to park, core 0 stack 4 KB, no stray LED driver on the audio pin, 10.75 KB of unused sequencers gone, hot audio code in RAM. **Untested.** |
 | 0.19.0 | Bank and sample over MIDI in one CC: CC 89 (banks 1-8) and CC 90 (banks 9-16), value = bank x 16 + sample, on the next beat 1. **Untested.** |
 | 0.18.1 | MIDI jack fixes: audio no longer silent with MIDI connected at power-on (clock stop now works under MIDI clock), the clock counts as stopped once the cable is out, and line noise while plugging is ignored. Fixed on the module (owner, 15 December 2026). |
 | 0.18.0 | Half and double time against the MIDI clock: SD card file `midi_clock-half` or `midi_clock-double` sets the default, MODE + MULT halves it and back on the next bar line. **Half time passed on the module** (16 December 2026); double time not reported. |
@@ -128,10 +129,10 @@ In order:
    - sample sets: steps 1 and 2 are built (0.22.0, 0.23.0; 0.24.0 indexes every set at power-on); next are bank
      preload for CC 89 changes to another bank and sample manager export
      (scope: [docs/fork/SETS.md](docs/fork/SETS.md)).
-5. **Optimisations from the 19 December audit** (owner's choice; nothing
-   built): [docs/fork/OPTIMISATIONS.md](docs/fork/OPTIMISATIONS.md). First
-   in line are the flash save on stop while core 1 plays (S1), the core 0
-   stack size (S2), and about 11.5 KB of heap back (R1, R5). Budgets:
+5. **Optimisations from the 19 December audit**:
+   [docs/fork/OPTIMISATIONS.md](docs/fork/OPTIMISATIONS.md). S1-S3, R1 and
+   C1 are in 0.25.2; the rest wait for the owner's choice. Next after it:
+   smoother CC bank changes. Budgets:
    [docs/fork/BUDGETS.md](docs/fork/BUDGETS.md).
 6. **Later, from the roadmap:**
    - grimoire rune presets for the zones ("jungle", "breakcore") in the web

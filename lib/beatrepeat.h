@@ -5,6 +5,7 @@
 #define BEATREPEAT_RINGBUFFER_SIZE 22050
 #define BEATREPEAT_ZEROCROSSING_SIZE 1000
 #include "fixedpoint.h"
+#include "fork_ram.h"
 //
 #if SAMPLES_PER_BUFFER == 64
 #include "crossfade4_64.h"
@@ -89,7 +90,8 @@ BeatRepeat *BeatRepeat_malloc() {
   return self;
 }
 
-void BeatRepeat_process(BeatRepeat *self, int16_t *samples,
+// (in RAM on the Ectocore, 0.25.2: it runs on every audio block)
+void FORK_RAM(BeatRepeat_process)(BeatRepeat *self, int16_t *samples,
                         int16_t num_samples) {
   for (int ii = 0; ii < num_samples; ii++) {
     int16_t sample = samples[ii];
@@ -224,7 +226,7 @@ bool BeatRepeat_engaged(BeatRepeat *self) {
 
 // The interpolation peek: the frame after a block, read from the loop
 // without consuming it. Leaves the values alone unless fully looping.
-void BeatRepeat_peek(BeatRepeat *self, int16_t *values, int16_t n) {
+void FORK_RAM(BeatRepeat_peek)(BeatRepeat *self, int16_t *values, int16_t n) {
   if (!BeatRepeat_engaged(self) || self->crossfade_in < BEATREPEAT_FADE ||
       self->crossfade_out < BEATREPEAT_FADE) {
     return;

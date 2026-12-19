@@ -6,8 +6,8 @@ changing anything that touches the audio core, the SD card, memory or
 timing. Numbers (RAM, CPU, SD) are in [BUDGETS.md](BUDGETS.md); ideas for
 making room are in [OPTIMISATIONS.md](OPTIMISATIONS.md).
 
-Written from fork 0.25.1 (`f486dd0`, 19 December 2026), build target
-`ectocore_beta_hardware`. File and function names are the ones to grep for.
+Written from fork 0.25.1 (`f486dd0`, 19 December 2026) and updated for
+0.25.2, build target `ectocore_beta_hardware`. File and function names are the ones to grep for.
 
 ## The chip and the build
 
@@ -50,6 +50,7 @@ main() boot (below), then input_handling():      i2s_callback_loop (audio_i2s.c)
   while (1) { ~1 ms sleep per pass                 waits on the inter-core FIFO
     MIDI poll (USB tud_task, jack queue)           per DMA event: i2s_callback_func()
     sample-set service and beat-1 wait               own the SD card (audio_media_begin)
+    stop save to flash (audio core parked)
     knobs, CV, plug detect, buttons                  set-swap park point
     bank/sample changes, savefile presets            render one 441-frame block
     ring LEDs, mode LEDs, CPU report (debug)         spare time: background SD steps
@@ -71,8 +72,9 @@ IRQs on core 0:
   handlers. It advances slices, runs the AMEN pattern (`lib/amen_turing.h`),
   the BREAK step logic (`lib/break_knob.h`, `lib/break_rhythm.h`,
   `lib/retrig_extreme.h`), the bar counter (`lib/break_bar.h`), clock and
-  trigger outputs, beat-1 events (CC 89/90 changes, set swaps), and saves
-  the bank/sample to flash when playback stops.
+  trigger outputs and beat-1 events (CC 89/90 changes, set swaps). When
+  playback stops it asks for the bank/sample save, which the main loop
+  writes (since 0.25.2).
 - **`input_handling`** (`lib/ectocore.h`, RAM) never returns. It reads the
   controls and turns them into `sf->fx_active[]`, `sf->fx_param[][]`,
   `sel_bank_next`/`sel_sample_next` and the BREAK/AMEN knob state the timer
@@ -91,8 +93,7 @@ IRQs on core 0:
    (16 KB), saturation, debouncers, tap tempo. These are the biggest heap
    blocks and sit at the bottom of the heap.
 5. `sdcard_startup()`: mount (10 tries), envelopes, settings files from the
-   card root (`check_setup_files`, `load_settings`), `SaveFile_malloc` (with
-   48 sequencers), `fork_sets_detect` / `fork_sets_prepare` (enter
+   card root (`check_setup_files`, `load_settings`), `SaveFile_malloc`, `fork_sets_detect` / `fork_sets_prepare` (enter
    `sets/001`, build any missing `index.bin`), `metadata_catalogue_scan`
    (every `.info` header, or the set's `index.bin`), restore bank/sample
    from flash, the save file, then the **startup hold**: 8 KB is malloc'd,
@@ -102,8 +103,8 @@ IRQs on core 0:
    first sample is opened, playback state is set silent and the boot media
    guard is released (`audio_media_release`).
 6. Back in `main()`: the timer starts at the saved tempo, the resonant
-   filters are created (and upstream's `INCLUDE_RGBLED` block briefly drives
-   GPIO 23, the I2S data pin; OPTIMISATIONS.md S3), then `input_handling()` sets up the controls
+   filters are created (upstream's `INCLUDE_RGBLED` block, which drove
+   GPIO 23, the I2S data pin, is skipped on the Ectocore since 0.25.2), then `input_handling()` sets up the controls
    (ADC, buttons, MIDI, clock IRQ, LEDs, `tusb_init`), shows the fork
    version on the ring and enters its loop.
 
@@ -165,10 +166,10 @@ banks[16] -> SampleList { num_samples, valid_slots, sample[] }
 - **Seek maps** (`lib/audio_seek_map.c`): cluster maps for fast `f_lseek`,
   kept in `.core_seek` on the card, 3.8 KB of state.
 - **Save files** (`lib/savefile.h`): `SaveFile` plus 3 x 16 `Sequencer`
-  records, read and written on the card. The Ectocore cannot record
-  sequences (no `Sequencer_add` is linked) but still allocates all 48
-  (10.75 KB), and `timer_step` steps any that a loaded save file marks as
-  playing.
+  records, read and written on the card. The Ectocore cannot record or
+  play sequences (no `Sequencer_add` is linked, nothing sets
+  `sequencerhandler[].playing`), so since 0.25.2 all 48 slots point at one
+  static empty record; files keep their layout.
 
 ## Ownership and concurrency rules
 
@@ -187,17 +188,21 @@ hardware.
 - **Per-stream versus per-block effects** (AGENTS.md): `process_source_fx`
   runs once per stream, so stateful effects run once per block.
 - **malloc is shared**: newlib malloc behind a mutex (`PICO_USE_MALLOC_MUTEX`),
-  in flash. Core 1 calls it indirectly when FatFs opens a file (the long
-  file name buffer, `ff_memalloc`, 1,120 B, `FF_USE_LFN 3`). Allocate on
-  core 0 where possible (the set swap does: `metadata_next_give`).
+  in flash. FatFs does not use it (`ff_memalloc` hands out one fixed
+  workspace, `lib/sdio/ff15/source/ffsystem.c`). Allocate on core 0 (the
+  set swap does: `metadata_next_give`).
 - **Flash writes** (`write_struct_to_flash`) disable core 0's interrupts
-  only. Core 1 keeps running, and anything it fetches from flash during the
-  erase is unsafe (see the stop-save risk in
-  [OPTIMISATIONS.md](OPTIMISATIONS.md#s1-the-flash-save-on-stop-runs-while-core-1-plays)).
-  Since 0.15.1 a MIDI stop does not save; a stop from the module does.
-- **Code placement**: anything that must keep running during a flash write,
-  or is hot on core 1, belongs in RAM (`__not_in_flash_func`). RAM code
-  costs heap (see [BUDGETS.md](BUDGETS.md)).
+  only. Core 1 must not fetch from flash during the erase, so it has to be
+  parked first: `fork_core1_hold()` / `fork_core1_release()` in
+  `lib/fork_set_swap.h` (main loop only; the park point is RAM code at the
+  start of `i2s_callback_func`). The stop save does this since 0.25.2
+  (`fork_state_save_service`). Since 0.15.1 a MIDI stop does not save; a
+  stop from the module does. The calibration save runs only in calibration
+  mode, where audio is not started.
+- **Code placement**: anything hot on core 1 belongs in RAM
+  (`__not_in_flash_func`, or `FORK_RAM` from `lib/fork_ram.h` in upstream
+  files shared with the Zeptocore). RAM code costs heap (see
+  [BUDGETS.md](BUDGETS.md)).
 - **No new heap at play time** on core 1. Allocate at boot or on core 0,
   and check the free heap first: the 0.25.0 silent boot was a heap
   failure.

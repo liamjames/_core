@@ -5,6 +5,42 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.25.2
+
+Stability and memory release from the 19 December 2026 audit
+(`docs/fork/OPTIMISATIONS.md`; owner's choice: stability plus heap and CPU
+wins). Nothing should sound different.
+
+- **Fix: the flash save on a stop no longer runs while the audio core
+  plays** (S1). A stop from the module saved the bank and sample from the
+  timer interrupt, erasing flash while core 1 could be running code from
+  flash (the OTT, the beat repeat, FatFs): a possible freeze at a stop. The
+  timer now only asks; the main loop writes the save with the audio core
+  held at the start of its next block (the sample-set swap's park, now
+  `fork_core1_hold` in `lib/fork_set_swap.h`), and only while still
+  stopped. A save asked for and overtaken by a restart waits for the next
+  stop. A MIDI stop still does not save. Host test in
+  `test/set_index/test_swap.c`.
+- **Core 0 stack 4 KB** (S2, was the 2 KB default): its worst paths (save
+  files, settings) reach about 3.3 KB plus interrupts and were running into
+  unused scratch RAM. `PICO_STACK_SIZE=0x1000`; no RAM cost.
+- **No stray LED driver on the audio data line at power-on** (S3): an
+  upstream block in `main()` made a WS2812 driver on GPIO 23, the I2S data
+  pin on this board, and sent it a frame. Skipped on the Ectocore; may
+  remove a click at power-on.
+- **10.75 KB more heap** (R1): the 48 save-file sequencers the Ectocore can
+  neither record nor play are one shared empty record (`lib/savefile.h`).
+  Save files keep their layout (48 empty records written, the file's
+  records skipped on load).
+- **Hot audio code in RAM** (C1): `Ott_process`, `BeatRepeat_process`,
+  `BeatRepeat_peek` and the saturation curve `transfer_doublesine` run from
+  RAM on the Ectocore (`lib/fork_ram.h`, `FORK_RAM`), so the audio core no
+  longer waits on flash for them every block. About 2.3 KB of RAM.
+- RAM, net: about 8.5 KB more free heap than 0.25.1 (heap 161.5 KB, about
+  22 KB free in steady state with a 256-sample card, estimate); the boot
+  print should read about 79 % (was 84.7 %). R5 from the audit is not
+  needed: FatFs already uses a fixed name buffer, not the heap.
+
 ## 0.25.1
 
 - **Fix: 0.25.0 played nothing with the ReeseGen v2.14 card** (owner report,

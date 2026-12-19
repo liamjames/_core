@@ -240,7 +240,9 @@ static void Ott_control(Ott *self, bool on, int32_t depth_t) {
 // Runs on every block, muted or not, so the latency never changes and a
 // mute does not reset it. Bypassed (knob below 20 %), the gains sit at 0 dB
 // and the output is the input delayed by OTT_LOOK frames, bit for bit.
-void Ott_process(Ott *self, int32_t *samples, uint16_t num_samples) {
+// In RAM since 0.25.2 (it runs on every audio block; docs/fork/BUDGETS.md).
+void __not_in_flash_func(Ott_process)(Ott *self, int32_t *samples,
+                                      uint16_t num_samples) {
   if (self == NULL) return;
   uint16_t knob = break_knob_set_point;
   if (knob > 1024) knob = 1024;

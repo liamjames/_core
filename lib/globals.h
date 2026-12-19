@@ -284,6 +284,12 @@ volatile int32_t clock_in_bar_pulses = 0;
 // Set by a MIDI stop: the timer skips the flash save of bank/sample on this
 // stop (a flash erase while core 1 renders audio can crash the module).
 volatile bool ecto_stop_skip_state_save = false;
+// Ectocore fork (0.25.2): the timer only asks for the save on a stop; the
+// main loop writes it with the audio core parked (fork_state_save_service,
+// lib/fork_set_swap.h).
+volatile bool ecto_state_save_pending = false;
+volatile uint8_t ecto_state_save_bank = 0;
+volatile uint8_t ecto_state_save_sample = 0;
 // Ectocore fork (0.18.0): MIDI clocks per loop step (a 2 PPQN pulse).
 // 12 = normal, 24 = half time, 6 = double time. The default comes from the
 // SD card (midi_clock-half, -double or -normal, lib/sdcard_startup.h);

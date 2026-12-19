@@ -221,9 +221,11 @@ static void fork_set_beat1(void) {
   fsj_waited = 0;
 }
 
-// Main loop. True when the swap was made.
-static bool fork_swap_run(void) {
-  if (metadata_next_state() != NX_READY) return false;
+// Main loop: hold the audio core at the start of its next block (the park
+// in fork_swap_park, RAM code only). True once it waits there; then
+// fork_core1_release() lets it go. False after 30 ms with no block (core 0
+// holds the media, or audio is not running): try again later.
+static bool fork_core1_hold(void) {
   uint32_t seq = fork_swap_seq + 1;
   if (!seq) seq = 1;
   fork_swap_seq = seq;
@@ -231,7 +233,6 @@ static bool fork_swap_run(void) {
   __dmb();
   uint32_t t0 = time_us_32();
   while (fork_swap_parked != seq) {
-    // no block within 30 ms (the media is held): try again later
     if ((uint32_t)(time_us_32() - t0) > 30000) {
       fork_swap_req = 0;
       __dmb();
@@ -239,6 +240,48 @@ static bool fork_swap_run(void) {
     }
     tight_loop_contents();
   }
+  return true;
+}
+static inline void fork_core1_release(void) {
+  __dmb();
+  fork_swap_req = 0;
+}
+
+// The bank/sample save on a stop (0.25.2; timer_step only asks for it).
+// A flash erase stops every flash read for tens of milliseconds, and the
+// audio core runs some of its code from flash (docs/fork/BUDGETS.md), so it
+// waits at the park while core 0 erases and writes, with core 0's own
+// interrupts off as before (lib/flashmem.h). Only while still stopped: the
+// erase is longer than the output queue, so it would gap a playing loop; a
+// save asked for and then overtaken by a restart waits for the next stop.
+// If the audio core never comes (no audio running), it gives up after about
+// 3 s rather than spin 30 ms in every 100 ms.
+static uint32_t fork_state_save_retry_us;
+static uint8_t fork_state_save_tries;
+static void fork_state_save_service(void) {
+  if (!ecto_state_save_pending || !playback_stopped) return;
+  if ((int32_t)(time_us_32() - fork_state_save_retry_us) < 0) return;
+  if (!fork_core1_hold()) {
+    fork_state_save_retry_us = time_us_32() + 100000;
+    if (++fork_state_save_tries >= 24) {
+      fork_state_save_tries = 0;
+      ecto_state_save_pending = false;
+      printf("[ectocore] bank/sample not saved: audio core did not park\n");
+    }
+    return;
+  }
+  fork_state_save_tries = 0;
+  ecto_state_save_pending = false;
+  __dmb();
+  PersistentState_save(ecto_state_save_bank, ecto_state_save_sample);
+  fork_core1_release();
+}
+
+// Main loop. True when the swap was made.
+static bool fork_swap_run(void) {
+  if (metadata_next_state() != NX_READY) return false;
+  // no block within 30 ms (the media is held): try again later
+  if (!fork_core1_hold()) return false;
   uint32_t irq = save_and_disable_interrupts();
   uint32_t t1 = time_us_32();
   static SampleInfo none;  // no slices: the block switches the plain way

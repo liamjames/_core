@@ -343,6 +343,26 @@ start odds on the downbeat, and effects end at the barline.
       module starts in set 1; the first CC 90 to each set is gap-free.
 - [ ] On the module: a second power-on starts as quickly as before.
 
+## 0.25.2: stability and memory (audit, 19 December 2026)
+
+- [x] S1: the stop save written from the main loop with the audio core
+      parked; host test in `test/set_index/test_swap.c`.
+- [x] S2: core 0 stack 4 KB. S3: no WS2812 driver on GPIO 23.
+- [x] R1: one shared empty sequencer record (10.75 KB of heap).
+- [x] C1: OTT, beat repeat and saturation curve in RAM.
+- [ ] On the module: boot print about 79 % memory; plays the 256-sample
+      card; 20 or more stops from TAP and from the clock with no freeze,
+      and a power-cycle comes back on the last bank and sample.
+- [ ] On the module: preset save and load still work.
+- [ ] Optional `_cpu` run: max load no higher than 0.25.1 (75 % with no
+      BREAK effect).
+
+## Next: smoother CC bank changes (owner, 19 December 2026)
+
+- [ ] CC 89/90 bank changes still feel "a little jarring". The owner's
+      guess: the short fade-out and effects being cut, not a delay. Look at
+      the options after 0.25.2.
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock

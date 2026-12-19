@@ -908,6 +908,8 @@ void __not_in_flash_func(input_handling)() {
     ectocore_midi_poll();
     // sample sets read in the background and swapped on beat 1 (0.23.0)
     fork_set_service();
+    // the bank/sample save asked for by a stop (0.25.2)
+    fork_state_save_service();
     if (fork_set_wait_beat1()) {
       // the next step is beat 1 and the new set is ready: wait for it here,
       // still reading MIDI (its clock may be what brings the step), so the

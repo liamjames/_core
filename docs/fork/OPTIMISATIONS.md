@@ -1,8 +1,10 @@
 # Optimisation candidates (Ectocore fork)
 
-Found in the 19 December 2026 audit of 0.25.1. **Nothing here is built.**
-The owner picks what to do; each item that changes the firmware then gets
-its own version bump, changelog entry and hardware test as usual. Figures
+Found in the 19 December 2026 audit of 0.25.1. **Built in 0.25.2** (the
+owner's choice: stability plus heap and CPU wins): S1, S2, S3, R1, C1.
+R5 turned out to be unnecessary. The rest wait for the owner; each item
+that changes the firmware gets its own version bump, changelog entry and
+hardware test as usual. Figures
 come from [BUDGETS.md](BUDGETS.md); how the parts fit is in
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -12,16 +14,16 @@ bit-for-bit the same in normal play.
 
 ## Suggested order
 
-1. **S1** and **S2** (stability, no sound change).
-2. **R1** and **R5** (about 11.5 KB of heap back, no sound change), then
-   **C1** using a little of it.
-3. **B1** (boot about 3 s faster on a card without `sets/`).
-4. The rest when a feature needs the room (bank preload, more slices per
+1. ~~S1, S2, S3, R1, C1~~: done in 0.25.2 (about 8.5 KB more free heap net).
+2. **B1** (boot about 3 s faster on a card without `sets/`).
+3. The rest when a feature needs the room (bank preload, more slices per
    sample) or a `_cpu` run shows the CPU is short.
 
 ## Stability
 
 ### S1. The flash save on stop runs while core 1 plays
+
+**Done in 0.25.2.**
 
 - **What:** when playback stops from the module (not a MIDI stop),
   `timer_step` calls `PersistentState_save` in the timer IRQ. That erases
@@ -53,6 +55,8 @@ bit-for-bit the same in normal play.
 
 ### S2. Core 0 runs past its nominal 2 KB stack
 
+**Done in 0.25.2.**
+
 - **What:** the worst static paths on core 0 are about 3.3 KB (save-file
   load and save from the main loop, settings at boot) plus up to ~0.5 KB of
   IRQ frames, against a 2 KB stack. It survives only because the 2 KB
@@ -75,6 +79,8 @@ bit-for-bit the same in normal play.
 
 ### S3. A stray LED driver on the audio data pin at boot
 
+**Done in 0.25.2.**
+
 - **What:** `main()` still has upstream's `INCLUDE_RGBLED` block, which
   creates a WS2812 driver on GPIO 23 (`WS2812_new(23, pio0, 2)`) and sends
   it one frame. On this board GPIO 23 is the I2S data line to the DAC
@@ -88,10 +94,12 @@ bit-for-bit the same in normal play.
 
 ## RAM (heap headroom)
 
-About 14 KB of heap is free in steady state with the 256-sample card. Bank
+About 22 KB of heap is free in steady state with the 256-sample card (0.25.2; 14 KB in 0.25.1). Bank
 preload (SETS.md step 3), 64-slice samples or a second arena all need more.
 
 ### R1. 48 unused sequencers: 10.5 KB
+
+**Done in 0.25.2.**
 
 - **What:** `SaveFile_malloc` allocates 3 x 16 `Sequencer` (224 B each,
   10,752 B). The Ectocore has no way to record a sequence (`Sequencer_add`
@@ -110,11 +118,12 @@ preload (SETS.md step 3), 64-slice samples or a second arena all need more.
 - **What:** `input_handling` is `__not_in_flash_func`, 15.2 KB of SRAM for
   code with no hard deadline (it sleeps 1 ms per pass).
 - **Fix:** take it out of RAM (drop the attribute; keep `timer_step` and
-  the audio code in RAM).
+  the audio code in RAM). Since 0.25.2 the stop save runs from this loop
+  (`fork_state_save_service`): the code from the park to the end of the
+  flash write must stay in RAM, so move that part out first.
 - **Sound:** none. **Risk:** medium-low: the main loop then shares the
   16 KB XIP cache with core 1's flash code, which could raise core 1's
-  worst block. Do C1 first or together, and compare `_cpu` max load
-  before and after.
+  worst block. Compare `_cpu` max load before and after.
 - **Test:** `_cpu` build, BREAK fully right at 180 BPM, compare max load
   and over-budget count.
 
@@ -135,18 +144,12 @@ preload (SETS.md step 3), 64-slice samples or a second arena all need more.
   upstream code. Worth it only if sets with 16 banks each are planned (a
   gap-free set change holds two catalogues at once).
 
-### R5. FatFs long-name buffer: 1.1 KB per file call, from either core
+### R5. FatFs long-name buffer (not needed)
 
-- **What:** with `FF_USE_LFN 3` every `f_open` / `f_stat` / `f_opendir` /
-  `f_chdir` mallocs 1,120 B and frees it, including on core 1 in the audio
-  path (sample opens, background set reads), through the shared malloc
-  mutex. A fragmented heap can make an open fail with `FR_NOT_ENOUGH_CORE`.
-- **Fix:** `FF_USE_LFN 1` (one static buffer, 1.1 KB of `.bss`). Safe
-  because only one core uses FatFs at a time (ARCHITECTURE.md rules).
-  Optionally `FF_MAX_LFN` 255 to 64 (the firmware's own names are short;
-  long user file names would only change the listing fingerprint).
-- **Sound:** none. **Risk:** low. **Test:** boot, bank and set changes,
-  preset save.
+The audit assumed `FF_USE_LFN 3` meant a malloc per file call. It does
+not here: upstream's `ff_memalloc` (`lib/sdio/ff15/source/ffsystem.c`)
+hands out one fixed 1,124-byte workspace in `.bss`, never the heap. Nothing
+to do. (Shrinking `FF_MAX_LFN` from 255 would save under 1 KB of `.bss`.)
 
 ### R6. Smaller wins
 
@@ -162,6 +165,8 @@ Measure first: the per-stage figures in a `_cpu` run (ROADMAP.md open
 item 1) will say which of these matter.
 
 ### C1. Hot audio code in flash
+
+**Done in 0.25.2.**
 
 - **What:** core 1 calls `Ott_process` (1.2 KB, every block),
   `BeatRepeat_process` and `BeatRepeat_peek` (0.7 KB, every block) and

@@ -73,6 +73,16 @@ static volatile bool fork_set_reload;
 static uint32_t fork_set_switch_us,fork_set_prepare_us,fork_set_switches;
 static uint16_t fork_sets_found,fork_sets_built,fork_sets_failed;
 static uint32_t fork_sets_prepare_ms;
+// the stop save (0.25.2): it must only run with the audio core parked
+static volatile bool ecto_state_save_pending;
+static volatile uint8_t ecto_state_save_bank, ecto_state_save_sample;
+static volatile uint32_t fork_swap_req, fork_swap_parked;  // (fork_set_swap.h)
+static unsigned state_saves;
+static uint8_t state_saved_bank, state_saved_sample;
+static void PersistentState_save(uint8_t b, uint8_t s) {
+    assert(fork_swap_req && fork_swap_parked == fork_swap_req);
+    ++state_saves;state_saved_bank=b;state_saved_sample=s;
+}
 #include "../../lib/fork_sets.h"
 #include "../../lib/fork_set_swap.h"
 
@@ -186,6 +196,15 @@ int main(void) {
     // stopped: the maps are prepared
     playback_stopped=true;audio_callback_in_mute=true;main_loop_for(10);
     assert(maps_prepared==1&&!fork_set_maps_stale);
+    // the stop save (0.25.2): written with the audio core parked, only while
+    // stopped, and a save asked for while playing waits for the stop
+    ecto_state_save_bank=3;ecto_state_save_sample=5;ecto_state_save_pending=true;
+    playback_stopped=false;fork_state_save_service();
+    assert(state_saves==0&&ecto_state_save_pending);
+    playback_stopped=true;fork_state_save_service();
+    assert(state_saves==1&&!ecto_state_save_pending&&fork_swap_req==0);
+    assert(state_saved_bank==3&&state_saved_sample==5);
+    fork_state_save_service();assert(state_saves==1);
     atomic_store(&quit,true);pthread_join(audio,NULL);
     printf("set swap: %u blocks, %u switches, late %u\n",blocks,switches,(unsigned)fork_set_late);
     metadata_catalogue_destroy();assert(open_files==0);

@@ -1,4 +1,6 @@
 
+#include "fork_ram.h"
+
 const int16_t transfer_doublesine_raw[] = {
 
     0,     5,     9,     14,    19,    24,    28,    33,    38,    42,    47,
@@ -748,7 +750,8 @@ const int16_t transfer_doublesine_raw[] = {
     24575, 24575, 24575, 24575, 24575, 24575, 24575, 24575,
 };
 
-int16_t transfer_doublesine(int32_t v) {
+// in RAM on the Ectocore: saturation calls it per sample on the audio core
+int16_t FORK_RAM(transfer_doublesine)(int32_t v) {
   v = (v + 32768);
   if (v < 8192) {
     return transfer_doublesine_raw[v];

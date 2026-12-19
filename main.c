@@ -268,16 +268,21 @@ bool __not_in_flash_func(timer_step)() {
 #endif
 #ifdef INCLUDE_ECTOCORE
       // Save current bank and sample to flash when playback stops; not on
-      // a MIDI stop (0.15.1): sequencers stop often, and erasing flash
-      // while core 1 renders audio can crash the module
+      // a MIDI stop (0.15.1): sequencers stop often. Since 0.25.2 the timer
+      // only asks: the erase runs from the main loop with the audio core
+      // parked in RAM (fork_state_save_service in lib/fork_set_swap.h), not
+      // in this interrupt while core 1 may be running code from flash.
       if (ecto_stop_skip_state_save) {
         ecto_stop_skip_state_save = false;
       } else {
-        PersistentState_save(sel_bank_cur,
-                             slice_tunnel_state == SLICE_TUNNEL_PLAYING &&
-                                     sel_bank_cur == slice_tunnel_bank
-                                 ? slice_tunnel_original
-                                 : sel_sample_cur);
+        ecto_state_save_bank = sel_bank_cur;
+        ecto_state_save_sample =
+            slice_tunnel_state == SLICE_TUNNEL_PLAYING &&
+                    sel_bank_cur == slice_tunnel_bank
+                ? slice_tunnel_original
+                : sel_sample_cur;
+        __dmb();
+        ecto_state_save_pending = true;
       }
 #endif
     }
@@ -1254,7 +1259,9 @@ int main() {
   resFilter[0] = ResonantFilter_create(0);
   resFilter[1] = ResonantFilter_create(0);
 #endif
-#ifdef INCLUDE_RGBLED
+#if defined(INCLUDE_RGBLED) && !defined(INCLUDE_ECTOCORE)
+  // (Ectocore fork, 0.25.2: not on the Ectocore, where GPIO 23 is the I2S
+  // data line; input_handling() makes the ring driver on GPIO_WS2812)
   ws2812 = WS2812_new(23, pio0, 2);
   sleep_ms(1);
   WS2812_fill(ws2812, 0, 0, 0, 0);
