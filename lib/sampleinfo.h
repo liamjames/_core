@@ -7,6 +7,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+// Transient markers kept per lane (kick, snare, other). Upstream keeps 16; the
+// Ectocore fork keeps 31 (0.25.0: an 8-bar loop has more than 16 kicks, and the
+// extreme retriggers and trigger outputs only know the hits they have a marker
+// for). 31 is the most the 5-bit kick and snare counts below can hold. RAM: up to
+// 2 x 15 x 3 = 90 bytes more per sample in the metadata arena.
+#ifdef INCLUDE_ECTOCORE
+#define SAMPLEINFO_TRANSIENTS_MAX 31
+#else
+#define SAMPLEINFO_TRANSIENTS_MAX 16
+#endif
+
 typedef struct SampleInfo {
   uint32_t size;
   uint32_t bpm : 9;           // 0-511

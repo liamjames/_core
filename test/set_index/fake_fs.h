@@ -21,8 +21,10 @@ static void sample(struct Set *t,unsigned b,unsigned s,unsigned slices,unsigned 
     put(d,0,slices*4096,4);put(d,4,bpm|(1u<<13)|(1u<<16),4);put(d,8,96,2);put(d,10,slices,1);
     for(unsigned i=0;i<slices;++i) {put(d,11+4*i,i*4096+bpm,4);put(d,11+4*slices+4*i,(i+1)*4096,4);d[11+8*slices+i]=i%4==0?1:i%4==2?2:0;}
     unsigned pos=11+9*slices;
-    put(d,pos,3,2);put(d,pos+2,2,2);put(d,pos+4,1,2);pos+=6;
-    for(unsigned i=0;i<6;++i) {put(d,pos,17+i+bpm,2);pos+=2;}
+    // kick markers: 3, or (0.25.0) 31, or 40 (more than the fork keeps: 31 are read)
+    unsigned k=(b*16+s)%5==1?31:(b*16+s)%5==3?40:3;
+    put(d,pos,k,2);put(d,pos+2,2,2);put(d,pos+4,1,2);pos+=6;
+    for(unsigned i=0;i<k+3;++i) {put(d,pos,17+i+bpm,2);pos+=2;}
     f->size=pos;
 }
 FRESULT f_open(FIL *f,const char *path,unsigned flags) {

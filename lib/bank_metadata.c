@@ -138,9 +138,9 @@ static bool feed(const uint8_t *p,unsigned n) {
                     uint32_t expected=17+9u*count;
                     for(unsigned i=0;i<3;++i)expected+=2u*parser.counts[i];
                     if(expected!=parser.length) {error(META_TRUNCATED);return false;}
-                    s->transient_num_1=parser.counts[0]>16?16:parser.counts[0];
-                    s->transient_num_2=parser.counts[1]>16?16:parser.counts[1];
-                    s->transient_num_3=parser.counts[2]>16?16:parser.counts[2];
+                    s->transient_num_1=parser.counts[0]>SAMPLEINFO_TRANSIENTS_MAX?SAMPLEINFO_TRANSIENTS_MAX:parser.counts[0];
+                    s->transient_num_2=parser.counts[1]>SAMPLEINFO_TRANSIENTS_MAX?SAMPLEINFO_TRANSIENTS_MAX:parser.counts[1];
+                    s->transient_num_3=parser.counts[2]>SAMPLEINFO_TRANSIENTS_MAX?SAMPLEINFO_TRANSIENTS_MAX:parser.counts[2];
                     if(v&&(s->transient_num_1!=v->transient_num_1||
                            s->transient_num_2!=v->transient_num_2||
                            s->transient_num_3!=v->transient_num_3)) {
@@ -155,7 +155,7 @@ static bool feed(const uint8_t *p,unsigned n) {
                 parser.word|=(uint32_t)byte<<(((pos-6)%2)*8);
                 if((pos-6)%2) {
                     // Consume ALL on-disk values, retain only the first 16.
-                    if(v&&parser.entry<16)v->transients[parser.lane][parser.entry]=(uint16_t)parser.word;
+                    if(v&&parser.entry<SAMPLEINFO_TRANSIENTS_MAX)v->transients[parser.lane][parser.entry]=(uint16_t)parser.word;
                     parser.word=0;++parser.entry;
                 }
             }
@@ -341,7 +341,9 @@ void metadata_publish(void) {
 // slot. 128 samples (one set of 8 full banks) is 4,112 bytes.
 bool metadata_index_enabled=false;
 MetadataIndexStats metadata_index_stats;
-#define INDEX_MAGIC 0x31495345u  /* "ESI1" */
+// "ESI2" since 0.25.0 (up to 31 transients a lane): an "ESI1" index from 0.24.0
+// recorded counts capped at 16, so it is rebuilt at power-on like a damaged one.
+#define INDEX_MAGIC 0x32495345u  /* "ESI2" */
 #define INDEX_NAME "index.bin"
 #define INDEX_RECORD 32u
 #ifndef METADATA_NOW_US
@@ -410,7 +412,8 @@ static bool index_decode(const uint8_t *r,SampleInfo *s) {
     s->transient_num_1=r[14];s->transient_num_2=r[15];s->transient_num_3=r[16];
     s->metadata_bytes=le32(r+20);s->metadata_checksum=le32(r+24);s->detail_bytes=le32(r+28);
     return r[0]<16&&r[1]<16&&s->slice_num&&s->size&&s->version<=1&&
-        r[14]<=16&&r[15]<=16&&r[16]<=16&&s->detail_bytes&&s->metadata_bytes>=11;
+        r[14]<=SAMPLEINFO_TRANSIENTS_MAX&&r[15]<=SAMPLEINFO_TRANSIENTS_MAX&&
+        r[16]<=SAMPLEINFO_TRANSIENTS_MAX&&s->detail_bytes&&s->metadata_bytes>=11;
 }
 // one bank's catalogue list from scanned[0..count), as the file scan does
 static bool index_commit(unsigned b,unsigned count,uint16_t slots,size_t bytes) {

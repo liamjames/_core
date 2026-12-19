@@ -9,7 +9,7 @@ typedef struct {
     CoreSample sample;
     int32_t starts[255],stops[255];
     int8_t types[255];
-    uint16_t transients[3][16];
+    uint16_t transients[3][31];   // the Ectocore fork keeps up to 31 a lane (0.25.0)
 } CoreCardInfo;
 bool core_card_decode(const uint8_t *,size_t,CoreCardInfo *,char *error,size_t);
 #ifdef __cplusplus

@@ -62,7 +62,8 @@ static inline SampleInfo *retrig_x_sample(void) {
 }
 
 // Is the hit of slice `slice` right at its start? Uses the sample's transient
-// data (16 per lane: kick, snare, other); false if there is none.
+// data (up to SAMPLEINFO_TRANSIENTS_MAX per lane: kick, snare, other); false if
+// there is none.
 bool slice_is_tight(int32_t slice) {
   SampleInfo *si = retrig_x_sample();
   if (si == NULL || si->transients == NULL) return false;
@@ -79,7 +80,7 @@ bool slice_is_tight(int32_t slice) {
   for (uint8_t lane = 0; lane < 3; lane++) {
     const uint16_t *t = si->transients[lane];
     if (t == NULL) continue;
-    for (uint8_t j = 0; j < nums[lane] && j < 16; j++) {
+    for (uint8_t j = 0; j < nums[lane] && j < SAMPLEINFO_TRANSIENTS_MAX; j++) {
       if (t[j] == 0) continue;
       int32_t d = (int32_t)t[j] * 16 - start;
       if (d >= lo && d <= hi) return true;

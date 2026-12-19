@@ -5,6 +5,28 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.25.0
+
+- **Up to 31 transient markers a lane** (owner request, 19 December 2026,
+  for the ReeseGen v2.14 banks: fast slice effects missed hits because the
+  firmware only knew 16 kicks and 16 snares in an 8-bar loop). The `.info`
+  kick, snare and other lanes are now read up to 31 entries each (was 16;
+  31 is the most the 5-bit kick and snare counts in `SampleInfo` hold), so
+  `slice_is_tight` (extreme retrigger bursts) and the transient trigger
+  outputs see every marked hit. `SAMPLEINFO_TRANSIENTS_MAX` in
+  `lib/sampleinfo.h` (31 in the fork, 16 upstream, so Zeptocore builds are
+  unchanged). Files with 16 or fewer markers behave exactly as before; a
+  lane with more than 31 keeps its first 31.
+  - The sample-set index (`index.bin`) records the counts, so its magic is
+    now `ESI2`: an `ESI1` index from 0.24.0 is rebuilt at power-on like a
+    damaged one (about 1.5 s per 128 samples, once).
+  - The host engine's card reader (`lib/core_engine/card_format.c`, VCV
+    Rack) accepts up to 31 a lane.
+  - RAM: up to 90 bytes more per sample in the metadata arena (about 1.4 KB
+    for a bank of 16 loops with full lanes).
+  - Host tests: `test/set_index` fixtures now carry 3, 31 and 40 kick
+    markers and check what is kept.
+
 ## 0.24.0
 
 - **Every set is indexed at power-on** (owner request, 18 December 2026:

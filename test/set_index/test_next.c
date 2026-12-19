@@ -46,6 +46,11 @@ static void expect_details(const SampleInfo *s,const struct Info *f) {
         assert(s->slice_type[i]==(int8_t)d[11+8*n+i]);
     }
     assert(s->transients[0][0]==(uint16_t)(d[11+9*n+6]|d[11+9*n+7]<<8));
+    unsigned k=d[11+9*n]|d[11+9*n+1]<<8;                 // kick markers in the file
+    unsigned kept=k>SAMPLEINFO_TRANSIENTS_MAX?SAMPLEINFO_TRANSIENTS_MAX:k;
+    assert(s->transient_num_1==kept);
+    assert(s->transients[0][kept-1]==(uint16_t)(d[11+9*n+6+2*(kept-1)]|d[11+9*n+7+2*(kept-1)]<<8));
+    assert(s->transients[1][0]==(uint16_t)(d[11+9*n+6+2*k]|d[11+9*n+7+2*k]<<8));
 }
 int main(void) {
     // set 1 (playing): 8 banks; set 2: 6 banks, bank 1 missing, bigger slices

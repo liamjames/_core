@@ -234,7 +234,7 @@ bool ecto_selected_mode_has_loop_start_transient(uint8_t trigger_mode,
   } else if (lane == 2) {
     transient_num = sample_info->transient_num_3;
   }
-  if (transient_num == 0 || transient_num > 16 ||
+  if (transient_num == 0 || transient_num > SAMPLEINFO_TRANSIENTS_MAX ||
       sample_info->transients[lane] == NULL) {
     return false;
   }

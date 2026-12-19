@@ -27,7 +27,7 @@ bool core_card_decode(const uint8_t *p,size_t n,CoreCardInfo *out,char *err,size
         if(n<end+6)return bad(err,cap,"Missing transient counts");
         unsigned count[3]={u16(p+end),u16(p+end+2),u16(p+end+4)};end+=6;
         for(unsigned lane=0;lane<3;++lane){
-            if(count[lane]>16||n<end+2*count[lane])return bad(err,cap,"Invalid transient lane");
+            if(count[lane]>31||n<end+2*count[lane])return bad(err,cap,"Invalid transient lane");
             s->transient_count[lane]=count[lane];
             for(unsigned i=0;i<count[lane];++i){out->transients[lane][i]=u16(p+end);end+=2;}
         }
