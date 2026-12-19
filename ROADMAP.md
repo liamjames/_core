@@ -128,7 +128,12 @@ In order:
    - sample sets: steps 1 and 2 are built (0.22.0, 0.23.0; 0.24.0 indexes every set at power-on); next are bank
      preload for CC 89 changes to another bank and sample manager export
      (scope: [docs/fork/SETS.md](docs/fork/SETS.md)).
-5. **Later, from the roadmap:**
+5. **Optimisations from the 19 December audit** (owner's choice; nothing
+   built): [docs/fork/OPTIMISATIONS.md](docs/fork/OPTIMISATIONS.md). First
+   in line are the flash save on stop while core 1 plays (S1), the core 0
+   stack size (S2), and about 11.5 KB of heap back (R1, R5). Budgets:
+   [docs/fork/BUDGETS.md](docs/fork/BUDGETS.md).
+6. **Later, from the roadmap:**
    - grimoire rune presets for the zones ("jungle", "breakcore") in the web
      tool;
    - a written rebase procedure for the next upstream core version;

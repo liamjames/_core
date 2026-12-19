@@ -18,6 +18,13 @@ This is a fork of the upstream `_core` firmware. Fork work lives on branch
   [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md): the per-release checklist.
 - [docs/fork/VERSIONING.md](docs/fork/VERSIONING.md): version and changelog
   rules.
+- [docs/fork/ARCHITECTURE.md](docs/fork/ARCHITECTURE.md): how the firmware
+  runs (cores, IRQs, boot, one audio block, sample data, ownership rules).
+  Read it before touching the audio core, the SD card, memory or timing.
+- [docs/fork/BUDGETS.md](docs/fork/BUDGETS.md): RAM, heap, stacks, flash,
+  CPU and SD figures, and how to measure them;
+  [docs/fork/OPTIMISATIONS.md](docs/fork/OPTIMISATIONS.md): ways to make
+  room, for the owner to choose from.
 
 ## Rules
 
@@ -26,6 +33,15 @@ This is a fork of the upstream `_core` firmware. Fork work lives on branch
 - **Audio path:** integer DSP only (the RP2040 has no FPU). Work runs at
   control rate where possible. Note the RAM cost of any new buffer in its
   header.
+- **Memory:** the heap has about 14 KB free with a full card, and a failed
+  boot allocation means silence (0.25.0). Before adding a buffer, table or
+  RAM code (`__not_in_flash_func` costs heap too), check
+  [docs/fork/BUDGETS.md](docs/fork/BUDGETS.md), allocate at boot or on core
+  0 (never in the audio path), and update its heap table. Anything over
+  about 2 KB needs room made first.
+- **Cores:** only one core may use FatFs at a time (`audio_media_*`), and
+  nothing core 1 runs may need flash while flash is written. See the rules
+  in [docs/fork/ARCHITECTURE.md](docs/fork/ARCHITECTURE.md).
 - **Playback streams:** a slice jump renders two playback streams in one
   block. `process_source_fx` runs once per stream, so an effect that keeps
   state between calls must run once per block instead (see the beat repeat
@@ -34,11 +50,13 @@ This is a fork of the upstream `_core` firmware. Fork work lives on branch
   any setting within about 1 dB of bypass loudness.
 - **Simulate DSP and pattern logic** in Python before writing C. The models
   are in `dev/fork-sim/`.
-- **Building:** there is no local pico-sdk or cmake. Firmware builds run in
-  GitHub CI:
+- **Building:** the firmware the owner flashes comes from GitHub CI:
   `gh workflow run build-ectocore-beta.yml --repo liamjames/_core --ref <branch>`.
-  Where `arm-none-eabi-gcc` is installed it is useful for compile-checking
-  single headers against stubs.
+  A local build with the same toolchain works for compile checks and for
+  size and stack figures (steps in
+  [docs/fork/BUDGETS.md](docs/fork/BUDGETS.md#measuring-again); then
+  `python3 -I dev/fork-budget/budget.py build/_core.elf`). Run it after any
+  change that adds memory or RAM code.
 - **Versioning:** every behaviour change bumps `FORK_VERSION` and adds an
   entry to `docs/fork/CHANGELOG.md` in the same commit. `FORK_VERSION` is
   compiled in (boot LEDs, serial), so it must stay `MAJOR.MINOR.PATCH`.

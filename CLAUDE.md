@@ -36,9 +36,10 @@ Older branches were deleted on 12 December 2026. Their history is still reachabl
 
 ## Building
 
-There is no local pico-sdk or cmake setup in use. Firmware is built in
-GitHub Actions by `.github/workflows/build-ectocore-beta.yml`, which runs
-`make ectocore_beta_hardware`:
+Firmware for the module is built in GitHub Actions by
+`.github/workflows/build-ectocore-beta.yml`, which runs
+`make ectocore_beta_hardware` (a local build with the same toolchain also
+works, for compile checks and memory figures: `docs/fork/BUDGETS.md`):
 
 ```
 gh workflow run build-ectocore-beta.yml --repo liamjames/_core --ref ectocore-fx-triplet-tunnel
@@ -56,6 +57,8 @@ gh workflow run build-ectocore-beta.yml --repo liamjames/_core --ref ectocore-fx
   after testing on the module (see `docs/fork/VERSIONING.md`).
 - Single headers can be compile-checked with `arm-none-eabi-gcc` against
   stubs where it is installed.
+- `dev/fork-budget/budget.py` reports flash, RAM sections, heap objects,
+  flash code on the audio core and stack depths from a local build.
 
 ## Hardware: Ectocore v0.3 BETA
 
@@ -69,8 +72,9 @@ the production Ectocore builds:
 - I2S audio on core 1 (`CORE1_PROCESS_I2S_CALLBACK`), overclocked,
   `SAMPLES_PER_BUFFER=441` (10 ms blocks at 44.1 kHz).
 - SD card on SDIO (CMD 25, D0 26), no card detect.
-- Knobs and CV through an ADS7830 ADC (Amen, BREAK, Sample knobs, the two
-  attenuverters and their CV inputs).
+- Knobs and CV through an MCP3208 SPI ADC on SPI 1 (Amen, BREAK, Sample
+  knobs, the two attenuverters and their CV inputs; `MCP_*` channels in the
+  cmake file). `ADS7830_ADDR` is defined there but that driver is not used.
 - MIDI is on since 0.15.0 (`INCLUDE_MIDI`): USB MIDI and the MIDI input on
   GPIO 15. Fork CCs (channel 1, USB or the jack): 85 beats per bar, 87 the
   beat's note value (0.17.0; 7/8 = 7 and 8), 86 bars per protected
@@ -125,7 +129,8 @@ files; fork headers say "Ectocore fork" at the top.
 | `lib/audio_callback.h` | The audio callback; where the effects are wired in and profiled (`AP_*`) |
 | `lib/globals.h` | Fork state shared between the control and audio paths |
 | `dev/fork-sim/` | Python models of the fork's DSP and pattern logic (see its README) |
-| `docs/fork/` | Design, effects review, release checklist, versioning, changelog; `SETS.md` scopes the planned sample sets |
+| `dev/fork-budget/budget.py` | Memory, flash and stack report from a local build (`docs/fork/BUDGETS.md`) |
+| `docs/fork/` | Design, effects review, release checklist, versioning, changelog; `SETS.md` sample sets; `ARCHITECTURE.md` how the firmware runs; `BUDGETS.md` RAM/flash/CPU/SD figures; `OPTIMISATIONS.md` candidates |
 
 BREAK effect slots are numbered 0–15; the slot number is also the grimoire
 rune bit, so runes can switch single effects on and off for testing.
@@ -138,6 +143,8 @@ rune bit, so runes can switch single effects on and off for testing.
   per-release checklist) and update the status in `ROADMAP.md`.
 - A changed effect: update its row in `docs/fork/REVIEW.md`, and its Python
   model in `dev/fork-sim/`.
+- A change that adds memory, RAM code or SD work: update its row in
+  `docs/fork/BUDGETS.md` (and `docs/fork/ARCHITECTURE.md` if the flow changes).
 - A changed control, combo, CC or LED: update the player's manual and quick
   reference, `docs/fork/manual.html` (one self-contained page; its status
   badges mark what is tested on the module).

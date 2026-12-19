@@ -1,0 +1,220 @@
+# Hardware budgets (Ectocore fork)
+
+How much RAM, flash, CPU and SD time the firmware uses, how much is left,
+and how to measure it again. Check here before adding a buffer, a table,
+RAM code or SD work. How the parts fit together is in
+[ARCHITECTURE.md](ARCHITECTURE.md); ways to free room are in
+[OPTIMISATIONS.md](OPTIMISATIONS.md).
+
+Figures are from fork **0.25.1** (`f486dd0`, release build with MIDI,
+19 December 2026) unless a row says otherwise. Static figures come from a
+local build with the CI toolchain (Ubuntu 24.04 `gcc-arm-none-eabi`
+13.2.1, pico-sdk 2.3.1, pico-extras sdk-2.3.1); measured figures come from
+the owner's module and card (`_cpu` builds, USB serial).
+
+## Summary
+
+| Budget | Total | Used | Left | Limit to watch |
+|---|---|---|---|---|
+| Flash | 2 MB | 479 KB image + 4 KB state sector | ~1.5 MB | not a constraint |
+| SRAM, static | 264 KB | 65.3 KB `.data` (mostly RAM code) + 28.6 KB `.bss` + 8 KB stacks | | RAM code comes out of the heap |
+| Heap | 163.9 KB | ~142 KB at the boot print, ~150 KB steady (256-sample card) | **~14 KB** (estimate) | the detail arena and any new block must fit in one piece |
+| Core 0 stack | 2 KB nominal | worst static path ~3.3 KB | runs into 2 KB of unused scratch Y | past 4 KB it corrupts core 1's stack |
+| Core 1 stack | 4 KB | worst static path ~1.9 KB | ~2 KB | |
+| Core 1 CPU | 10 ms per block (2.0 M cycles) | mean 38 %, max 75 % with no BREAK effect | 25 % in the worst block | over 100 % mutes the output |
+| SD | SDIO 4-bit, 25 MHz | 1.8-3.5 KB read per 10 ms block | most of each block | card latency spikes, slice-jump seeks |
+
+## Flash
+
+- Image ends at `__flash_binary_end` = 0x10077CE8: **490,728 B (479 KB)**,
+  `.text` 175 KB, `.rodata` 250 KB.
+- The last sector (0x1FF000) is the persistent state (`lib/flashmem.h`):
+  calibration and last bank/sample. Every save erases it (4 KB).
+- The biggest tables are in flash: `fuzz_samples`, `expand_curve_data` and
+  `compress_curve_data` (64 KB each), `transfer_doublesine_raw` (16 KB,
+  the saturation curve), `resonantfilter_data` (11 KB). Flash space is
+  plentiful; what costs is reading these from core 1 through the shared
+  XIP cache (below).
+
+## SRAM
+
+```
+0x20000000 .data  65.3 KB  RAM code (__not_in_flash_func) + initialised data
+0x20010050 .bss   28.6 KB  static buffers
+0x20017034 heap  163.9 KB  up to __StackLimit 0x20040000 (getTotalHeap())
+0x20040000 scratch X 4 KB  core 1 stack (PICO_CORE1_STACK_SIZE 0x1000)
+0x20041000 scratch Y 4 KB  2 KB unused, then core 0 stack (PICO_STACK_SIZE default 0x800)
+```
+
+**RAM code, 65 KB in all.** Every byte here is a byte less heap. The
+biggest: `i2s_callback_func` 18.1 KB (the audio callback with the renderer
+inlined), `input_handling` 15.2 KB (the core 0 main loop), `timer_step`
+7.0 KB, `TripletRepeat_run` 1.5 KB, `ResonantFilter_update` 1.3 KB. Also in
+`.data`: the SDIO driver state `sdio_if` 6.9 KB.
+
+**Static buffers (`.bss`).** `realtime_stretch_readbuf` 7.1 KB,
+`audio_render_samples` 3.5 KB (the 32-bit mix bus), `amen_turing` 2.1 KB,
+the metadata parser and loader 1.9 KB, OTT tables 1.5 KB, TinyUSB endpoints
+1 KB, three FatFs `FIL` objects 0.6 KB each.
+
+### Heap
+
+`getFreeHeap()` (`lib/memusage.h`) is total minus bytes in use. It does
+not show fragmentation: a 9 KB free figure can still fail a 7 KB malloc.
+
+| Block | Bytes | Allocated by | When |
+|---|---|---|---|
+| `BeatRepeat` (22,050-value ring buffer) | 46,120 | `main.c` | boot, first |
+| `TripletRepeat` (10,240 stereo frames) | 41,056 | `main.c` | boot |
+| `Comb` (2 x 2,000 int32) | 16,032 | `main.c` | boot |
+| `Ott` | 1,112 | `main.c` | boot |
+| Audio buffers: 3 x 441-frame producer, 2 x 256-frame consumer, 576-frame silence | ~9,700 | `init_audio`, `audio_i2s_connect_extra` | boot |
+| `SaveFile` + 48 `Sequencer` (224 B each) | 11,040 | `SaveFile_malloc` | `sdcard_startup` |
+| Catalogue: 56 B per sample | 14,336 for 256 samples | `metadata_scan_files` / `index_commit` | `sdcard_startup` |
+| Startup hold (freed again) | 8,192 | `sdcard_startup` | around the arena reserve |
+| Detail arena: largest bank's details | ~6,800 on the ReeseGen v2.14 card; 7,872 for 16 x 32 slices with full lanes | `metadata_reserve` | `sdcard_startup` |
+| Seek-map state | 3,784 | `seek_maps_prepare` | `sdcard_startup` |
+| Controls, filters, envelopes, MIDI, LEDs | ~1,500 | `main.c`, `input_handling` | boot |
+| malloc headers, ~8 B per block | ~1,000 | | |
+| **Transient:** FatFs long-name buffer | 1,120 per path call | `ff_memalloc` (`FF_USE_LFN 3`) | every `f_open`, `f_stat`, `f_opendir`, `f_chdir`, either core |
+| **Transient:** next set's catalogue + first sample's details | 56 B per sample + one sample's details | `fork_set_service` | a gap-free CC 90 set change |
+
+Reading the owner's boot log against this: the boot print "memory usage
+84.7 %" (256 samples) is 142.2 KB used, 25.7 KB free, before the arena,
+the seek maps and the controls. That matches the first rows to within
+1 KB. After them about **14 KB** is left in steady state (estimate; read
+`[sd] ... free heap` in a `_cpu` build to confirm).
+
+**What 0.25.0 taught.** The arena (6.8 KB) plus upstream's 16 KB hold
+needed 22.8 KB of free heap in the right shape and the card left 25.7 KB
+with holes, so no bank loaded and the module was silent. 0.25.1 holds
+8 KB. The arena grows with slices and markers per sample:
+
+| Largest bank | Arena |
+|---|---|
+| 16 x 16 slices, no markers | 2.5 KB |
+| 16 x 32 slices, 31 markers in each lane | 7.9 KB |
+| 16 x 64 slices, 31 markers in each lane | 12.5 KB, about the whole steady-state free heap |
+
+**Rules for new memory:**
+
+1. Note the cost in the header (AGENTS.md) and add it to the table above.
+2. Allocate at boot or on core 0, never in the audio path.
+3. Anything over about 2 KB needs room made elsewhere first
+   ([OPTIMISATIONS.md](OPTIMISATIONS.md) has candidates with their
+   savings), or a fallback that keeps sound when the malloc fails.
+4. Putting a function in RAM costs its code size in heap.
+
+## Stacks
+
+From a `-fstack-usage` build and the call graph (`dev/fork-budget/budget.py
+--su`). Static analysis: calls through function pointers are not followed,
+and some listed paths never happen together, so these are guides, not
+proofs.
+
+| Entry | Worst static path | Biggest frames on it |
+|---|---|---|
+| `input_handling` (core 0) | 3,300 B | `input_handling` 1,120, `SaveFile_load` 968 (a `SaveFile` and a `FIL` on the stack), `f_open` 160 |
+| `sdcard_startup` (core 0) | 3,188 B | `load_settings` 1,008, `check_setup_files` 512, `sdcard_startup` 472 |
+| `i2s_callback_func` (core 1) | 1,876 B | `i2s_callback_func` 408, FatFs |
+| `timer_step` (core 0 IRQ) | 488 B | `timer_step` 136 |
+| `gpio_callback` (core 0 IRQ) | 504 B | |
+| USB IRQ (core 0) | 352 B | |
+
+Core 0's interrupts run on its own stack, so a save-file load in the main
+loop plus a timer IRQ can reach about 3.8 KB. The nominal core 0 stack is
+2 KB (0x20041800-0x20042000); the 2 KB below it is unused, which is why
+this has not failed. Below 0x20041000 is the top of core 1's stack, which
+is always in use. Upstream's SWD stack tool
+(`scripts/zeptocore_stack_report.py`) also treats the whole 4 KB as core
+0's.
+
+## CPU
+
+### Core 1 (audio)
+
+- Budget: one 441-frame block every 10.0 ms = 2,000,000 cycles at 200 MHz.
+  Three producer buffers; a block later than the queue allows is a dropout,
+  and sustained overruns mute the output and switch effects off
+  (`lib/cpu_report.h` header).
+- **Measured** (16 December 2026, 0.21.1 `_cpu`, owner's card, no BREAK
+  effect): mean **38 %**, max **75 %**.
+- **Not yet measured**: per BREAK effect, BREAK fully right, every effect at
+  once at 180 BPM (ROADMAP.md open item 1, and the 1.0.0 "no dropouts"
+  test). Read the `[cpu]` lines of a `_cpu` build; the stage named
+  `reverb` is the OTT on this fork.
+- Background SD work (set reads, background bank loads) runs only in blocks
+  that used under half their time, one file operation per block.
+- **Flash code on the audio core** (`budget.py` lists all of it): every
+  block calls `Ott_process` (1.2 KB) and `BeatRepeat_process` / `_peek`
+  (0.7 KB) from flash; saturation calls `transfer_doublesine` from flash
+  once per sample, reading a 16 KB flash table; fuzz reads a 64 KB flash
+  table; `realtime_stretch_render`, `update_fx` (double-precision soft
+  float) and FatFs are in flash too. Each XIP cache miss stalls core 1 for
+  the flash fetch, and the cache is shared with core 0. Likely part of the
+  gap between the 38 % mean and the 75 % max, together with SD latency;
+  the stage figures will tell.
+
+### Core 0 (controls)
+
+Not measured. The main loop sleeps 1 ms per pass and reads 5 knobs and 3
+CV inputs over SPI each pass; `timer_step` interrupts it about 192 times
+per beat. Nothing on core 0 has a hard deadline except the IRQs. A flash
+save keeps its interrupts off for the sector erase (tens of milliseconds),
+which delays the I2S DMA IRQ, the clock input and MIDI.
+
+## SD card
+
+| What | Measured | Where |
+|---|---|---|
+| Boot scan of every `.info` (open, read, `f_stat` the `.wav`) | 1,441 ms per 128 samples (11 ms each); ~2.9 s for a 256-sample card | 0.21.1 `_cpu`, 16 Dec |
+| One open + 4 KB read | 5.7 ms | same |
+| Bank change (fade out, load details, fade in) | 96-117 ms | same |
+| Building a set's `index.bin` at power-on | ~1.5 s per 128 samples, once | 0.24.0 |
+| Background set read | printed as `[sets] set N read in the background, X ms` | `_cpu` / UART |
+| Per block | 1,768 B for stereo at 1x (one `f_lseek` with the cluster map + one `f_read`), up to about twice that pitched up | `zeptocore_render_audio` |
+
+The bus moves 12.5 MB/s, so the data itself is about 0.15 ms per block;
+command latency and the card's own busy time dominate. With no `sets/`
+folder the card root has no `index.bin`, so every boot scans every `.info`.
+
+## Measuring again
+
+### Local build (sandbox or Linux)
+
+The CI build can be reproduced locally for size and stack figures; the
+module still gets its firmware from CI.
+
+```
+sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi sox libsox-fmt-mp3 gdb-multiarch
+git clone --branch 2.3.1 --depth 1 --recurse-submodules --shallow-submodules https://github.com/raspberrypi/pico-sdk ~/pico-sdk
+git clone --branch sdk-2.3.1 --depth 1 --recurse-submodules --shallow-submodules https://github.com/raspberrypi/pico-extras ~/pico-extras
+cd _core
+ln -s ~/pico-sdk pico-sdk && ln -s ~/pico-extras pico-extras     # both are .gitignored
+uv venv --python 3.11 .venv && uv pip install --python .venv/bin/python -r requirements.txt
+cmake -DPICO_SDK_PATH=$PWD/pico-sdk -P lib/cmake/patch_tinyusb.cmake
+PICO_SDK_PATH=$PWD/pico-sdk make ectocore_beta_hardware           # about 4 minutes
+python3 -I dev/fork-budget/budget.py build/_core.elf
+```
+
+For stack figures, a second build directory with `-fstack-usage`
+(`CFLAGS` from the environment, so the toolchain flags stay):
+
+```
+CFLAGS=-fstack-usage cmake -S . -B /tmp/build-su -DZEPTOCORE_VISUALIZER=OFF \
+  -DCORE_COMPILE_DEFINITIONS=$PWD/lib/cmake/ectocore_compile_definitions_v0.3.cmake -DCORE_NO_OVERCLOCK=OFF
+make -C /tmp/build-su -j8
+python3 -I dev/fork-budget/budget.py /tmp/build-su/_core.elf --su /tmp/build-su
+```
+
+`build/_core.elf.map` has every section and symbol. CI prints
+`arm-none-eabi-size` too ("Report flash usage" step).
+
+### On the module
+
+- `_cpu` build (`gh workflow run build-ectocore-beta.yml ... -f cpu_report=true`):
+  `[cpu]` load per block, per BREAK effect and per stage every 2 s; `[sd]`
+  scan, read, bank-load times, arena and free heap. USB serial, no MIDI.
+- The UART prints `memory usage: X% (used/total)` at boot in every build,
+  and 0.25.1 prints `[sdcard_startup] no room for the metadata arena (N B
+  free)` when the arena does not fit.
