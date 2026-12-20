@@ -353,7 +353,6 @@ start odds on the downbeat, and effects end at the barline.
 - [ ] On the module: boot print about 79 % memory; plays the 256-sample
       card; 20 or more stops from TAP and from the clock with no freeze,
       and a power-cycle comes back on the last bank and sample.
-- [ ] On the module: preset save and load still work.
 - [ ] Optional `_cpu` run: max load no higher than 0.25.1 (75 % with no
       BREAK effect).
 

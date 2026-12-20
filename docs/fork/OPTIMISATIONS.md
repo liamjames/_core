@@ -110,8 +110,8 @@ preload (SETS.md step 3), 64-slice samples or a second arena all need more.
 - **Sound:** none, unless a save file made on a Zeptocore with sequences
   is loaded (those sequences would no longer play; the Ectocore cannot make
   them).
-- **Risk:** low. **Test:** save and load presets, boot with an old save
-  file.
+- **Risk:** low. **Test:** boot with a save file on the card (the
+  Ectocore has no preset controls; save files are read only at power-on).
 
 ### R2. The main loop in RAM: 15.2 KB
 
