@@ -132,6 +132,7 @@ files; fork headers say "Ectocore fork" at the top.
 | `lib/globals.h` | Fork state shared between the control and audio paths |
 | `dev/fork-sim/` | Python models of the fork's DSP and pattern logic (see its README) |
 | `dev/fork-budget/budget.py` | Memory, flash and stack report from a local build (`docs/fork/BUDGETS.md`) |
+| `dev/fork-oneshot/oneshot.py` | Puts a sound on the SD card as a one-shot for the slice tunnel, tagged as the sample manager does (its README); checked against the firmware parser by `test/oneshot/` |
 | `test/build_scenarios/` | Checks every build against the recorded build bugs (`docs/fork/BUILD_SCENARIOS.md`); CI runs it after each firmware build |
 | `docs/fork/` | Design, effects review, release checklist, versioning, changelog; `SETS.md` sample sets; `ARCHITECTURE.md` how the firmware runs; `BUDGETS.md` RAM/flash/CPU/SD figures; `OPTIMISATIONS.md` candidates; `BUILD_SCENARIOS.md` past build bugs every build is checked against |
 
