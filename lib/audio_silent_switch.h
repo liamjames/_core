@@ -37,6 +37,19 @@ static void audio_switch_while_silent(void) {
     // A stopped one-shot must not carry its exhausted slice into the new
     // selection. Keep explicit transport/mute/gate/envelope settings intact.
     phases[0] = phases[1] = phase_new = 0;
+#ifdef INCLUDE_ECTOCORE
+    // back from a one-shot that ended early in the slice tunnel (0.26.0):
+    // the loop's slice and step, not its start
+    SampleInfo *nw = banks[bank]->sample[sample].snd[FILEZERO];
+    int32_t s = slice_tunnel_switch_slice;
+    if (nw != NULL && s >= 0 && s < nw->slice_num) {
+      phases[0] = phases[1] = phase_new =
+          phase_forward ? nw->slice_start[s] : nw->slice_stop[s];
+      if (slice_tunnel_return_beat >= 0) beat_current = slice_tunnel_return_beat;
+    }
+    slice_tunnel_switch_slice = -1;
+    slice_tunnel_return_beat = -1;
+#endif
     phase_change = true;
     mute_because_of_playback_type = false;
     realtime_stretch_reset_from_playback_phase();

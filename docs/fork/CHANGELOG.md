@@ -5,6 +5,26 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.26.0
+
+- **One-shots in the slice tunnel** (BREAK effect 8; owner decision of 21
+  December 2026, "Slice tunnel plays one-shots"). When the bank holds
+  samples marked one-shot in the sample manager, the tunnel plays the
+  start of one of them, at random, in place of one slice of the loop, or
+  two slices about one time in five (as often as the beat repeat plays
+  two; a two-slice window that would run over beat 1 is cut to one slice,
+  7 times in 8). The loop then comes back on the slice it would be
+  playing. A bank without one-shots tunnels as before.
+  - The one-shot plays from its start, unbroken, at the speed its tempo
+    match setting in the sample manager gives it. One shorter than
+    the window ends in silence rather than looping. In reverse it plays
+    backwards from the end of its first slice.
+  - The timer keeps the loop's grid meanwhile: the one-shot's own slices,
+    speed and length play no part in the timing, on the internal and the
+    external clock.
+  - A one-shot that is itself the playing sample is never picked.
+  - Model `dev/fork-sim/tunnel.py`; host test `test/slice_tunnel/`.
+
 ## 0.25.3
 
 Fixes the 0.25.2 boot failure (21 December 2026: ring stuck on red, no

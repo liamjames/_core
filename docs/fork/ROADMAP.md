@@ -366,6 +366,20 @@ start odds on the downbeat, and effects end at the barline.
 - [ ] On the module: boots, version shows, plays the card; then the
       0.25.2 checks above.
 
+## 0.26.0: one-shots in the slice tunnel
+
+- [x] With one-shots in the bank (sample manager flag), the tunnel plays
+      the start of one for one or two of the loop's slices, on the loop's
+      grid, then the loop rejoins where it would be.
+- [x] Model `dev/fork-sim/tunnel.py`, host test `test/slice_tunnel/`.
+- [ ] On the module: mark one or two short hits in a bank as one-shot in
+      the sample manager, rune with the slice tunnel on, BREAK at 10 and 2
+      o'clock: the hits drop in for a slice or two and the loop comes back
+      in time, on the internal clock and on the Performer's clock.
+- [ ] On the module: a one-shot shorter than a slice: no click when the
+      loop comes back.
+- [ ] On the module: a bank without one-shots tunnels as in 0.25.
+
 ## Next: smoother CC bank changes (owner, 19 December 2026)
 
 - [ ] CC 89/90 bank changes still feel "a little jarring". The owner's
@@ -406,10 +420,10 @@ start odds on the downbeat, and effects end at the barline.
       the firmware) instead of reading 128 `.info` files. Scope and steps:
       [SETS.md](SETS.md). Step 0 is measuring scan and bank-load times on
       the module.
-- [ ] **One-shot samples from an effect** (decision pending): one-shots in
-      the same bank played in place of a slice, then the loop rejoins in
-      time. The slice tunnel (BREAK 8) already does this with a random slice
-      of another sample in the bank.
+- [x] **One-shot samples from an effect**: one-shots in the same bank
+      played in place of a slice, then the loop rejoins in time. Owner
+      decision (21 December 2026): the slice tunnel plays them. Built in
+      0.26.0.
 
 ## Later
 

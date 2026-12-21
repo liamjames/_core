@@ -152,6 +152,16 @@ int16_t slice_tunnel_resume_beat = -1;
 // fork 0.8.1: the original sample's slice to land on when the tunnel
 // returns (-1: map the jump proportionally); see slice_switch_phase
 volatile int16_t slice_tunnel_switch_slice = -1;
+// 0.26.0: one-shots in the tunnel (owner decision, 21 December 2026). When
+// the bank holds samples marked one-shot, the tunnel plays the start of one
+// for 1-2 slices of the loop, timed on the loop's grid, then rejoins.
+bool slice_tunnel_oneshot = false;     // the PLAYING target is a one-shot
+uint8_t slice_tunnel_left = 0;         // slices of the window still to go
+bool slice_tunnel_hold = false;        // this step is inside the window
+bool slice_tunnel_returning = false;   // this step rejoins the loop
+// the loop's step to land on, set by the audio core on the return switch
+// in place of its proportional rescale (-1: none)
+volatile int16_t slice_tunnel_return_beat = -1;
 uint8_t random_sequence_length = 0;
 uint8_t random_sequence_arr[64];
 void regenerate_random_sequence_arr() {

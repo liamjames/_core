@@ -39,9 +39,34 @@ static void ecto_emit_trigger(void) {
 // boundary. ARMED: jump to a random slice of a random other sample in the
 // current bank. PLAYING: one slice later, go back to the original sample at
 // the slice it would have reached. Returns true while it owns the selection.
+//
+// One-shots (0.26.0, owner decision of 21 December 2026): when the bank
+// holds samples marked one-shot in the sample manager, the tunnel plays the
+// start of one of them instead, for one slice of the loop or two (as often
+// as the beat repeat plays two, and not over a barline most of the time).
+// The timer keeps the loop's grid meanwhile (sample_info is the loop's),
+// nothing jumps inside the one-shot, and the loop comes back on the slice
+// it would be playing. A one-shot shorter than the window ends in silence.
+// Model: dev/fork-sim/tunnel.py.
+static uint8_t slice_tunnel_window = 1;
+
+// one other sample of `bank` marked one-shot, at random; -1 if none
+static int16_t slice_tunnel_pick_oneshot(uint8_t bank, uint8_t cur) {
+  uint8_t n = banks[bank]->num_samples;
+  uint8_t found[16];
+  uint8_t count = 0;
+  for (uint8_t i = 0; i < n && i < 16; i++) {
+    SampleInfo *s = banks[bank]->sample[i].snd[FILEZERO];
+    if (i != cur && s != NULL && s->one_shot) found[count++] = i;
+  }
+  if (count == 0) return -1;
+  return found[random_integer_in_range(0, count - 1)];
+}
+
 static bool slice_tunnel_step(bool stretching) {
   slice_tunnel_resume_beat = -1;
   slice_tunnel_switch_slice = -1;
+  slice_tunnel_hold = false;
   if (slice_tunnel_state == SLICE_TUNNEL_ARMED) {
     uint8_t bank = sel_bank_cur;
     if (stretching || fil_current_change || fil_current_change_force ||
@@ -58,6 +83,21 @@ static bool slice_tunnel_step(bool stretching) {
     slice_tunnel_original = cur;
     slice_tunnel_saved_beat = beat_current;
     slice_tunnel_original_slices = slices > 0 ? slices : 1;
+    int16_t shot = slice_tunnel_pick_oneshot(bank, cur);
+    if (shot >= 0) {
+      // the one-shot from its start, for one or two of the loop's slices
+      slice_tunnel_target = (uint8_t)shot;
+      slice_tunnel_oneshot = true;
+      slice_tunnel_window = break_bar_clip(break_repeat_slices() > 1 ? 2 : 1, 1);
+      slice_tunnel_left = slice_tunnel_window;
+      slice_tunnel_switch_slice = 0;
+      slice_tunnel_return_beat = -1;
+      sel_sample_next = (uint8_t)shot;
+      fil_current_change = true;
+      slice_tunnel_state = SLICE_TUNNEL_PLAYING;
+      return true;
+    }
+    slice_tunnel_oneshot = false;
     uint8_t target = cur;
     if (n > 1) {
       target = random_integer_in_range(0, n - 2);
@@ -70,6 +110,36 @@ static bool slice_tunnel_step(bool stretching) {
     }
     do_random_jump = true;  // land on a random slice
     slice_tunnel_state = SLICE_TUNNEL_PLAYING;
+    return true;
+  }
+  if (slice_tunnel_state == SLICE_TUNNEL_PLAYING && slice_tunnel_oneshot) {
+    bool ours = sel_bank_next == slice_tunnel_bank &&
+                sel_sample_next == slice_tunnel_target;
+    if (ours && slice_tunnel_left > 1) {
+      // inside the window: the one-shot plays on, unbroken
+      slice_tunnel_left--;
+      slice_tunnel_hold = true;
+      return true;
+    }
+    slice_tunnel_state = SLICE_TUNNEL_IDLE;
+    slice_tunnel_oneshot = false;
+    // a bank/sample change made meanwhile wins
+    if (!ours) return false;
+    sel_sample_next = slice_tunnel_original;
+    fil_current_change = true;
+    // On the timer's grid: the slice after the window, counted from the
+    // one before it. On the external clock the pulse count already says
+    // where the loop is (the caller drops this). The landing slice is set
+    // from the final step just before the phase is published
+    // (slice_tunnel_returning, below).
+    SampleInfo *orig =
+        banks[slice_tunnel_bank]->sample[slice_tunnel_original].snd[FILEZERO];
+    int32_t total = orig != NULL ? ecto_loop_steps(orig) : 1;
+    if (total < 1) total = 1;
+    int32_t resume = slice_tunnel_saved_beat +
+                     (phase_forward ? 1 : -1) * (slice_tunnel_window + 1);
+    slice_tunnel_resume_beat = (int16_t)(((resume % total) + total) % total);
+    slice_tunnel_returning = true;
     return true;
   }
   if (slice_tunnel_state == SLICE_TUNNEL_PLAYING) {
@@ -110,6 +180,23 @@ static bool slice_tunnel_step(bool stretching) {
     return true;
   }
   return false;
+}
+
+// The step that rejoins the loop after a one-shot (0.26.0), just before its
+// phase is published: the loop's slice for this step (its Amen loop step,
+// if the Amen knob is on) and the step itself for the audio core.
+static void slice_tunnel_land(void) {
+  if (!slice_tunnel_returning) return;
+  slice_tunnel_returning = false;
+  SampleInfo *o =
+      banks[slice_tunnel_bank]->sample[slice_tunnel_original].snd[FILEZERO];
+  if (o == NULL || o->slice_num == 0 || beat_current < 0) return;
+  int32_t s = beat_current % o->slice_num;
+  if (random_sequence_length == 0 && amen_turing_level > 0) {
+    s = AmenTuring_slice(beat_current, o->slice_num, o->slice_type);
+  }
+  slice_tunnel_switch_slice = (int16_t)s;
+  slice_tunnel_return_beat = (int16_t)beat_current;
 }
 #endif
 
@@ -196,6 +283,16 @@ bool __not_in_flash_func(timer_step)() {
   }
   SampleInfo *sample_info =
       banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
+#ifdef INCLUDE_ECTOCORE
+  // a one-shot in the slice tunnel (0.26.0) plays on the loop's grid: its
+  // slices, steps and loop length are the original's until it rejoins
+  if (slice_tunnel_state == SLICE_TUNNEL_PLAYING && slice_tunnel_oneshot &&
+      sel_bank_cur == slice_tunnel_bank) {
+    SampleInfo *loop =
+        banks[slice_tunnel_bank]->sample[slice_tunnel_original].snd[FILEZERO];
+    if (loop != NULL && loop->splice_trigger > 0) sample_info = loop;
+  }
+#endif
   const bool variable_splicing = sample_info->splice_variable != 0;
   static unsigned splice_timing_generation;
   static uint8_t splice_timing_bank = 255, splice_timing_sample = 255;
@@ -306,10 +403,17 @@ bool __not_in_flash_func(timer_step)() {
   const bool tunnel_on_clock = clock_in_do && !variable_splicing;
 #endif
 
+#ifdef INCLUDE_ECTOCORE
+  // the same sample as banks[sel_bank_cur]->sample[sel_sample_cur], except
+  // under a one-shot in the slice tunnel (the loop's grid, 0.26.0)
+  bool do_splice_trigger =
+      (bpm_timer_counter % sample_info->splice_trigger) == 0;
+#else
   bool do_splice_trigger = (bpm_timer_counter % (banks[sel_bank_cur]
                                                      ->sample[sel_sample_cur]
                                                      .snd[FILEZERO]
                                                      ->splice_trigger)) == 0;
+#endif
 
 // ectocore clocking
 #ifdef INCLUDE_ECTOCORE
@@ -696,6 +800,9 @@ bool __not_in_flash_func(timer_step)() {
                                             ->sample[sel_sample_cur]
                                             .snd[FILEZERO]
                                             ->splice_trigger;
+#ifdef INCLUDE_ECTOCORE
+          splice_trigger_val = sample_info->splice_trigger;  // 0.26.0
+#endif
           uint8_t slice_num_val = banks[sel_bank_cur]
                                       ->sample[sel_sample_cur]
                                       .snd[FILEZERO]
@@ -891,6 +998,17 @@ bool __not_in_flash_func(timer_step)() {
         }
 #endif
         // printf("beat_current: %d\n", beat_current);
+#ifdef INCLUDE_ECTOCORE
+        // a one-shot in the slice tunnel (0.26.0): nothing is published
+        // inside its window; on the way back the loop lands on the slice of
+        // this step, which the audio core also takes as beat_current (its
+        // proportional rescale would lose it: the one-shot has 1 slice)
+        if (slice_tunnel_hold) {
+          should_update_phase = false;
+          slice_tunnel_hold = false;
+        }
+        slice_tunnel_land();
+#endif
         if (should_update_phase && key_jump_debounce == 0 &&
             !sf->fx_active[FX_SCRATCH]) {
           // printf("[main] beat_current: %d, beat_total: %d\n", beat_current,

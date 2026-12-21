@@ -61,6 +61,7 @@ static volatile int32_t break_bar_tick = -1;
 static volatile bool fork_swap_go, playback_stopped;
 static void fork_set_service(void) { ++set_services; }
 static bool fork_set_wait_beat1(void) { return false; }
+static void fork_state_save_service(void) {}  // 0.25.2: the stop save, main loop
 static void iteration(void) {
   for (unsigned i = 0; i < 1; ++i) {
 #include "ectocore_service.h"

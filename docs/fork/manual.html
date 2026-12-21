@@ -125,7 +125,7 @@ footer.band{font-size:14px;color:var(--soft)}
   <div>
     <h1>Ectocore fork manual</h1>
     <p style="font-size:18px;margin-top:10px">How to play the jungle and breakcore firmware on the v0.3 BETA module: every knob, every held-button layer and combo, the clock, the bar and MIDI.</p>
-    <div class="meta"><span>Firmware fx-v0.24.0 on core 8.1.0</span><span>Ectocore v0.3 BETA</span><span>Read from the source at 0.24.0, 18 December 2026</span></div>
+    <div class="meta"><span>Firmware fx-v0.26.0 on core 8.1.0</span><span>Ectocore v0.3 BETA</span><span>Read from the source at 0.26.0, 21 December 2026</span></div>
     <div class="legend">
       <span><span class="b ok">Tested</span> played on the module</span>
       <span><span class="b pend">Listen pending</span> built, not yet heard</span>
@@ -202,6 +202,8 @@ footer.band{font-size:14px;color:var(--soft)}
         <h3>The grimoire picks which effects can fire</h3>
         <p>The BREAK attenuverter selects one of 7 runes. Each rune switches any of the 16 effect slots on or off, and the ring shows the rune's slots in pink as you turn. Runes are set per bank in the sample manager. A rune with only time stretch in it turns BREAK into a manual stretch knob.</p>
         <ul class="fx" id="fxlist"></ul>
+        <h3>One-shots in the slice tunnel <span class="b new">Untested</span></h3>
+        <p>Mark short hits as one-shot in the sample manager and put them in the bank with your loops (0.26.0). The slice tunnel (slot 8) then drops in the start of one of them, at random, in place of a slice of the loop, or two slices about one time in five, and the loop comes back on the slice it would be playing. One-shots play at the speed their tempo match setting gives them; one shorter than the slice ends in silence. A bank without one-shots tunnels to another loop's slice as before. The SAMPLE knob still picks one-shots too, if you turn to one.</p>
         <p class="small muted">Slot numbers are the rune bits. The OTT (upward compressor) is always on and follows BREAK; it ignores runes.</p>
       </div>
     </div>
@@ -304,7 +306,7 @@ footer.band{font-size:14px;color:var(--soft)}
     <div class="two">
       <div>
         <h2>Boot, save and flash</h2>
-        <p><b>Boot</b> <span class="b ok">Tested</span> (0.20.1): the fork version shows on the ring as MAJOR, MINOR and PATCH in turn, two seconds each with a dark gap, in red, green and blue, and the whole version plays twice; a 0 is skipped. Each number is counted on every other LED, so lit LEDs never touch: yellow = 10, white = 5, each LED in the number's colour = 1. So 0.19.1 is yellow, white, four green, then one blue, and 0.24.0 is two yellow (MINOR 20) then four green. The serial line (<code>[ectocore] fork fx-v0.24.0</code>) says the same.</p>
+        <p><b>Boot</b> <span class="b ok">Tested</span> (0.20.1): the fork version shows on the ring as MAJOR, MINOR and PATCH in turn, two seconds each with a dark gap, in red, green and blue, and the whole version plays twice; a 0 is skipped. Each number is counted on every other LED, so lit LEDs never touch: yellow = 10, white = 5, each LED in the number's colour = 1. So 0.19.1 is yellow, white, four green, then one blue, and 0.26.0 is two yellow (MINOR 20) then white and one green. The serial line (<code>[ectocore] fork fx-v0.26.0</code>) says the same.</p>
         <p><b>Saving:</b> TAP + MULT to stop saves the bank and sample to flash, and the module comes back to them at power-on. A MIDI stop does not save.</p>
         <p><b>Silent power-up:</b> set Startup playback to "Wait for clock or button" in the sample manager.</p>
         <p><b>Flashing:</b> hold the back-panel BOOTSEL button while resetting, then copy the .uf2 to the RPI-RP2 drive. Builds come from GitHub Actions.</p>
@@ -321,9 +323,9 @@ footer.band{font-size:14px;color:var(--soft)}
 
 <section class="band" id="status">
   <div>
-    <h2>Test status at 0.24.0</h2>
+    <h2>Test status at 0.26.0</h2>
     <p>Everything up to 0.17.1 has been played on the module and approved (12 December 2026): clean downbeats, MIDI over the jack (start/stop, CC 18, 24, 85, 86, 87), the 4-bar realign, 5/4 and 7/8, AMEN loops of whole bars, and the MODE layer before the limiter. Since then: the 0.18.1 MIDI fixes (power-on with MIDI, clock stop, the noise guard; 15 December) and 0.21.0, AMEN bars on a kick in odd meters and the slower boot display, and half time against the MIDI clock (16 December), and sample sets with the 0.22.0 gap (18 December).</p>
-    <p><span class="b new">Untested</span> 0.18.0: double time against the MIDI clock. 0.19.0: bank and sample over MIDI, CC 89 and 90. 0.23.0 and 0.24.0: gap-free sample set changes, every set indexed at power-on (0.22.0 sets work, with a gap). (0.20.0, knob changes on beat 1 and AMEN grooves in 2s and 3s, was tried and taken back in 0.20.1.)</p>
+    <p><span class="b new">Untested</span> 0.18.0: double time against the MIDI clock. 0.19.0: bank and sample over MIDI, CC 89 and 90. 0.23.0 and 0.24.0: gap-free sample set changes, every set indexed at power-on (0.22.0 sets work, with a gap). 0.26.0: one-shots in the slice tunnel. (0.20.0, knob changes on beat 1 and AMEN grooves in 2s and 3s, was tried and taken back in 0.20.1.)</p>
     <p><span class="b up">Upstream</span> TAP + grimoire stutter, CV modes and the cheat sheet's other upstream lines have not been checked against the fork's design.</p>
     <p>Release history and next steps live in <code>ROADMAP.md</code> and <code>docs/fork/CHANGELOG.md</code>; this manual only covers how to play.</p>
   </div>
@@ -387,7 +389,7 @@ let layer='play',pick=null;
 
 function draw(){
  const lc=col(layer);let s='<rect x="2" y="2" width="356" height="496" rx="10" fill="#202225" stroke="#2f3236"/>';
- s+='<text x="20" y="30" fill="#8d939a" font-family="Archivo,sans-serif" font-stretch="80%" font-size="13" font-weight="700">ECTOCORE v0.3 BETA · fx-v0.24.0</text>';
+ s+='<text x="20" y="30" fill="#8d939a" font-family="Archivo,sans-serif" font-stretch="80%" font-size="13" font-weight="700">ECTOCORE v0.3 BETA · fx-v0.26.0</text>';
  for(const [k,c] of Object.entries(C)){
   const f=c[layer],held=f&&f[0]==='held',on=!!f,sel=pick===k;
   const op=on?1:.28,st=on?(held?'#ffffff':lc):'#555a60';
@@ -440,7 +442,7 @@ const bl={ok:'<span class="b ok">Tested</span>',new:'<span class="b new">Unteste
 document.getElementById('combolist').innerHTML=combos.map(([k,t,s])=>`<div class="combo"><div class="keys">${k.map(x=>`<span class="k">${esc(x)}</span>`).join('<span class="plus">+</span>')}</div><p>${esc(t)}</p><p style="margin-top:8px">${bl[s]}</p></div>`).join('');
 
 // effects
-const fx=['Distortion: drive to full fuzz','Loss: lo-fi shaper','Bitcrush: 13-bit grit to 4 bits','Filter sweeps, to rhythmic wah','Time stretch: 2x to 16x, avoids kicks','Triplet beat repeat','Comb: metallic, kept as is','Beat repeat: 1/4 down to 1/64','Slice tunnel: one slice from another sample','Rhythmic edits: swing, doubles, skips, half time','Pitch down: semitones to an octave','Pitch up','Reverse: the most frequent','Retrigger: 1/8 rolls to 1/128 buzz','Retrigger with pitch bends','Tape stop, often spins back up'];
+const fx=['Distortion: drive to full fuzz','Loss: lo-fi shaper','Bitcrush: 13-bit grit to 4 bits','Filter sweeps, to rhythmic wah','Time stretch: 2x to 16x, avoids kicks','Triplet beat repeat','Comb: metallic, kept as is','Beat repeat: 1/4 down to 1/64','Slice tunnel: one slice from another sample, or a one-shot','Rhythmic edits: swing, doubles, skips, half time','Pitch down: semitones to an octave','Pitch up','Reverse: the most frequent','Retrigger: 1/8 rolls to 1/128 buzz','Retrigger with pitch bends','Tape stop, often spins back up'];
 document.getElementById('fxlist').innerHTML=fx.map((t,i)=>`<li><b>${i}</b><span>${esc(t)}</span></li>`).join('');
 
 // clock out steps

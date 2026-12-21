@@ -476,12 +476,21 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
                 ->sample[audio_next_sample % banks[audio_next_bank]->num_samples]
                 .snd[FILEZERO]
                 ->slice_num;
-        if (n_old > 0) beat_current = beat_current * n_new / n_old;
+        if (slice_tunnel_return_beat >= 0) {
+          // back from a one-shot in the tunnel (0.26.0): the loop's own step
+          beat_current = slice_tunnel_return_beat;
+        } else if (n_old > 0) {
+          beat_current = beat_current * n_new / n_old;
+        }
         do_open_file = true;
         slice_tunnel_switch_slice = -1;  // used
+        slice_tunnel_return_beat = -1;
       } else
 #endif
       {
+#ifdef INCLUDE_ECTOCORE
+        slice_tunnel_return_beat = -1;
+#endif
         do_open_file_ready = true;
         do_fade_out = true;
       }
@@ -591,6 +600,21 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
     switch (
         banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->play_mode) {
       case PLAY_NORMAL:
+#ifdef INCLUDE_ECTOCORE
+        // a one-shot in the slice tunnel (0.26.0) shorter than its window
+        // ends in silence rather than looping; the loop rejoins on time
+        if (banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]
+                ->one_shot &&
+            ((slice_tunnel_state == SLICE_TUNNEL_PLAYING &&
+              slice_tunnel_oneshot) ||
+             sel_sample_next != sel_sample_cur) &&
+            ((phase_forward && next_phase > sample_stop) ||
+             (!phase_forward && next_phase < 0))) {
+          do_fade_out = true;
+          mute_because_of_playback_type = true;
+          break;
+        }
+#endif
         if (phase_forward && phases[0] > sample_stop) {
           phase_change = true;
           phase_new = phases[0] - sample_stop;
