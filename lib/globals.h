@@ -319,6 +319,9 @@ volatile int16_t fork_set_pending = -1;
 volatile int16_t fork_set_request = -1;
 // reload the playing set the slow way (a background bank load failed, 0.23.0)
 volatile bool fork_set_reload = false;
+// reload the playing bank the slow way (a gap-free bank change's background
+// load failed, 0.27.0, lib/fork_set_swap.h)
+volatile bool fork_bank_reload = false;
 uint32_t fork_set_switch_us = 0, fork_set_prepare_us = 0, fork_set_switches = 0;
 // power-on indexing of every set (0.24.0, lib/fork_sets.h)
 uint16_t fork_sets_found = 0, fork_sets_built = 0, fork_sets_failed = 0;

@@ -14,6 +14,15 @@ local build with the CI toolchain (Ubuntu 24.04 `gcc-arm-none-eabi`
 13.2.1, pico-sdk 2.3.1, pico-extras sdk-2.3.1); measured figures come from
 the owner's module and card (`_cpu` builds, USB serial).
 
+Local build of **0.27.0** (21 December 2026): image 491,752 B, `.data`
+65,404 B, `.bss` 28,908 B, heap 167,508 B (163.6 KB). Against 0.26.0 the
+gap-free bank change adds 304 B of RAM code (`timer_step` +156,
+`input_handling` +120, `i2s_callback_func` +28) and 28 B of `.bss`, so
+332 B less heap. (This build's `.data` is 2.2 KB smaller than the 0.25.2
+figure below with the same RAM-code functions; the 0.25.2 local build was
+not kept, so the difference is not explained yet. Use the 0.27.0 figures
+for new work.)
+
 ## Summary
 
 | Budget | Total | Used | Left | Limit to watch |
@@ -83,6 +92,7 @@ not show fragmentation: a 9 KB free figure can still fail a 7 KB malloc.
 | Controls, filters, envelopes, MIDI, LEDs | ~1,500 | `main.c`, `input_handling` | boot |
 | malloc headers, ~8 B per block | ~1,000 | | |
 | **Transient:** next set's catalogue + first sample's details | 56 B per sample + one sample's details | `fork_set_service` | a gap-free CC 90 set change |
+| **Transient:** the new sample's details (0.27.0) | one sample's details, under 2.5 KB (~0.5 KB for 32 slices, 31 markers a lane) | `fork_bank_service` | from a CC 89/90 to another bank until that bank has loaded (0.1–0.2 s after beat 1) |
 
 Reading the owner's boot log against this: on 0.25.1 the boot print
 "memory usage 84.7 %" (256 samples) was 142.2 KB used, 25.7 KB free,

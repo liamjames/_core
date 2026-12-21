@@ -363,8 +363,8 @@ start odds on the downbeat, and effects end at the barline.
 
 - [x] S3 undone: the GPIO 23 WS2812 block in `main()` is back, so the
       global `ws2812` the BREAK and start/stop wheels draw through is set.
-- [ ] On the module: boots, version shows, plays the card; then the
-      0.25.2 checks above.
+- [x] On the module: boots and plays the card (owner, 21 December 2026).
+- [ ] On the module: the 0.25.2 checks above (stops, power-cycle).
 
 ## 0.26.0: one-shots in the slice tunnel
 
@@ -380,11 +380,27 @@ start odds on the downbeat, and effects end at the barline.
       loop comes back.
 - [ ] On the module: a bank without one-shots tunnels as in 0.25.
 
-## Next: smoother CC bank changes (owner, 19 December 2026)
+## 0.27.0: gap-free CC bank changes (owner, 19 and 21 December 2026)
 
-- [ ] CC 89/90 bank changes still feel "a little jarring". The owner's
-      guess: the short fade-out and effects being cut, not a delay. Look at
-      the options after 0.25.2.
+- [x] CC 89/90 bank changes felt "a little jarring": the old path fades
+      everything out on beat 1, is silent about 0.1 s while the bank loads
+      and comes back off the grid (model `dev/fork-sim/bankchange.py`).
+      Owner's choice: gap-free bank changes.
+- [x] The new sample's details read in the background when the CC
+      arrives, swapped in on beat 1 like a step change, the rest of the
+      bank loaded after (`lib/fork_set_swap.h`, `FSJ_KIND_BANK`).
+- [x] Host test `test/set_index/test_bank.c`: no block without the playing
+      bank ready, the switch in the first block after beat 1, late CC waits
+      a bar, cancel and retarget, failed reads take the old path.
+- [ ] On the module (default build, Performer into the MIDI jack): CC 89/90
+      to another bank a beat or more before the bar line: the new sample
+      starts exactly on beat 1 with no gap, BREAK effects keep going
+      through the change.
+- [ ] On the module: right after such a change, CC to another sample of
+      the new bank and another bank change on the next bar: both work.
+- [ ] On the module: a CC sent right on the bar line lands a bar later.
+- [ ] On the module: CC changes within one bank, and the SAMPLE knob, as
+      before.
 
 ## 1.0.0: hardware-verified
 

@@ -62,14 +62,14 @@ static volatile bool fil_is_open=true,playback_stopped=false,audio_callback_in_m
 static volatile bool phase_change,fil_current_change,fil_current_change_force;bool do_open_file_ready;
 static volatile int32_t phase_new,phases[2];
 static int32_t beat_current;
-static volatile int16_t slice_tunnel_switch_slice=-1;
+static volatile int16_t slice_tunnel_switch_slice=-1,slice_tunnel_return_beat=-1;
 static volatile uint8_t sel_bank_cur,sel_sample_cur,sel_bank_next,sel_sample_next;
 static uint8_t banks_with_samples[16],banks_with_samples_num;
 static uint16_t total_number_samples;
 static volatile bool fork_sets_on;
 static volatile uint8_t fork_set_cur;
 static volatile int16_t fork_set_pending=-1,fork_set_request=-1,ecto_select_pending=-1;
-static volatile bool fork_set_reload;
+static volatile bool fork_set_reload,fork_bank_reload;
 static uint32_t fork_set_switch_us,fork_set_prepare_us,fork_set_switches;
 static uint16_t fork_sets_found,fork_sets_built,fork_sets_failed;
 static uint32_t fork_sets_prepare_ms;
@@ -100,7 +100,7 @@ static void *audio_core(void *arg) {
         uint32_t start=time_us_32();
         fork_swap_park();
         // lib/audio_callback.h: the snapshot of the next selection
-        uint8_t nb=fork_set_partial?fsj_b0:sel_bank_next,ns=fork_set_partial?0:sel_sample_next;
+        uint8_t nb=fork_set_partial?fsj_b0:sel_bank_next,ns=fork_set_partial?fsj_s0:sel_sample_next;
         if(fil_current_change&&metadata_ready(nb)&&ns<banks[nb]->num_samples) {
             if(nb!=sel_bank_cur||ns!=sel_sample_cur) {
                 // head 1: the old sample's slice, head 0: the new one's

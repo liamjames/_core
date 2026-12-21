@@ -1,6 +1,6 @@
 # Ectocore fork: status and roadmap
 
-Status as of 21 December 2026, fork **0.26.0** on upstream core **8.1.0**,
+Status as of 21 December 2026, fork **0.27.0** on upstream core **8.1.0**,
 branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
@@ -74,8 +74,9 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.25.0 | Up to 31 kick, snare and other markers a lane (was 16), for the ReeseGen v2.14 banks. **Broken on the module:** no sound at power-on with a full card of 32-slice banks (the bank details no longer fitted the startup memory hold). |
 | 0.25.1 | 0.25.0 fix: the startup memory hold is 8 KB on the Ectocore (was 16 KB), so the 31-marker banks load. **Passed on the module** (19 December 2026). |
 | 0.25.2 | Audit release: the stop save waits for the audio core to park, core 0 stack 4 KB, no stray LED driver on the audio pin, 10.75 KB of unused sequencers gone, hot audio code in RAM. **Broken on the module:** crashed at boot (ring stuck on red, no sound, no USB), the LED driver change left a pointer NULL. |
-| 0.25.3 | 0.25.2 fix: the LED driver block is back as in 0.25.1; everything else from 0.25.2 stays. **Untested.** |
+| 0.25.3 | 0.25.2 fix: the LED driver block is back as in 0.25.1; everything else from 0.25.2 stays. **Boots and plays on the module** (21 December 2026); the 0.25.2 stop checks are still open. |
 | 0.26.0 | One-shots in the slice tunnel (BREAK 8): with one-shots in the bank, the tunnel drops in the start of one for one or two slices, then the loop rejoins in time. **Untested.** |
+| 0.27.0 | Gap-free CC 89/90 changes to another bank: the new sample is read before beat 1 and takes over on it like a step change, effects keep running, the rest of the bank loads just after. **Untested.** |
 | 0.19.0 | Bank and sample over MIDI in one CC: CC 89 (banks 1-8) and CC 90 (banks 9-16), value = bank x 16 + sample, on the next beat 1. **Untested.** |
 | 0.18.1 | MIDI jack fixes: audio no longer silent with MIDI connected at power-on (clock stop now works under MIDI clock), the clock counts as stopped once the cable is out, and line noise while plugging is ignored. Fixed on the module (owner, 15 December 2026). |
 | 0.18.0 | Half and double time against the MIDI clock: SD card file `midi_clock-half` or `midi_clock-double` sets the default, MODE + MULT halves it and back on the next bar line. **Half time passed on the module** (16 December 2026); double time not reported. |
@@ -128,14 +129,15 @@ In order:
    [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
    - one-shot samples an effect can play in place of a slice: built in
      0.26.0 (the slice tunnel plays them);
-   - sample sets: steps 1 and 2 are built (0.22.0, 0.23.0; 0.24.0 indexes every set at power-on); next are bank
-     preload for CC 89 changes to another bank and sample manager export
+   - sample sets: steps 1 and 2 are built (0.22.0, 0.23.0; 0.24.0 indexes every set at power-on); CC 89
+     changes to another bank are gap-free since 0.27.0 (one sample read
+     ahead, not a second arena); next is sample manager export
      (scope: [docs/fork/SETS.md](docs/fork/SETS.md)).
 5. **Optimisations from the 19 December audit**:
    [docs/fork/OPTIMISATIONS.md](docs/fork/OPTIMISATIONS.md). S1, S2, R1 and
    C1 are in 0.25.2 (S3 crashed the module at boot and is undone in
-   0.25.3, untested); the rest wait for the owner's choice. Next after it:
-   smoother CC bank changes. Budgets:
+   0.25.3); the rest wait for the owner's choice. Smoother CC bank changes
+   followed in 0.27.0. Budgets:
    [docs/fork/BUDGETS.md](docs/fork/BUDGETS.md).
 6. **Later, from the roadmap:**
    - grimoire rune presets for the zones ("jungle", "breakcore") in the web

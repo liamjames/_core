@@ -86,7 +86,9 @@ the production Ectocore builds:
   Since 0.18.0 the MIDI clock rate can be half or double time: SD card file
   `midi_clock-half` / `-double` for the default, MODE + MULT to halve it.
   Since 0.19.0, CC 89/90 pick bank and sample (bank x 16 + sample; 90 for
-  banks 9-16) on the next beat 1. CC 21 does nothing on the Ectocore.
+  banks 9-16) on the next beat 1. Since 0.27.0 a change to another bank
+  is gap-free: the new sample is read ahead and swapped in on beat 1
+  (`lib/fork_set_swap.h`, `FSJ_KIND_BANK`). CC 21 does nothing on the Ectocore.
   Since 0.22.0, with a `sets/` folder on the card, CC 90 picks the sample
   set instead (`lib/fork_sets.h`); since 0.23.0 the set is read in the
   background and swaps in on beat 1 with no gap (`lib/fork_set_swap.h`).
@@ -121,7 +123,7 @@ files; fork headers say "Ectocore fork" at the top.
 | `lib/comb.h` | Comb (BREAK 6), kept as it is |
 | `lib/amen_turing.h` | The Amen knob: full-length Turing-style slice loops, kick insertion, shuffles, mutation rate on the attenuverter; in odd meters every bar starts on a kick (0.21.0) |
 | `lib/fork_sets.h` | Sample sets (0.22.0): `sets/NNN` entered as the current directory, CC 90 set changes through the bank transition (the slow path since 0.23.0); every set indexed at power-on (`fork_sets_prepare`, 0.24.0); the per-set `index.bin` is in `lib/bank_metadata.c` |
-| `lib/fork_set_swap.h` | Gap-free set changes (0.23.0): the next set read in the audio core's spare time (`metadata_next_*`), the beat-1 swap handshake between the cores, the background bank load (`metadata_bg_*`); host tests in `test/set_index/` |
+| `lib/fork_set_swap.h` | Gap-free set changes (0.23.0) and bank changes (0.27.0, `FSJ_KIND_BANK`): the next set read in the audio core's spare time (`metadata_next_*`), the beat-1 swap handshake between the cores, the background bank load (`metadata_bg_*`); host tests in `test/set_index/` |
 | `lib/slice_fade.h` | 0.7–1.5 ms fades on slice jumps, so attacks survive |
 | `lib/ott.h` | Two-band upward compressor (on since 0.11.1) |
 | `lib/output_limiter.h` | Analog-style limiter at the end of the chain |

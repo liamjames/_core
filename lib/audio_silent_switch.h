@@ -8,10 +8,11 @@ static void audio_switch_while_silent(void) {
     return;
   uint8_t bank = sel_bank_next, sample = sel_sample_next;
 #ifdef INCLUDE_ECTOCORE
-  // a new set's first bank still loading: only its first sample (0.23.0)
+  // a new set's first bank still loading: only its first sample (0.23.0);
+  // after a gap-free bank change, only its new sample (0.27.0)
   if (fork_set_partial) {
     bank = fsj_b0;
-    sample = 0;
+    sample = fsj_s0;
   }
 #endif
   if (bank >= 16 || !banks[bank] || !banks[bank]->num_samples) return;

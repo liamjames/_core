@@ -189,8 +189,9 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 #ifdef INCLUDE_ECTOCORE
   // While a new sample set's first bank loads (0.23.0, lib/fork_set_swap.h)
   // only its first sample can play; another request waits in sel_*_next.
+  // The same after a gap-free bank change (0.27.0), with its sample.
   const uint8_t audio_next_bank=fork_set_partial?fsj_b0:sel_bank_next;
-  uint8_t audio_next_sample=fork_set_partial?0:sel_sample_next;
+  uint8_t audio_next_sample=fork_set_partial?fsj_s0:sel_sample_next;
 #else
   const uint8_t audio_next_bank=sel_bank_next;
   uint8_t audio_next_sample=sel_sample_next;

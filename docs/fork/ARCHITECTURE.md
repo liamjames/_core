@@ -166,6 +166,15 @@ banks[16] -> SampleList { num_samples, valid_slots, sample[] }
   per sample) so its catalogue reads in one file. A gap-free change reads
   the next set's catalogue into a second allocation in the audio core's
   spare time, then swaps pointers at a beat-1 block while core 1 is parked.
+- **Gap-free bank changes** (0.27.0, same file, `FSJ_KIND_BANK`): a CC
+  89/90 to another bank reads that one sample's details into a small block
+  (`metadata_next_start_sample`); at the beat-1 swap the sample's catalogue
+  entry points at it and its bank counts as ready beside the playing one
+  (`resident2` in `lib/bank_metadata.c`), so the block switches as on a
+  step. After the switch the control core, with core 1 parked, makes the
+  new bank the resident one (`metadata_commit_sample`); the rest of it
+  loads in the background (`metadata_bg_*`) and the block is freed. Until
+  then `fork_set_partial` holds every other selection back.
 - **Seek maps** (`lib/audio_seek_map.c`): cluster maps for fast `f_lseek`,
   kept in `.core_seek` on the card, 3.8 KB of state.
 - **Save files** (`lib/savefile.h`): `SaveFile` plus 3 x 16 `Sequencer`

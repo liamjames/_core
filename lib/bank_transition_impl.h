@@ -68,7 +68,15 @@ static void bank_transition_service(void) {
             if(set>=0 && set==fork_set_cur)fork_set_reload=true;
             fork_set_job_cancel();return;
         }
-        if(set<0 &&
+        // a gap-free bank change's background load failed (0.27.0): the
+        // playing bank has one sample's details; reload it the slow way
+        bool reload_bank=set<0 && fork_bank_reload;
+        if(reload_bank) {
+            fork_bank_reload=false;
+            sel_bank_next=sel_bank_cur;sel_sample_next=sel_sample_cur;
+            request=metadata_selection_valid(sel_bank_next,sel_sample_next);
+        }
+        if(set<0 && !reload_bank &&
 #else
         if(
 #endif

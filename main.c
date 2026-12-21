@@ -1045,8 +1045,11 @@ bool __not_in_flash_func(timer_step)() {
               (break_bar_tick < 0 || break_bar_line(0))) {
             fork_set_beat1();
           }
+          // 0.27.0: to another bank, with its sample read in the
+          // background, the swap is armed here instead (fork_bank_beat1)
           if (stepped && ecto_select_pending >= 0 &&
-              (break_bar_tick < 0 || break_bar_line(0))) {
+              (break_bar_tick < 0 || break_bar_line(0)) &&
+              !fork_bank_beat1()) {
             int16_t sel = ecto_select_pending;
             ecto_select_pending = -1;
             uint8_t bank = (uint8_t)(sel >> 8), sample = (uint8_t)(sel & 255);

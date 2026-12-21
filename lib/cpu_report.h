@@ -215,6 +215,12 @@ void cpu_report_poll(void) {
            (unsigned long)fork_set_swaps, (unsigned long)fork_set_late,
            (unsigned long)fork_set_slow, (unsigned long)fork_set_ready_ms,
            (unsigned long)fork_set_swap_us, (unsigned long)fork_set_bank_ms);
+    // gap-free bank changes (0.27.0, lib/fork_set_swap.h)
+    printf("[sd] background banks: %lu swaps (%lu slow path); last read "
+           "%lu ms, swap %lu us, bank %lu ms\n",
+           (unsigned long)fork_bank_swaps, (unsigned long)fork_bank_slow,
+           (unsigned long)fork_bank_ready_ms, (unsigned long)fork_bank_swap_us,
+           (unsigned long)fork_bank_load_ms);
 #endif
     cpu_report_ready = false;
   }

@@ -6,9 +6,9 @@ import subprocess
 import tempfile
 root = Path(__file__).resolve().parents[2]
 with tempfile.TemporaryDirectory() as directory:
-    for name in ('test_index', 'test_next', 'test_swap'):
+    for name in ('test_index', 'test_next', 'test_swap', 'test_bank'):
         exe = str(Path(directory) / name)
-        extra = ['-pthread', '-Wno-unused-function'] if name == 'test_swap' else []
+        extra = ['-pthread', '-Wno-unused-function'] if name in ('test_swap', 'test_bank') else []
         subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
                         '-fsanitize=address,undefined', '-Itest/set_index', '-Ilib', *extra,
                         f'test/set_index/{name}.c', '-lm', '-o', exe], cwd=root, check=True)

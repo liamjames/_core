@@ -11,6 +11,13 @@ static SampleList catalogue[16];
 static uint8_t *arena;
 static size_t capacity, used;
 static _Atomic unsigned resident = 16, generation;
+#ifdef INCLUDE_ECTOCORE
+// 0.27.0, gap-free bank changes (lib/fork_set_swap.h): a second bank that
+// counts as ready while it has only one sample's details (`one_preload`),
+// from the swap on beat 1 until the audio core has switched to it.
+static _Atomic unsigned resident2 = 16;
+static uint8_t *one_preload;
+#endif
 volatile MetadataStatus metadata_status = {.resident_bank=16,.loading_bank=16,
                                            .minimum_free_heap=UINT32_MAX};
 // All scratch is fixed size and shared between the boot scan and foreground
@@ -56,12 +63,23 @@ static void clear_details(SampleInfo *s) {
 }
 static void invalidate(void) {
     atomic_store_explicit(&resident,16,memory_order_release);
+#ifdef INCLUDE_ECTOCORE
+    atomic_store_explicit(&resident2,16,memory_order_release);
+#endif
     metadata_status.resident_bank=16;
     for(unsigned b=0;b<16;++b)for(unsigned s=0;s<catalogue[b].num_samples;++s)
         clear_details(catalogue[b].sample[s].snd[0]);
+#ifdef INCLUDE_ECTOCORE
+    // nothing points at a bank change's preloaded details any more (the
+    // callers hold the audio core out of the details, or it is not running)
+    free(one_preload);one_preload=NULL;
+#endif
     used=0;metadata_status.arena_used=0;
 }
 bool metadata_ready(unsigned bank) {
+#ifdef INCLUDE_ECTOCORE
+    if(bank<16 && atomic_load_explicit(&resident2,memory_order_acquire)==bank)return true;
+#endif
     return bank<16 && atomic_load_explicit(&resident,memory_order_acquire)==bank;
 }
 unsigned metadata_generation(void) {return atomic_load_explicit(&generation,memory_order_acquire);}
@@ -535,7 +553,8 @@ static struct {
     volatile uint8_t state;
     volatile bool cancel;
     bool dir_open, file_open;
-    uint8_t bank, b0, error;
+    bool one;  // 0.27.0: one sample of the playing set (metadata_next_start_sample)
+    uint8_t bank, b0, error, s0;
     uint32_t listing, count, sum, hash, done;
     int cur;
     unsigned n, shift;
@@ -733,6 +752,65 @@ bool metadata_next_publish(const SampleInfo *playing,unsigned *ghost) {
     memset(&next,0,sizeof next);
     *ghost=n0;return true;
 }
+
+// ---- Ectocore fork: gap-free bank changes (0.27.0) ----
+// A CC 89/90 change to another bank of the playing set: the reader above,
+// started at its last stage, reads only the new sample's details (its .info
+// file, with the playing set's folder current) into the small block. On
+// beat 1 the swap (control core, audio core parked) points that sample's
+// catalogue entry at the block and makes its bank ready as well as the
+// playing one; the block then switches as on a step. Once it has, the
+// control core commits the bank with the audio core parked (the old bank's
+// details go), the audio core loads the rest of it into the arena in the
+// background (metadata_bg_*), as after a set change, and the block is freed.
+bool metadata_next_start_sample(unsigned bank,unsigned sample) {
+    if(next.state!=NX_IDLE||loader.active||opened||one_preload||
+       !metadata_selection_valid(bank,sample)||metadata_ready(bank))return false;
+    SampleInfo v=*banks[bank]->sample[sample].snd[0];
+    if(!v.detail_bytes||!v.slice_num)return false;
+    memset(&next,0,sizeof next);next.cur=-1;next.one=true;
+    next.b0=bank;next.s0=sample;next.view=v;clear_details(&next.view);
+    next.need=v.detail_bytes;
+    atomic_thread_fence(memory_order_release);
+    next.state=NX_NEED_PRELOAD;return true;
+}
+// The swap, control core, audio core parked. False (nothing changed) if
+// the read sample is no longer that catalogue entry.
+bool metadata_next_publish_sample(void) {
+    if(next.state!=NX_READY||!next.one)return false;
+    atomic_thread_fence(memory_order_acquire);
+    unsigned b=next.b0,s=next.s0;
+    if(!metadata_selection_valid(b,s)||metadata_ready(b))return false;
+    SampleInfo *to=banks[b]->sample[s].snd[0];
+    if(to->filename_index!=next.view.filename_index||
+       to->metadata_checksum!=next.view.metadata_checksum)return false;
+    to->slice_start=next.view.slice_start;to->slice_stop=next.view.slice_stop;
+    to->slice_type=next.view.slice_type;to->transients=next.view.transients;
+    one_preload=next.preload;
+    unsigned g=atomic_load_explicit(&generation,memory_order_relaxed)+1;
+    atomic_store_explicit(&generation,g,memory_order_release);
+    atomic_store_explicit(&resident2,b,memory_order_release);
+    metadata_status.generation=g;
+    memset(&next,0,sizeof next);return true;
+}
+// Control core, audio core parked, once it plays the new bank: the old
+// bank's details go (the arena is about to be reused), the new bank is the
+// resident one, with only the preloaded sample's details until the
+// background load publishes the rest.
+void metadata_commit_sample(unsigned bank) {
+    unsigned old=atomic_load_explicit(&resident,memory_order_relaxed);
+    atomic_store_explicit(&resident,bank,memory_order_release);
+    atomic_store_explicit(&resident2,16,memory_order_release);
+    if(old<16&&old!=bank)for(unsigned s=0;s<catalogue[old].num_samples;++s)
+        clear_details(catalogue[old].sample[s].snd[0]);
+    unsigned g=atomic_load_explicit(&generation,memory_order_relaxed)+1;
+    atomic_store_explicit(&generation,g,memory_order_release);
+    metadata_status.resident_bank=bank;metadata_status.generation=g;
+}
+// Control core, after metadata_bg_publish (the entry points into the arena
+// again): the preloaded block can go.
+void metadata_free_sample_preload(void) {free(one_preload);one_preload=NULL;}
+bool metadata_sample_preloaded(void) {return one_preload!=NULL;}
 void metadata_next_free_old(void) {
     free(old_block);free(old_preload);old_block=old_preload=NULL;
     for(unsigned b=0;b<16;++b) {free(old_lists[b]);old_lists[b]=NULL;}

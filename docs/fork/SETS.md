@@ -30,8 +30,9 @@ and the changes the feature needs. Nothing here is built yet.
 - **Only one bank's details** (slice tables, transients) are in RAM at a
   time. A bank change (`lib/bank_transition_impl.h`) fades the audio out,
   takes the filesystem, loads the new bank's `.info` files into the arena,
-  and fades back in. That load is the short gap heard on a CC 89 change to
-  another bank.
+  and fades back in. That load was the short gap heard on a CC 89 change to
+  another bank until 0.27.0, which reads the new sample's details ahead
+  and loads the rest of the bank after the swap (see step 3).
 - **Fixed limits in code:** `banks[16]`, 16 slots per bank (a 16-bit slot
   mask), paths built as `bank%u/...`.
 
@@ -135,6 +136,11 @@ bank1/ ... bank16/        (no sets/ folder: today's 16-bank behaviour,
    first sample be preloaded so live set changes have no gap. See "Step 2
    as built" below.
 3. **Bank preload:** CC 89 to another bank and knob changes land on beat 1.
+   **CC 89/90 to another bank: built in 0.27.0** without a second arena:
+   only the new sample's details are read ahead (under 2.5 KB), swapped in
+   on beat 1 as in step 2, and the rest of the bank loads after
+   (`lib/fork_set_swap.h`, `FSJ_KIND_BANK`). Knob changes still switch at
+   once (owner's decision of 0.20.1).
 4. **Sample manager export to sets.**
 
 ## Measurements

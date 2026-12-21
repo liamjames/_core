@@ -5,6 +5,32 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.27.0
+
+- **Gap-free CC 89/90 changes to another bank** (owner's request after
+  0.25.1: bank changes by CC felt "a little jarring"; owner's choice of
+  21 December 2026, "Gap-free bank changes"). Until now a CC change to
+  another bank faded the whole output, effects included, on beat 1, went
+  silent for about 0.1 s while the new bank's slice data loaded, and came
+  back up to a step off the grid: beat 1's hit was lost
+  (`dev/fork-sim/bankchange.py`). Now, when the CC arrives, the new
+  sample's slice data is read in the audio core's spare time; on beat 1
+  the new sample takes over like a sample change on a step (the old one
+  fades over 1.5 ms, effects keep running, the downbeat on time), and the
+  rest of the bank loads in the background just after. Other samples of
+  that bank, and further bank changes, wait those 0.1–0.2 s (a request is
+  kept, not dropped). Same machinery as the gap-free set changes of 0.23.0
+  (`lib/fork_set_swap.h`, `FSJ_KIND_BANK`; `lib/bank_metadata.c`
+  `metadata_next_start_sample`, `_publish_sample`, `metadata_commit_sample`).
+  With sets on the card it works within the playing set (CC 89).
+- The CC has to arrive about 20 ms before the bar line; a later one waits
+  for the next beat 1 (as for sets). A sample whose data cannot be read,
+  and a CC sent while the module is stopped, take the old path. Changes
+  within the playing bank, and the knobs, are as before.
+- RAM: 304 B more RAM code (timer, main loop, audio callback), 28 B of
+  state; while a change is pending, one sample's slice data (under 2.5 KB)
+  on the heap. Host test `test/set_index/test_bank.c`.
+
 ## 0.26.0
 
 - **One-shots in the slice tunnel** (BREAK effect 8; owner decision of 21

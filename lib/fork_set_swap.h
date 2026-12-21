@@ -38,6 +38,16 @@
 // 128), freed with the old one at the swap; the first sample's details
 // (9 bytes a slice plus transients, under 2.5 KB) stay with the catalogue.
 // About 100 bytes of state here.
+//
+// 0.27.0: gap-free bank changes. A CC 89/90 change to another bank of the
+// playing set (fsj_kind FSJ_KIND_BANK) uses the same machinery with one
+// catalogue: the reader reads only the new sample's details (its .info),
+// beat 1 arms the swap, the swap makes that one sample ready
+// (metadata_next_publish_sample) and asks for it, the block switches as on
+// a step (short fades, effects keep running), and the rest of the bank
+// loads in the background (step 4). The block (under 2.5 KB) is freed once
+// the bank is loaded. A CC that comes too late for beat 1 waits one bar;
+// a read that failed takes the old path (fade, load, about 0.1 s gap).
 
 #ifndef FORK_SET_SWAP_H
 #define FORK_SET_SWAP_H
@@ -57,6 +67,15 @@ enum {
 };
 static volatile uint8_t fsj_state = FSJ_IDLE;  // written by the control core
 static volatile int16_t fsj_set = -1;          // the set being read
+// 0.27.0: what the job is for (set while idle, by the control core)
+enum { FSJ_KIND_SET, FSJ_KIND_BANK };
+static volatile uint8_t fsj_kind = FSJ_KIND_SET;
+// the one sample that can play while fork_set_partial (0 after a set change)
+static volatile uint8_t fsj_s0;
+static uint8_t fsj_bank_waited;     // beat 1s that found the bank read unfinished
+static int16_t fsj_bank_failed = -1;  // the selection whose read failed
+static uint32_t fork_bank_swaps, fork_bank_slow, fork_bank_ready_ms,
+    fork_bank_swap_us, fork_bank_load_ms;
 // written by the audio core: 1 done, 2 failed
 static volatile uint8_t fsj_cwd_result, fsj_bank_result;
 static bool fsj_bank_begun;  // audio core
@@ -70,6 +89,7 @@ static uint32_t fsj_bank_started_us;
 static volatile uint32_t fork_swap_req, fork_swap_parked, fork_swap_seq;
 static volatile bool fork_swap_go;  // timer: beat 1 with the reading done
 static volatile uint32_t fork_swap_go_us;
+static volatile bool fork_swap_held;  // the park held beat 1's jump back
 // the playing bank has only its first sample's details (step 4)
 static volatile bool fork_set_partial;
 static volatile bool fork_set_maps_stale;
@@ -125,7 +145,10 @@ static inline void fork_swap_park(void) {
   // the old sample's slice going rather than play its beat 1 for a block
   // and then the new one's (a flam). The swap brings the jump back.
   if (fork_swap_go && (uint32_t)(time_us_32() - fork_swap_go_us) < 30000) {
-    if (phase_change) fork_set_late++;
+    if (phase_change) {
+      fork_set_late++;
+      fork_swap_held = true;
+    }
     phase_change = false;
   }
 }
@@ -149,6 +172,10 @@ static bool fork_set_step(void) {
       if (st == NX_IDLE || st >= NX_READY) return false;
       if ((st == NX_NEED_BLOCK || st == NX_NEED_PRELOAD) && metadata_next_need())
         return false;  // waiting for the control core's allocation
+      if (fsj_kind == FSJ_KIND_BANK) {
+        metadata_next_step();  // the playing set's folder: no change
+        return true;
+      }
       fork_cwd_get(&fsj_cwd_old);
       fork_cwd_set(&fsj_cwd_new);
       metadata_next_step();
@@ -205,11 +232,12 @@ static void fork_set_background(uint32_t start) {
 // Timer, on the step that starts a bar, with a set asked for.
 static void fork_set_beat1(void) {
   int16_t want = fork_set_pending;
-  if (fsj_state == FSJ_READY && fsj_set == want) {
+  bool set_job = fsj_kind == FSJ_KIND_SET;
+  if (set_job && fsj_state == FSJ_READY && fsj_set == want) {
     if (bank_transition_busy()) return;  // a bank change: the next beat 1
     fork_swap_go_us = time_us_32();
     fork_swap_go = true;
-  } else if (fsj_state == FSJ_FAILED || ++fsj_waited >= 2) {
+  } else if ((set_job && fsj_state == FSJ_FAILED) || ++fsj_waited >= 2) {
     // the slow path (lib/fork_sets.h): fade out, load, rewrite the index
     fork_set_request = want;
     fork_set_slow++;
@@ -219,6 +247,35 @@ static void fork_set_beat1(void) {
   fork_set_pending = -1;
   ecto_select_pending = -1;
   fsj_waited = 0;
+}
+
+// 0.27.0: the CC 89/90 selection a bank job reads, as ecto_select_pending
+static inline int16_t fsj_bank_sel(void) {
+  return (int16_t)(((int16_t)fsj_b0 << 8) | fsj_s0);
+}
+
+// Timer, on beat 1 with a CC 89/90 selection waiting (0.27.0). True if it
+// took the selection: the swap is armed, or the selection waits for the
+// next beat 1 (its sample is still being read). False: the caller switches
+// the plain way (within the bank, or the old path for another bank).
+static bool fork_bank_beat1(void) {
+  int16_t sel = ecto_select_pending;
+  uint8_t bank = (uint8_t)(sel >> 8);
+  if (bank == sel_bank_cur || metadata_ready(bank)) return false;
+  bool ours = fsj_kind == FSJ_KIND_BANK && fsj_bank_sel() == sel;
+  if (ours && fsj_state == FSJ_READY && !bank_transition_busy()) {
+    fork_swap_go_us = time_us_32();
+    fork_swap_held = false;
+    fork_swap_go = true;
+    ecto_select_pending = -1;
+    fsj_bank_waited = 0;
+    return true;
+  }
+  if (sel != fsj_bank_failed && ++fsj_bank_waited < 2) return true;
+  fsj_bank_waited = 0;
+  fsj_bank_failed = -1;
+  fork_bank_slow++;
+  return false;
 }
 
 // Main loop: hold the audio core at the start of its next block (the park
@@ -324,6 +381,142 @@ static bool fork_swap_run(void) {
   return true;
 }
 
+// Main loop, 0.27.0: the bank change's swap. True when it was made.
+static bool fork_bank_swap_run(void) {
+  if (metadata_next_state() != NX_READY) return false;
+  if (!fork_core1_hold()) return false;
+  uint32_t irq = save_and_disable_interrupts();
+  uint32_t t1 = time_us_32();
+  bool ok = metadata_next_publish_sample();
+  if (ok) {
+    sel_bank_next = fsj_b0;
+    sel_sample_next = fsj_s0;
+    fil_current_change = true;
+    fil_current_change_force = false;
+    do_open_file_ready = false;
+    // the CC wins over a slice tunnel's way back
+    slice_tunnel_switch_slice = -1;
+    slice_tunnel_return_beat = -1;
+    // beat 1's jump, if the park held it back: the block switches on it
+    // (the old sample's beat-1 slice maps to the new one's)
+    if (fork_swap_held) phase_change = true;
+    fork_set_partial = true;
+    fsj_state = FSJ_SWAPPED;
+  }
+  fork_swap_go = false;
+  fork_swap_held = false;
+  __dmb();
+  fork_swap_req = 0;
+  fork_bank_swap_us = time_us_32() - t1;
+  restore_interrupts(irq);
+  if (!ok) {
+    // the catalogue entry changed under the read: the old path
+    metadata_next_reset();
+    fsj_state = FSJ_IDLE;
+    sel_bank_next = fsj_b0;
+    sel_sample_next = fsj_s0;
+    fil_current_change = true;
+    fork_bank_slow++;
+    return false;
+  }
+  fork_bank_swaps++;
+  return true;
+}
+
+// Main loop, 0.27.0: a CC 89/90 selection that a bank job can prepare
+static bool fork_bank_wanted(int16_t sel) {
+  if (sel < 0 || playback_stopped || sel == fsj_bank_failed) return false;
+  uint8_t bank = (uint8_t)(sel >> 8), sample = (uint8_t)(sel & 255);
+  return bank != sel_bank_cur && metadata_selection_valid(bank, sample) &&
+         !metadata_ready(bank) && !bank_transition_busy() && !fork_set_partial &&
+         fork_set_request < 0 && fork_set_pending < 0;
+}
+
+// Main loop, 0.27.0: the bank job's states (fork_set_service)
+static void fork_bank_service(void) {
+  int16_t want = ecto_select_pending;
+  int16_t sel = fsj_bank_sel();
+  switch (fsj_state) {
+    case FSJ_READ: {
+      unsigned st = metadata_next_state();
+      if (want != sel) metadata_next_cancel();
+      size_t need = metadata_next_need();
+      if (need) {
+        void *p = malloc(need);
+        metadata_next_give(p);
+      }
+      if (st == NX_READY) {
+        fork_bank_ready_ms = (time_us_32() - fsj_started_us) / 1000;
+        fsj_state = FSJ_READY;
+      } else if (st == NX_FAILED || st == NX_CANCELLED) {
+        bool cancelled = st == NX_CANCELLED && metadata_next_error() != META_MEMORY;
+        if (!cancelled) {
+          printf("[bank] bank %u sample %u: preload failed (%u)\n", fsj_b0 + 1,
+                 fsj_s0 + 1, metadata_next_error());
+          fsj_bank_failed = sel;
+        }
+        metadata_next_reset();
+        fsj_state = FSJ_IDLE;
+      }
+      break;
+    }
+    case FSJ_READY:
+      if (fork_swap_go) {
+        if (!bank_transition_busy() && fork_bank_swap_run()) {
+          printf("[bank] bank %u: swapped in %lu us\n", fsj_b0 + 1,
+                 (unsigned long)fork_bank_swap_us);
+        } else if (fsj_state == FSJ_READY &&
+                   (uint32_t)(time_us_32() - fork_swap_go_us) > 50000) {
+          // missed this beat 1: ask again for the next one
+          fork_swap_go = false;
+          fork_swap_held = false;
+          if (ecto_select_pending < 0) ecto_select_pending = sel;
+        }
+      } else if (want != sel) {
+        metadata_next_reset();
+        fsj_state = FSJ_IDLE;
+      }
+      break;
+    case FSJ_SWAPPED:
+      // the block has switched (or the transport stopped and the silent
+      // switch opened it): the rest of the bank, in the background
+      if (sel_bank_cur == fsj_b0 && sel_sample_cur == fsj_s0) {
+        // the old bank's details go before the arena is reused, with the
+        // audio core parked after the block that switched and this core's
+        // interrupts off, so no reader on either core holds one
+        if (!fork_core1_hold()) break;  // the next pass
+        uint32_t irq = save_and_disable_interrupts();
+        metadata_commit_sample(fsj_b0);
+        restore_interrupts(irq);
+        fsj_bank_result = 0;
+        fsj_bank_begun = false;
+        fsj_bank_started_us = time_us_32();
+        __dmb();
+        fsj_state = FSJ_BANK;
+        fork_core1_release();
+      }
+      break;
+    case FSJ_BANK:
+      if (fsj_bank_result == 1) {
+        metadata_free_sample_preload();
+        fork_bank_load_ms = (time_us_32() - fsj_bank_started_us) / 1000;
+        fsj_state = FSJ_IDLE;
+        printf("[bank] bank %u loaded, %lu ms\n", fsj_b0 + 1,
+               (unsigned long)fork_bank_load_ms);
+      } else if (fsj_bank_result == 2) {
+        // the bank transition reloads it the old way (lib/bank_transition_impl.h)
+        printf("[bank] bank %u: load failed, reloading\n", fsj_b0 + 1);
+        fork_set_partial = false;
+        fork_bank_reload = true;
+        fsj_state = FSJ_IDLE;
+      }
+      break;
+    default:
+      fsj_state = FSJ_IDLE;
+      break;
+  }
+}
+
 static void fork_set_job_cancel(void) {
   if (fsj_state == FSJ_READ) {
     metadata_next_cancel();
@@ -362,6 +555,25 @@ static void fork_set_maps_service(void) {
 
 // Main loop, every pass (and while it waits for beat 1).
 static void fork_set_service(void) {
+  // 0.27.0: a CC 89/90 change to another bank (also with no sets/)
+  if (fsj_state != FSJ_IDLE && fsj_kind == FSJ_KIND_BANK) {
+    fork_bank_service();
+    fork_set_maps_service();
+    return;
+  }
+  if (fsj_state == FSJ_IDLE && fork_bank_wanted(ecto_select_pending)) {
+    int16_t sel = ecto_select_pending;
+    if (metadata_next_start_sample((uint8_t)(sel >> 8), (uint8_t)(sel & 255))) {
+      fsj_b0 = (uint8_t)(sel >> 8);
+      fsj_s0 = (uint8_t)(sel & 255);
+      fsj_kind = FSJ_KIND_BANK;
+      fsj_started_us = time_us_32();
+      __dmb();
+      fsj_state = FSJ_READ;
+      return;
+    }
+    fsj_bank_failed = sel;  // no details to read: the old path on beat 1
+  }
   if (!fork_sets_on) return;
   int16_t want = fork_set_pending;
   if (want >= 0 && want == fork_set_cur && fsj_state != FSJ_SWAPPED &&
@@ -374,6 +586,8 @@ static void fork_set_service(void) {
     case FSJ_IDLE:
       if (want >= 0 && want != fork_set_cur && !bank_transition_busy() &&
           !fork_set_partial && fork_set_request < 0) {
+        fsj_kind = FSJ_KIND_SET;
+        fsj_s0 = 0;
         fsj_set = want;
         fsj_cwd_result = 0;
         fsj_waited = 0;
@@ -474,8 +688,11 @@ static void fork_set_service(void) {
 // polls MIDI until fork_swap_go (or the step passes), so the swap is made
 // within microseconds of beat 1 instead of a main-loop pass later.
 static bool fork_set_wait_beat1(void) {
-  return fork_sets_on && fsj_state == FSJ_READY && fork_set_pending == fsj_set &&
-         !fork_swap_go && !playback_stopped && break_bar_tick >= 0 &&
+  bool ready = fsj_state == FSJ_READY &&
+               (fsj_kind == FSJ_KIND_BANK
+                    ? ecto_select_pending == fsj_bank_sel()
+                    : fork_sets_on && fork_set_pending == fsj_set);
+  return ready && !fork_swap_go && !playback_stopped && break_bar_tick >= 0 &&
          break_bar_line(1);
 }
 

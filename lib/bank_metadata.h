@@ -61,6 +61,12 @@ void metadata_next_free_old(void);
 bool metadata_arena_fit(void);
 bool metadata_bg_begin(unsigned bank, uint32_t now);
 bool metadata_bg_publish(void);
+// 0.27.0: gap-free bank changes (lib/fork_set_swap.h)
+bool metadata_next_start_sample(unsigned bank, unsigned sample);  // control core
+bool metadata_next_publish_sample(void);  // control core, audio core parked
+void metadata_commit_sample(unsigned bank);  // control core, audio core parked
+void metadata_free_sample_preload(void);  // control core, after the bg publish
+bool metadata_sample_preloaded(void);
 #endif
 void metadata_catalogue_destroy(void);
 bool metadata_reserve(void);
