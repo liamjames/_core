@@ -1,0 +1,725 @@
+#!/usr/bin/env python3
+"""Ectocore fork: check a firmware build against every recorded build bug.
+
+Each bug found in an earlier build is a scenario in
+docs/fork/BUILD_SCENARIOS.md (BS-01, BS-02, ...). This script runs the
+automated checks for every scenario and fails if any of them fails, or if a
+scenario in the catalogue has no check here (or a check has no entry there).
+
+    python3 test/build_scenarios/run.py                    # source + host checks
+    python3 test/build_scenarios/run.py --elf build/_core.elf   # + checks on the build
+    python3 test/build_scenarios/run.py --quick            # source checks only
+
+CI runs it with --elf after every firmware build (build-ectocore-beta.yml),
+so a build that fails a scenario never reaches the owner. Checks:
+
+  src   reads the source with the v0.3 BETA build's definitions applied to
+        #if/#ifdef blocks (lib/cmake/ectocore_compile_definitions_v0.3.cmake);
+  host  compiles and runs a host test (gcc or clang with sanitizers);
+  elf   reads the linked firmware (arm-none-eabi tools, gdb-multiarch);
+  pr    covered by the PR checks into main (build.yml), listed only;
+  hw    the owner's hardware smoke test, listed in the release message.
+
+--root runs the checks on another checkout (used to show that a check
+catches the build it was written for).
+"""
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+
+# host test suites that build fork code (test/<name>/run.py); every suite in
+# test/ must be listed here or in HOST_SKIP, so a new one is not forgotten
+HOST_SUITES = ["audio_source", "bank_metadata", "dsp_loops", "fatfs_seek",
+               "input_detection", "midi", "sample_cv", "seek_diagnostics",
+               "set_index", "slice_tunnel", "start_tempo", "startup_playback"]
+HOST_SKIP = {  # upstream tooling, not firmware
+    "rack": "VCV Rack plugin (build-rack.yml)",
+    "release": "release scripts",
+    "sdk_upgrade": "pico-sdk upgrade check (build.yml)",
+    "visualizer_build": "visualizer firmware builds (build.yml)",
+    "auto_update": "web tool auto update",
+    "build_scenarios": "this runner",
+}
+
+# Liam's card (19 Dec 2026): 16 banks x 16 samples, banks 9-16 32-slice,
+# up to 31 markers a lane. Metadata arena measured/estimated at ~6.8 KB.
+CARD_SAMPLES = 256
+CARD_ARENA = 6800
+AUDIO_BUFFERS = 9700           # audio buffers (docs/fork/BUDGETS.md)
+HEAP_MARGIN = 2048             # left free after the startup hold + arena
+# (the estimate reads about -3.4 KB for 0.25.0, which was silent on the
+# module, and +4.8 KB for 0.25.1, which played: a 2 KB floor tells them
+# apart with room for fragmentation)
+HEAP_STRUCTS = [  # (struct, count) allocated at boot, as dev/fork-budget
+    ("BeatRepeat", 1), ("TripletRepeat", 1), ("Comb", 1), ("Ott", 1),
+    ("SaveFile", 1), ("*sm_storage", 1),
+    ("ResonantFilter", 2), ("KnobChange", 5), ("WS2812", 2),
+    ("Onewiremidi", 1)]
+CATALOGUE_STRUCTS = ["SampleInfo", "Sample"]
+
+
+# ---------------------------------------------------------------- helpers
+class Fail(Exception):
+    pass
+
+
+class Skip(Exception):
+    pass
+
+
+def need(cond, msg):
+    if not cond:
+        raise Fail(msg)
+
+
+def text(root, rel):
+    p = root / rel
+    need(p.exists(), f"{rel} is missing")
+    return p.read_text(errors="replace")
+
+
+def cmake_defines(root):
+    """Definitions of the v0.3 BETA build (the default build, with MIDI)."""
+    src = text(root, "lib/cmake/ectocore_compile_definitions_v0.3.cmake")
+    src = re.sub(r"#.*", "", src)
+    body = src.split("PRIVATE", 1)[1].split(")", 1)[0]
+    d = {}
+    for tok in body.split():
+        name, _, val = tok.partition("=")
+        if re.fullmatch(r"[A-Za-z_]\w*", name):
+            d[name] = val or "1"
+    d["INCLUDE_MIDI"] = "1"  # the default build; _cpu/_clk leave it out
+    d.setdefault("FORK_VERSION_MINOR", "1")
+    d.setdefault("FORK_VERSION_PATCH", "1")
+    return d
+
+
+def _eval_if(expr, defs):
+    e = re.sub(r"//.*|/\*.*?\*/", "", expr)
+    e = re.sub(r"defined\s*\(\s*(\w+)\s*\)|defined\s+(\w+)",
+               lambda m: "1" if (m.group(1) or m.group(2)) in defs else "0", e)
+
+    def ident(m):
+        n = m.group(0)
+        if n in defs:
+            v = defs[n]
+            return v if re.fullmatch(r"-?\d+|0x[0-9a-fA-F]+", v) else "1"
+        return "0"
+    e = re.sub(r"\b[A-Za-z_]\w*\b", ident, e)
+    e = e.replace("&&", " and ").replace("||", " or ")
+    e = re.sub(r"!(?!=)", " not ", e)
+    try:
+        return bool(eval(e, {"__builtins__": {}}))
+    except Exception:
+        return None  # unknown: keep both branches
+
+
+def active(root, rel, defs=None):
+    """The file with lines outside active #if branches blanked (line numbers
+    kept). Unknown conditions keep both branches."""
+    defs = cmake_defines(root) if defs is None else defs
+    out, stack = [], []  # stack of [taking, taken_any, parent_on]
+    on = True
+    for line in text(root, rel).splitlines():
+        s = line.strip()
+        m = re.match(r"#\s*(ifdef|ifndef|if|elif|else|endif)\b(.*)", s)
+        if m:
+            kw, rest = m.group(1), m.group(2).strip()
+            if kw in ("ifdef", "ifndef", "if"):
+                if kw == "ifdef":
+                    c = rest.split()[0] in defs if rest else None
+                elif kw == "ifndef":
+                    c = (rest.split()[0] not in defs) if rest else None
+                else:
+                    c = _eval_if(rest, defs)
+                take = True if c is None else c
+                stack.append([take, c is not False and take, on])
+                on = on and take
+            elif kw == "elif" and stack:
+                top = stack[-1]
+                c = _eval_if(rest, defs)
+                take = (not top[1]) if c is not None else True
+                take = take and (c is None or c)
+                top[0] = take
+                top[1] = top[1] or (c is True)
+                on = top[2] and take
+            elif kw == "else" and stack:
+                top = stack[-1]
+                top[0] = not top[1] or top[1] is None
+                on = top[2] and top[0]
+            elif kw == "endif" and stack:
+                on = stack.pop()[2]
+            out.append("")
+            continue
+        out.append(line if on else "")
+    return "\n".join(out)
+
+
+def strip_comments(src):
+    src = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), src, flags=re.S)
+    return re.sub(r"//[^\n]*", "", src)
+
+
+def func_body(src, name):
+    """Body of the first definition of `name` (handles __not_in_flash_func)."""
+    src = strip_comments(src)
+    pat = re.compile(r"^[^\n;{}()]*\b(?:__not_in_flash_func\s*\(\s*)?%s\s*\)?\s*\([^;{]*\)\s*\{"
+                     % re.escape(name), re.M)
+    m = pat.search(src)
+    need(m, f"function {name}() not found")
+    i, depth = m.end(), 1
+    while depth and i < len(src):
+        depth += {"{": 1, "}": -1}.get(src[i], 0)
+        i += 1
+    return src[m.end():i - 1]
+
+
+def sources(root):
+    files = [root / "main.c"] + sorted((root / "lib").glob("*.h")) + \
+        sorted((root / "lib").glob("*.c"))
+    return [f for f in files if f.exists()]
+
+
+def tool(name):
+    p = shutil.which(name)
+    if not p:
+        raise Skip(f"{name} not installed")
+    return p
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+_CC = None
+
+
+def host_cc():
+    """A C compiler whose sanitizers link: clang (CI), else gcc through a
+    wrapper (Ubuntu's fortified glibc trips -Werror=format-truncation in
+    upstream's printf_sysex)."""
+    global _CC
+    if _CC:
+        return _CC
+    if os.environ.get("CC"):
+        _CC = os.environ["CC"]
+        return _CC
+    d = Path(tempfile.mkdtemp(prefix="bs-cc-"))
+    (d / "t.c").write_text("int main(void){return 0;}\n")
+    for cc in ("clang", "gcc"):
+        if shutil.which(cc) and run([cc, "-fsanitize=address,undefined", str(d / "t.c"),
+                                     "-o", str(d / "t")]).returncode == 0:
+            if cc == "gcc":
+                w = d / "cc"
+                w.write_text('#!/bin/sh\nexec gcc -Wno-error=format-truncation "$@"\n')
+                w.chmod(0o755)
+                _CC = str(w)
+            else:
+                _CC = cc
+            return _CC
+    raise Skip("no C compiler with working sanitizers")
+
+
+_HOST = {}
+
+
+def host_suite(root, name):
+    key = (str(root), name)
+    if key not in _HOST:
+        env = dict(os.environ, CC=host_cc())
+        r = run([sys.executable, f"test/{name}/run.py"], cwd=root, env=env, timeout=900)
+        _HOST[key] = (r.returncode, (r.stdout + r.stderr)[-1500:])
+    code, out = _HOST[key]
+    if code and re.search(r"(crossfade4_441|fuzz|resonantfilter_data|sinewaves2|"
+                          r"transfer_saturate2)\.h: No such file", out):
+        out += "\n(generated headers missing: build the firmware first)"
+    need(code == 0, f"host suite test/{name} failed:\n{out}")
+
+
+# ------------------------------------------------------------ the checks
+CHECKS = {}  # id -> [(kind, description, fn)]
+
+
+def check(sid, kind, desc):
+    def wrap(fn):
+        CHECKS.setdefault(sid, []).append((kind, desc, fn))
+        return fn
+    return wrap
+
+
+def listed(sid, kind, desc):
+    CHECKS.setdefault(sid, []).append((kind, desc, None))
+
+
+# BS-01 -----------------------------------------------------------------
+@check("BS-01", "src", "main() makes the global ws2812 on the Ectocore")
+def _(root, a):
+    body = func_body(active(root, "main.c"), "main")
+    need(re.search(r"\bws2812\s*=\s*WS2812_new\s*\(", body),
+         "main() no longer assigns ws2812 on the v0.3 build: set_cv_start_stop() "
+         "and break_set() would draw through NULL (the 0.25.2 boot crash)")
+
+
+@check("BS-01", "elf", "the firmware's main() calls WS2812_new")
+def _(root, a):
+    if not a.elf:
+        raise Skip("no --elf")
+    od = tool("arm-none-eabi-objdump")
+    dis = run([od, "-d", "--no-show-raw-insn", "--disassemble=main", a.elf]).stdout
+    need("<main>:" in dis, "main not found in the ELF")
+    need(re.search(r"\bbl\s+[0-9a-f]+ <WS2812_new>", dis),
+         "main() in the build never calls WS2812_new: the global ws2812 stays NULL")
+
+
+listed("BS-01", "hw", "H1: boot shows the version, ring not stuck red, sound plays")
+
+
+# BS-02 -----------------------------------------------------------------
+def startup_hold(root):
+    """Bytes startup holds back while it reserves the metadata arena."""
+    src = strip_comments(active(root, "lib/sdcard_startup.h"))
+    m = re.findall(r"startup_hold\s*=\s*(\d+)", src) or \
+        re.findall(r"startup_reserve\s*=\s*malloc\s*\(\s*(\d+)\s*\)", src)
+    need(m, "the startup hold was not found in lib/sdcard_startup.h")
+    return m
+
+
+@check("BS-02", "src", "startup holds at most 8 KB back on the Ectocore")
+def _(root, a):
+    src = strip_comments(active(root, "lib/sdcard_startup.h"))
+    m = startup_hold(root)
+    need(all(int(v) <= 8192 for v in m),
+         f"startup hold {m} B: 16 KB left no room for a full card's arena (0.25.0)")
+
+
+@check("BS-02", "elf", f"heap left with the owner's card ({CARD_SAMPLES} samples, "
+                       f"{CARD_ARENA} B arena) after the hold >= {HEAP_MARGIN} B")
+def _(root, a):
+    if not a.elf:
+        raise Skip("no --elf")
+    nm = run([tool("arm-none-eabi-nm"), a.elf]).stdout
+    sym = {n: int(v, 16) for v, _, n in re.findall(r"^([0-9a-f]+) (\S) (\S+)$", nm, re.M)}
+    end = sym.get("__bss_end__") or sym.get("end")
+    heap = sym["__StackLimit"] - end
+    gdb = shutil.which("gdb-multiarch") or shutil.which("arm-none-eabi-gdb")
+    if not gdb:
+        raise Skip("gdb-multiarch not installed (struct sizes)")
+    names = [s for s, _ in HEAP_STRUCTS] + CATALOGUE_STRUCTS
+    out = run([gdb, "-batch", "-ex", "set pagination off"] +
+              sum((["-ex", f"p sizeof({s})"] for s in names), []) + [a.elf]).stdout
+    vals = [int(v) for v in re.findall(r"^\$\d+ = (\d+)", out, re.M)]
+    need(len(vals) == len(names), f"gdb gave {len(vals)} of {len(names)} struct sizes")
+    size = dict(zip(names, vals))
+    fixed = sum(size[s] * n for s, n in HEAP_STRUCTS)
+    catalogue = CARD_SAMPLES * (sum(size[s] for s in CATALOGUE_STRUCTS) + 16)
+    hold = max(int(v) for v in startup_hold(root))
+    # the 48 save-file sequencers: one static record on the Ectocore since
+    # 0.25.2, 48 heap blocks before
+    sf = func_body(active(root, "lib/savefile.h"), "SaveFile_malloc")
+    seq = 48 if "Sequencer_malloc" in sf else 0
+    out = run([gdb, "-batch", "-ex", "p sizeof(Sequencer)", a.elf]).stdout
+    fixed += seq * int(re.findall(r"= (\d+)", out)[0])
+    left = heap - fixed - AUDIO_BUFFERS - catalogue - CARD_ARENA - hold
+    a.notes.append(f"BS-02 heap {heap:,} B, boot objects {fixed:,} (sequencers {seq}), "
+                   f"buffers {AUDIO_BUFFERS:,}, catalogue {catalogue:,}, "
+                   f"arena {CARD_ARENA:,}, hold {hold:,}: {left:,} B left")
+    need(left >= HEAP_MARGIN,
+         f"only {left:,} B left at boot with the owner's card (need {HEAP_MARGIN:,}): "
+         "a boot allocation can fail and the module stays silent (0.25.0)")
+
+
+listed("BS-02", "hw", "H1/H2: power on with the full card; bank 1 and a bank 9-16 play")
+
+
+# BS-03 -----------------------------------------------------------------
+@check("BS-03", "src", "flash is written only by the parked save on a stop")
+def _(root, a):
+    for f in sources(root):
+        rel = str(f.relative_to(root))
+        src = strip_comments(active(root, rel))
+        if rel != "lib/persistent_state.h" and rel != "lib/flashmem.h":
+            need(not re.search(r"\b(write_struct_to_flash|flash_range_erase|"
+                               r"flash_range_program)\s*\(", src),
+                 f"{rel} writes flash directly; only lib/persistent_state.h may")
+        for m in re.finditer(r"\bPersistentState_save\s*\(", src):
+            if rel == "lib/persistent_state.h":
+                continue
+            need(rel == "lib/fork_set_swap.h",
+                 f"{rel}:{src[:m.start()].count(chr(10)) + 1} saves the bank/sample "
+                 "outside fork_state_save_service (flash erased while the audio core "
+                 "runs: freeze on a stop, 0.15.0 / 0.25.1)")
+    body = func_body(active(root, "lib/fork_set_swap.h"), "fork_state_save_service")
+    save = body.find("PersistentState_save")
+    hold = body.find("fork_core1_hold")
+    need(save > 0 and 0 <= hold < save,
+         "fork_state_save_service no longer parks the audio core before the save")
+    need("playback_stopped" in body[:save], "the save no longer waits for a stop")
+
+
+@check("BS-03", "src", "a MIDI stop never saves to flash")
+def _(root, a):
+    body = func_body(active(root, "lib/midicallback.h"), "midi_stop")
+    need(re.search(r"ecto_stop_skip_state_save\s*=\s*true", body),
+         "midi_stop() no longer skips the bank/sample save (0.15.0 crash on MIDI stop)")
+
+
+@check("BS-03", "host", "test/set_index (the parked save in test_swap.c)")
+def _(root, a):
+    if a.quick:
+        raise Skip("--quick")
+    host_suite(root, "set_index")
+
+
+listed("BS-03", "hw", "H3: 20 Performer start/stops and 5 TAP+MULT stops while playing")
+
+
+# BS-04 -----------------------------------------------------------------
+@check("BS-04", "src", "MIDI clock/start/stop out go through the main-loop queue")
+def _(root, a):
+    src = active(root, "lib/midi_comm.h")
+    for fn in ("send_midi_clock", "send_midi_start", "send_midi_stop"):
+        body = func_body(src, fn)
+        need("midi_rt_enqueue" in body or "zv_realtime_enqueue" in body,
+             f"{fn}() no longer queues for the main loop")
+        need(not re.search(r"\btud_\w+\s*\(", body),
+             f"{fn}() calls TinyUSB directly; it runs in interrupts (0.15.0 hang)")
+    need(re.search(r"\btud_midi_packet_write\b", func_body(src, "midi_rt_flush")),
+         "midi_rt_flush() no longer sends the queue")
+
+
+@check("BS-04", "host", "test/midi (queue, CC 0, service loop)")
+def _(root, a):
+    if a.quick:
+        raise Skip("--quick")
+    host_suite(root, "midi")
+
+
+# BS-05 -----------------------------------------------------------------
+@check("BS-05", "src", "no MIDI path reboots into the loader on the Ectocore except SysEx")
+def _(root, a):
+    src = strip_comments(active(root, "lib/midi_comm.h"))
+    i = src.find("midi_buffer[1] == 0")
+    if i >= 0:
+        seg = src[i:i + 600]
+        r, b = seg.find("return"), seg.find("reset_usb_boot")
+        need(b < 0 or 0 <= r < b, "CC 0 on channel 1 reaches reset_usb_boot (0.15.0)")
+
+
+@check("BS-05", "host", "test/midi asserts CC 0 does not reset on the Ectocore")
+def _(root, a):
+    if a.quick:
+        raise Skip("--quick")
+    host_suite(root, "midi")
+
+
+# BS-06 -----------------------------------------------------------------
+@check("BS-06", "src", "MIDI start, stop and clock run with interrupts held off")
+def _(root, a):
+    src = active(root, "lib/midicallback.h")
+    for fn in ("midi_start", "midi_stop", "midi_timing"):
+        body = func_body(src, fn)
+        need("save_and_disable_interrupts" in body and "restore_interrupts" in body,
+             f"{fn}() can interleave with the clock interrupt and the timer (0.15.0)")
+
+
+# BS-07 / BS-09 ---------------------------------------------------------
+def din_test(root):
+    d = Path(tempfile.mkdtemp(prefix="bs-din-"))
+    exe = d / "din"
+    r = run([host_cc(), "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
+             "-Wno-unused-function", "-fsanitize=address,undefined",
+             f"-I{HERE / 'stubs'}", f"-I{root / 'lib'}", str(HERE / "test_din_midi.c"),
+             "-o", str(exe)])
+    need(r.returncode == 0, "test_din_midi.c does not compile:\n" + r.stderr[-1200:])
+    r = run([str(exe)], timeout=60)
+    return r.returncode, r.stdout + r.stderr
+
+
+_DIN = {}
+
+
+def din(root, tag):
+    if str(root) not in _DIN:
+        _DIN[str(root)] = din_test(root)
+    code, out = _DIN[str(root)]
+    mine = [l for l in out.splitlines() if l.startswith("FAIL: " + tag)]
+    need(code == 0 or not mine, "\n".join(mine) or out[-800:])
+    if code != 0 and not any(l.startswith("FAIL") for l in out.splitlines()):
+        raise Fail(out[-800:])
+
+
+@check("BS-07", "host", "test_din_midi.c: CCs, running status, split messages on the jack")
+def _(root, a):
+    if a.quick:
+        raise Skip("--quick")
+    din(root, "BS-07")
+
+
+@check("BS-09", "host", "test_din_midi.c: noise dropped for 300 ms, then reads again")
+def _(root, a):
+    if a.quick:
+        raise Skip("--quick")
+    din(root, "BS-09")
+
+
+listed("BS-07", "hw", "H5: CC 18 and CC 85 from the Performer act")
+listed("BS-09", "hw", "H4: wiggle the MIDI plug while playing: no racing slices")
+
+
+# BS-08 -----------------------------------------------------------------
+@check("BS-08", "src", "each MIDI step sets the clock-stop wait")
+def _(root, a):
+    body = func_body(active(root, "lib/midicallback.h"), "midi_timing")
+    need(re.search(r"clock_in_diff_2x\s*=\s*[^;]*\bstep\b", body),
+         "midi_timing() no longer sets clock_in_diff_2x from the step: silent at "
+         "power-on with MIDI, and a pulled cable keeps stepping (0.18.0)")
+    src = strip_comments(active(root, "lib/ectocore.h"))
+    need(re.search(r"clock_in_last_time\)\s*>\s*2\s*\*\s*clock_in_diff_2x", src),
+         "the clock stop no longer reads clock_in_diff_2x")
+
+
+listed("BS-08", "hw", "H4: power on with the Performer running (sound); pull the cable "
+                      "(stops, TAP plays on)")
+
+
+# BS-10 -----------------------------------------------------------------
+@check("BS-10", "src", "core 0 stack is 4 KB in the v0.3 build")
+def _(root, a):
+    d = cmake_defines(root)
+    v = d.get("PICO_STACK_SIZE")
+    need(v and int(v, 0) >= 0x1000, f"PICO_STACK_SIZE {v}: the 2 KB default overflows "
+         "(worst path ~3.3 KB, 0.25.2 audit)")
+
+
+@check("BS-10", "elf", "the linked core 0 stack is at least 4 KB")
+def _(root, a):
+    if not a.elf:
+        raise Skip("no --elf")
+    nm = run([tool("arm-none-eabi-nm"), a.elf]).stdout
+    sym = {n: int(v, 16) for v, _, n in re.findall(r"^([0-9a-f]+) (\S) (\S+)$", nm, re.M)}
+    size = sym["__StackTop"] - sym["__StackBottom"]
+    need(size >= 0x1000, f"core 0 stack {size} B")
+
+
+# BS-11 -----------------------------------------------------------------
+@check("BS-11", "elf", "the ELF is a fresh build of this tree, with its FORK_VERSION")
+def _(root, a):
+    if not a.elf:
+        raise Skip("no --elf")
+    elf = Path(a.elf)
+    ver = (root / "FORK_VERSION").read_text().strip()
+    data = elf.read_bytes()
+    need(re.search(rb"(?<![\d.])" + re.escape(ver.encode()) + rb"(?![\d.])", data),
+         f"FORK_VERSION {ver} is not in the ELF: stale build")
+    t = elf.stat().st_mtime
+    newer = [str(f.relative_to(root)) for f in sources(root) if f.stat().st_mtime > t + 1]
+    need(not newer, "sources changed after the build: " + ", ".join(newer[:5]))
+
+
+listed("BS-11", "pr", "the firmware compiles before it is pushed (0.23.0 failed in CI)")
+
+
+# BS-12 -----------------------------------------------------------------
+@check("BS-12", "host", "every fork host test suite passes")
+def _(root, a):
+    if a.quick:
+        raise Skip("--quick")
+    present = {p.parent.name for p in (root / "test").glob("*/run.py")}
+    present |= {p.name for p in (root / "test").iterdir()
+                if p.is_dir() and any(p.glob("*.c"))} - {"rack", "build_scenarios"}
+    new = sorted(present - set(HOST_SUITES) - set(HOST_SKIP))
+    need(not new, f"test suites not run by the scenarios: {new}: add them to "
+         "HOST_SUITES (or HOST_SKIP with a reason) in test/build_scenarios/run.py")
+    bad = []
+    for s in HOST_SUITES:
+        if (root / "test" / s / "run.py").exists():
+            try:
+                host_suite(root, s)
+            except Fail as e:
+                bad.append(str(e))
+    need(not bad, "\n".join(bad))
+
+
+# BS-13 -----------------------------------------------------------------
+listed("BS-13", "pr", "build.yml builds every upstream target on each PR into main "
+                      "(0.17.1: the fork's OTT broke the zeptocore build)")
+
+
+# BS-14 -----------------------------------------------------------------
+@check("BS-14", "src", "the beat repeat runs once per block, not once per stream")
+def _(root, a):
+    src = active(root, "lib/audio_callback.h")
+    need("BeatRepeat_process" not in func_body(src, "process_source_fx"),
+         "process_source_fx() runs the beat repeat: twice per slice jump (0.8.1 chop)")
+    need(len(re.findall(r"BeatRepeat_process\s*\(", strip_comments(src))) >= 1,
+         "the beat repeat is no longer run per block")
+
+
+# BS-15 -----------------------------------------------------------------
+@check("BS-15", "src", "slice jump fades stay short (<= 1 ms in, <= 2 ms out)")
+def _(root, a):
+    fin = re.search(r"#define\s+SLICE_FADE_IN\s+(\d+)", text(root, "lib/slice_fade.h"))
+    fout = re.search(r"#define\s+SLICE_FADE_OUT\s+(\d+)", text(root, "lib/slice_fade.h"))
+    need(fin and fout, "SLICE_FADE_IN/OUT not found")
+    need(int(fin.group(1)) <= 44 and int(fout.group(1)) <= 88,
+         f"fades {fin.group(1)}/{fout.group(1)} samples: a whole-block crossfade "
+         "flattened every repeated hit (0.7.1)")
+
+
+# BS-16 -----------------------------------------------------------------
+@check("BS-16", "src", "a sample switch on a slice jump happens in that block")
+def _(root, a):
+    src = strip_comments(active(root, "lib/audio_callback.h"))
+    need(re.search(r"\bslice_switch_phase\s*\(\s*\n?\s*audio_next_bank", src) or
+         re.search(r"switch_phase\s*=\s*slice_switch_phase\s*\(", src),
+         "the in-block switch (0.8.1) is gone: the tunnel loses its hits")
+
+
+@check("BS-16", "host", "test/slice_tunnel")
+def _(root, a):
+    if a.quick:
+        raise Skip("--quick")
+    host_suite(root, "slice_tunnel")
+
+
+# BS-17 -----------------------------------------------------------------
+@check("BS-17", "src", "external clock pulse maps to the slice it falls in")
+def _(root, a):
+    src = strip_comments(active(root, "main.c"))
+    need(re.search(r"\(\s*clk_ticks\s*\+\s*clk_tol\s*\)\s*/\s*clk_slice", src),
+         "the 0.13.3 pulse-to-slice mapping (floor plus tolerance) is gone: loops "
+         "of 2-pulse slices run a pulse early")
+
+
+# BS-18 -----------------------------------------------------------------
+@check("BS-18", "src", "the withdrawn 0.13.1 clock-start shift stays out")
+def _(root, a):
+    for f in sources(root):
+        need("clock_restart_unplayed" not in strip_comments(f.read_text(errors="replace")),
+             f"{f.relative_to(root)} brings back clock_restart_unplayed (0.13.1: loop "
+             "a pulse late)")
+
+
+# BS-19 -----------------------------------------------------------------
+@check("BS-19", "src", "the OTT has no lookahead (0.6.1 squashed hits)")
+def _(root, a):
+    src = strip_comments(active(root, "lib/ott.h"))
+    need(not re.search(r"\b(OTT_LOOK\w*|look(ahead)?(_\w+)?)\b", src, re.I),
+         "the OTT has a lookahead again (0.6.1 squashed hits by 13 dB)")
+
+
+listed("BS-19", "hw", "an OTT change needs dev/fork-sim/ott5.py and a listen (AGENTS.md)")
+
+
+# BS-20 -----------------------------------------------------------------
+@check("BS-20", "src", "repeat-type BREAK edits share the short length rule")
+def _(root, a):
+    src = strip_comments(active(root, "lib/break_knob.h"))
+    need(len(re.findall(r"break_repeat_slices\s*\(", src)) >= 2,
+         "break_knob.h no longer uses break_repeat_slices() (0.12.0: edits far too long)")
+
+
+# BS-21 -----------------------------------------------------------------
+@check("BS-21", "src", "the Amen meter notices a change of beat unit alone")
+def _(root, a):
+    body = func_body(active(root, "lib/amen_turing.h"), "AmenTuring_meter")
+    need("break_bar_unit" in body.split("return", 1)[0],
+         "AmenTuring_meter() ignores the beat unit: 4/4 to 8/8 kept a stale meter")
+
+
+# BS-22 -----------------------------------------------------------------
+@check("BS-22", "src", "the SAMPLE knob switches at once; boot version 2 s a number, twice")
+def _(root, a):
+    src = strip_comments(active(root, "lib/ectocore.h"))
+    for m in re.finditer(r"ecto_select_pending\s*=\s*([^;]+);", src):
+        need(m.group(1).strip() == "-1",
+             "a knob change waits for beat 1 again (0.20.0, rejected by the owner)")
+    raw = text(root, "lib/ectocore.h")
+    ph = re.search(r"#define\s+FORK_VERSION_PHASE_US\s+(\d+)", raw)
+    ps = re.search(r"#define\s+FORK_VERSION_PASSES\s+(\d+)", raw)
+    need(ph and int(ph.group(1)) >= 2000000 and ps and int(ps.group(1)) >= 2,
+         "the boot version display is faster than 2 s a number, twice (0.20.0)")
+
+
+listed("BS-22", "hw", "H1: the version can be read; turning SAMPLE switches at once")
+
+
+# ------------------------------------------------------------- catalogue
+def catalogue_ids(root):
+    doc = root / "docs/fork/BUILD_SCENARIOS.md"
+    if not doc.exists():
+        return None
+    return re.findall(r"^###\s+(BS-\d+)\b", doc.read_text(), re.M)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--elf", help="linked firmware (build/_core.elf)")
+    ap.add_argument("--root", default=str(ROOT), help="checkout to check")
+    ap.add_argument("--quick", action="store_true", help="source checks only")
+    ap.add_argument("--only", nargs="*", help="scenario ids")
+    a = ap.parse_args()
+    a.notes = []
+    root = Path(a.root).resolve()
+
+    ids = catalogue_ids(ROOT)
+    problems = []
+    if ids is None:
+        problems.append("docs/fork/BUILD_SCENARIOS.md is missing")
+    else:
+        for sid in ids:
+            if sid not in CHECKS:
+                problems.append(f"{sid} is in the catalogue but has no check here")
+        for sid in CHECKS:
+            if sid not in ids:
+                problems.append(f"{sid} has checks but no catalogue entry")
+
+    results = []
+    for sid in sorted(CHECKS):
+        if a.only and sid not in a.only:
+            continue
+        for kind, desc, fn in CHECKS[sid]:
+            if fn is None:
+                results.append((sid, kind, "LIST", desc, ""))
+                continue
+            try:
+                fn(root, a)
+                results.append((sid, kind, "PASS", desc, ""))
+            except Skip as e:
+                results.append((sid, kind, "SKIP", desc, str(e)))
+            except Fail as e:
+                results.append((sid, kind, "FAIL", desc, str(e)))
+            except Exception as e:  # a broken check is a failure too
+                results.append((sid, kind, "FAIL", desc, f"check error: {e!r}"))
+
+    for sid, kind, st, desc, why in results:
+        print(f"{st:4}  {sid} {kind:4} {desc}")
+        if why and st != "PASS":
+            for l in why.splitlines():
+                print(f"        {l}")
+    for n in a.notes:
+        print("note  " + n)
+    for p in problems:
+        print("FAIL  catalogue: " + p)
+    fails = sum(r[2] == "FAIL" for r in results) + len(problems)
+    count = {s: sum(r[2] == s for r in results) for s in ("PASS", "FAIL", "SKIP", "LIST")}
+    print(f"\n{len({r[0] for r in results})} scenarios: {count['PASS']} checks passed, "
+          f"{count['FAIL']} failed, {count['SKIP']} skipped, {count['LIST']} listed "
+          "(hardware smoke test / PR checks)")
+    hw = sorted({h for r in results if r[1] == "hw" for h in re.findall(r"\bH\d\b", r[3])})
+    print("Hardware smoke test for the owner: " + ", ".join(hw) +
+          " (docs/fork/BUILD_SCENARIOS.md)")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

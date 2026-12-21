@@ -66,7 +66,7 @@ jobs:
       - name: Install Pico SDK dependencies
         run: |
           sudo apt update
-          sudo apt install cmake gcc-arm-none-eabi libnewlib-arm-none-eabi build-essential gcc clang wget tar
+          sudo apt install cmake gcc-arm-none-eabi libnewlib-arm-none-eabi build-essential gcc clang wget tar gdb-multiarch
       - name: Create and activate a Python virtual environment
         run: |
           curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -115,6 +115,11 @@ jobs:
         run: |
           arm-none-eabi-size build/_core.elf
           grep -o 'ECTOCORE_VERSION_[34]\|INCLUDE_CUEDSOUNDS\|FORK_VERSION_STR=[^ ]*\|FORK_CPU_REPORT\|FORK_CLOCK_DEBUG\|INCLUDE_MIDI' build/CMakeFiles/_core.dir/flags.make | sort -u
+      # Every bug found in an earlier build is a scenario in
+      # docs/fork/BUILD_SCENARIOS.md. A build that fails one is not uploaded,
+      # so it can never be sent to the owner.
+      - name: Build test scenarios (docs/fork/BUILD_SCENARIOS.md)
+        run: python3 test/build_scenarios/run.py --elf build/_core.elf
       - name: Upload firmware
         uses: actions/upload-artifact@v4
         with:

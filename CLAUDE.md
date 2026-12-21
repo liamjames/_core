@@ -130,7 +130,8 @@ files; fork headers say "Ectocore fork" at the top.
 | `lib/globals.h` | Fork state shared between the control and audio paths |
 | `dev/fork-sim/` | Python models of the fork's DSP and pattern logic (see its README) |
 | `dev/fork-budget/budget.py` | Memory, flash and stack report from a local build (`docs/fork/BUDGETS.md`) |
-| `docs/fork/` | Design, effects review, release checklist, versioning, changelog; `SETS.md` sample sets; `ARCHITECTURE.md` how the firmware runs; `BUDGETS.md` RAM/flash/CPU/SD figures; `OPTIMISATIONS.md` candidates |
+| `test/build_scenarios/` | Checks every build against the recorded build bugs (`docs/fork/BUILD_SCENARIOS.md`); CI runs it after each firmware build |
+| `docs/fork/` | Design, effects review, release checklist, versioning, changelog; `SETS.md` sample sets; `ARCHITECTURE.md` how the firmware runs; `BUDGETS.md` RAM/flash/CPU/SD figures; `OPTIMISATIONS.md` candidates; `BUILD_SCENARIOS.md` past build bugs every build is checked against |
 
 BREAK effect slots are numbered 0–15; the slot number is also the grimoire
 rune bit, so runes can switch single effects on and off for testing.
@@ -145,6 +146,8 @@ rune bit, so runes can switch single effects on and off for testing.
   model in `dev/fork-sim/`.
 - A change that adds memory, RAM code or SD work: update its row in
   `docs/fork/BUDGETS.md` (and `docs/fork/ARCHITECTURE.md` if the flow changes).
+- A bug found in a build: a scenario in `docs/fork/BUILD_SCENARIOS.md` and
+  its check in `test/build_scenarios/run.py`, with the fix.
 - A changed control, combo, CC or LED: update the player's manual and quick
   reference, `docs/fork/manual.html` (one self-contained page; its status
   badges mark what is tested on the module).

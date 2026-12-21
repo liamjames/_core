@@ -57,6 +57,17 @@ This is a fork of the upstream `_core` firmware. Fork work lives on branch
   [docs/fork/BUDGETS.md](docs/fork/BUDGETS.md#measuring-again); then
   `python3 -I dev/fork-budget/budget.py build/_core.elf`). Run it after any
   change that adds memory or RAM code.
+- **Build test scenarios (owner's rule, 21 December 2026):** every bug
+  found in a build is a scenario in
+  [docs/fork/BUILD_SCENARIOS.md](docs/fork/BUILD_SCENARIOS.md), and no
+  build goes to the owner until it passes all of them:
+  `python3 test/build_scenarios/run.py --elf build/_core.elf` (CI runs it
+  after every firmware build and does not upload a build that fails). When
+  a build fails, on the module, in CI or in a host test, add its cause and
+  a scenario with a check in `test/build_scenarios/run.py` in the same
+  commit as the fix, and show the check fails on the broken commit
+  (`--root`). The message that sends a build lists the hardware smoke test
+  steps (H1-H5) that apply.
 - **Versioning:** every behaviour change bumps `FORK_VERSION` and adds an
   entry to `docs/fork/CHANGELOG.md` in the same commit. `FORK_VERSION` is
   compiled in (boot LEDs, serial), so it must stay `MAJOR.MINOR.PATCH`.

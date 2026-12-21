@@ -1,0 +1,279 @@
+# Build test scenarios
+
+Every bug found in a fork build is recorded here as a scenario, and every
+new build is checked against all of them before it goes to the owner
+(owner's rule, 21 December 2026). Each scenario names the build that had
+the bug, what the owner saw, the cause, the fix and how it is checked now.
+
+## The rule
+
+1. **Before sending a build**, it must pass
+   `python3 test/build_scenarios/run.py --elf build/_core.elf`. CI runs this
+   after every firmware build (`build-ectocore-beta.yml`, step "Build test
+   scenarios"), so a build that fails a scenario fails its run and is never
+   sent. Link the owner to a run where that step is green.
+2. **When a build fails** (on the module, in CI or in a host test), add a
+   scenario here with its cause, and a check in
+   `test/build_scenarios/run.py`, in the same commit as the fix. The runner
+   fails if a scenario has no check or a check has no scenario.
+3. A check must catch the build it was written for: run it with
+   `--root` on a checkout of the failing commit (see "Proof" below).
+4. **Hardware smoke test:** the steps below cover what only the module can
+   show. List the ones that apply in the message that sends the build; a
+   release candidate (before an `fx-v*` tag) gets all of them.
+
+Run it locally:
+
+```
+python3 test/build_scenarios/run.py --quick              # source checks, a second
+python3 test/build_scenarios/run.py                      # + host tests, about a minute
+python3 test/build_scenarios/run.py --elf build/_core.elf   # + the built firmware
+```
+
+The host tests need a C compiler whose sanitizers link: clang (as in CI) or
+gcc (the runner wraps it; set `CC` to override). The `--elf` checks need
+`arm-none-eabi-binutils` and `gdb-multiarch`.
+
+Check kinds: **src** reads the source with the v0.3 BETA build's
+definitions applied to `#if` blocks; **host** compiles and runs a host test;
+**elf** reads the linked firmware; **pr** is covered by the PR checks into
+`main` (`build.yml`); **hw** is a hardware smoke test step.
+
+## Hardware smoke test
+
+| Step | What to do | Scenarios |
+|---|---|---|
+| H1 | Power on with the usual card. The version plays on the ring (2 s a number, twice), the ring is not stuck on red, bank 1 sample 1 plays. Turn SAMPLE: it switches at once. | BS-01, BS-02, BS-22 |
+| H2 | With the full ReeseGen card (16 banks, 31 markers a lane), change to a bank from 9 to 16 (BANK, or CC 90). It plays. | BS-02 |
+| H3 | Start and stop the Performer 20 times, some quick pairs. Stop with TAP+MULT 5 times while playing. No hang, no freeze. | BS-03, BS-06 |
+| H4 | Power on with the Performer connected and running: sound. Pull the MIDI cable: it stops, one tap of TAP plays on. Wiggle the plug while playing: no racing slices. | BS-08, BS-09 |
+| H5 | Send CC 18 (Amen) and CC 85 = 5 from the Performer: both act. | BS-07 |
+
+## Scenarios
+
+### BS-01 0.25.2: crashed at boot (ring stuck red, no sound, no USB)
+
+- **Found:** owner's module, 21 December 2026.
+- **Cause:** 0.25.2 skipped upstream's GPIO 23 `WS2812_new` block in
+  `main()` on the Ectocore (audit item S3), which left the global `ws2812`
+  NULL. `set_cv_start_stop()` and `break_set()` in `lib/ectocore.h` draw
+  through that global, so the first knob read wrote through a NULL pointer.
+- **Fix:** 0.25.3 (`af8fad5`) puts the block back.
+- **Lesson:** an upstream "stray" global may be used elsewhere. Before
+  removing or guarding any upstream init, grep every use of what it sets.
+- **Checks:** src, `main()` assigns `ws2812` in the v0.3 build; elf, the
+  built `main()` calls `WS2812_new`; hw H1.
+
+### BS-02 0.25.0: silent at power-on with the full card
+
+- **Found:** owner's module, 19 December 2026 (0.24.0 played the same card).
+- **Cause:** startup held 16 KB back while it reserved the metadata arena.
+  With 256 samples and 32-slice banks keeping 31 markers a lane, the arena
+  grew to about 6.8 KB, and hold plus arena no longer fitted the free heap
+  (about 25 KB, not in one piece). Bank 1's details never loaded and the
+  first sample could not open.
+- **Fix:** 0.25.1 (`f486dd0`) holds 8 KB on the Ectocore.
+- **Checks:** src, the hold is at most 8 KB; elf, the heap left at boot
+  with the owner's card (256 samples, 6.8 KB arena) after the hold is at
+  least 2 KB. It is an estimate from the ELF's heap and the sizes of the
+  boot objects: it reads about -3.2 KB for 0.25.0 (silent on the module),
+  +5.0 KB for 0.25.1 (played) and +15.7 KB for 0.26.0. hw H1, H2.
+
+### BS-03 Flash erased while the audio core plays (freeze on a stop)
+
+- **Found:** 0.15.0 on the owner's module (12 December 2026: crashes when
+  the sequencer stopped); the same hazard on a TAP+MULT stop in the 19
+  December audit (0.25.1).
+- **Cause:** a stop saved the bank and sample by erasing a flash sector
+  from the timer interrupt while core 1 kept running code from flash.
+- **Fix:** 0.15.1 (a MIDI stop does not save); 0.25.2 (the save runs in
+  the main loop with the audio core parked, only while stopped).
+- **Checks:** src, flash is written only through
+  `fork_state_save_service()`, which parks the audio core first and waits
+  for a stop, and `midi_stop()` skips the save; host, `test/set_index`; hw H3.
+
+### BS-04 0.15.0: MIDI out touched USB from interrupts (hangs)
+
+- **Found:** owner's module, 12 December 2026 (hangs on start and stop).
+- **Cause:** the timer and the clock input interrupt sent MIDI clock,
+  start and stop straight into TinyUSB, which may only run in the main loop.
+- **Fix:** 0.15.1, a 32-byte queue the main loop sends (`midi_rt_flush`).
+- **Checks:** src, `send_midi_clock/start/stop` only queue; host,
+  `test/midi`.
+
+### BS-05 0.15.0: CC 0 rebooted the module into the firmware loader
+
+- **Found:** 12 December 2026, reading the code after the owner's crash
+  report (sequencers send Bank Select on start).
+- **Fix:** 0.15.1 ignores CC 0 on the Ectocore (the web tool's SysEx
+  bootloader command stays).
+- **Checks:** src, the CC 0 branch returns before `reset_usb_boot`; host,
+  `test/midi` asserts no reset.
+
+### BS-06 0.15.0: MIDI start, stop and clock raced the clock interrupt
+
+- **Found:** 12 December 2026, with BS-03 and BS-04.
+- **Cause:** MIDI start/stop/clock cancel, step and re-arm the same timer
+  as the clock input interrupt and the timer itself.
+- **Fix:** 0.15.1 runs them with interrupts held off.
+- **Checks:** src, `midi_start/stop/timing` hold interrupts off; hw H3.
+
+### BS-07 0.15.0: CCs on the MIDI jack did nothing
+
+- **Found:** owner, 12 December 2026 (CC 85 changed nothing).
+- **Cause:** the jack's parser (`lib/onewiremidi2.h`) only passed notes,
+  clock and start/stop on; running status timed out after 1 ms of loop
+  time, which dropped a CC sent once a bar between clocks.
+- **Fix:** 0.15.1.
+- **Checks:** host, `test/build_scenarios/test_din_midi.c` (CCs, running
+  status across clock gaps, a CC split over two loop passes, CC 0/1 stay
+  USB-only); hw H5.
+
+### BS-08 0.18.0: silent with MIDI at power-on; choppy after the cable is pulled
+
+- **Found:** owner's module, 15 December 2026.
+- **Cause:** "Clock stop" mutes when no pulse has come for
+  `clock_in_diff_2x`, which only the analog clock set. Under MIDI clock from
+  power-on it stayed 0, so the audio muted after every pulse; and with the
+  cable pulled the loop kept stepping on a clock that had gone.
+- **Fix:** 0.18.1, each MIDI step sets the wait (three steps plus 50 ms).
+- **Checks:** src, `midi_timing()` sets `clock_in_diff_2x` from the step
+  and the clock stop reads it; hw H4.
+
+### BS-09 0.18.0: plugging the MIDI cable raced the slices
+
+- **Found:** owner's module, 15 December 2026.
+- **Cause:** half contact chatters the line; noise framed as clocks and
+  stray CCs.
+- **Fix:** 0.18.1, after a framing error the parser drops every byte for
+  300 ms and forgets any half-received message.
+- **Checks:** host, `test_din_midi.c` (noise dropped, no half message
+  survives, input reads again); hw H4.
+
+### BS-10 Core 0 stack too small (2 KB)
+
+- **Found:** 19 December 2026 audit (worst paths about 3.3 KB plus
+  interrupts ran into scratch RAM).
+- **Fix:** 0.25.2, `PICO_STACK_SIZE=0x1000`.
+- **Checks:** src, the v0.3 cmake file; elf, the linked stack is 4 KB.
+
+### BS-11 0.23.0: the firmware did not compile in CI
+
+- **Found:** CI, 18 December 2026 (`do_open_file_ready` undeclared; fixed
+  in `fc6d9be`). Host tests passed, the firmware had never been compiled.
+- **Checks:** elf, the ELF is a fresh build of this tree with its
+  `FORK_VERSION`; pr, compile locally before pushing (`docs/fork/BUDGETS.md`
+  "Measuring again").
+
+### BS-12 Host tests broken and not run before a build was sent
+
+- **Found:** `test/midi` failed from 0.25.2 to 0.25.3 (the main loop's new
+  `fork_state_save_service` was not stubbed; fixed in 0.26.0, `570388c`);
+  the clock-debug build broke a host test at 0.17.1.
+- **Checks:** host, every fork host suite in `test/` passes, and the
+  runner fails when a new suite is not listed.
+
+### BS-13 0.17.1: the fork broke the zeptocore build
+
+- **Found:** the checks on PR 1 into `main`, 12 December 2026 (the OTT
+  leaked into non-Ectocore builds; fixed in `af6ebcc`).
+- **Checks:** pr, `build.yml` builds every upstream target on each PR into
+  `main`; merge only when it is green. Fork code goes behind
+  `INCLUDE_ECTOCORE` (AGENTS.md).
+
+### BS-14 0.8.1: choppy sound and smeared hits at high BREAK
+
+- **Found:** owner, on the module (intermittent chop).
+- **Cause:** the beat repeat ran once per playback stream, and a slice jump
+  renders two streams in a block, so it recorded and read twice per step.
+- **Fix:** 0.8.2 runs it once per block.
+- **Checks:** src, `process_source_fx()` does not run the beat repeat.
+
+### BS-15 0.7.1: retriggered hits sounded heavily compressed
+
+- **Found:** owner, on the module.
+- **Cause:** every slice jump crossfaded over a whole 10 ms block (up to
+  9.5 dB lost in a snare's first millisecond).
+- **Fix:** 0.7.2, 0.7 ms in and 1.5 ms out (`lib/slice_fade.h`).
+- **Checks:** src, the fades stay under 1 ms in and 2 ms out.
+
+### BS-16 0.8.0: the slice tunnel lost its hits
+
+- **Found:** owner, on the module.
+- **Cause:** a sample switch faded the old sample out for a block and the
+  new one in for the next, part way into a slice.
+- **Fix:** 0.8.1, a switch that arrives with a slice jump happens in that
+  block on a slice start.
+- **Checks:** src, the in-block switch (`slice_switch_phase`); host,
+  `test/slice_tunnel`.
+
+### BS-17 0.13.2: loops ran a pulse early on the external clock
+
+- **Found:** owner's module with the `_clk` trace (loops seemed to start on
+  slice 2).
+- **Cause:** upstream rounded pulses x 96 / `splice_trigger` to the nearest
+  slice, so two-pulse slices switched half way through.
+- **Fix:** 0.13.3, the slice the pulse falls in (`dev/fork-sim/clockslice.py`).
+- **Checks:** src, the floor-plus-tolerance mapping in `main.c`.
+
+### BS-18 0.13.1: the loop ran a pulse late after a clock start
+
+- **Found:** owner's module; withdrawn in 0.13.2.
+- **Checks:** src, `clock_restart_unplayed` stays out.
+
+### BS-19 The OTT made the output choppy and squashed hits
+
+- **Found:** owner, 0.2.0 to 0.7.0 (choppy release, 0.3.0; 13 dB squash
+  from the lookahead, 0.6.1; choppy during effects, 0.7.0).
+- **Fix:** 0.11.0 rebuilt it as an upward compressor with no lookahead.
+- **Checks:** src, no lookahead in `lib/ott.h`; hw, any OTT change needs
+  `dev/fork-sim/ott5.py` and a listen (standing rule).
+
+### BS-20 0.12.0: repeat-type BREAK edits ran far too long
+
+- **Found:** owner, after days with 0.12.0 (and long triplet stutters in
+  0.2.0).
+- **Fix:** 0.13.0, one shared length rule (`break_repeat_slices`).
+- **Checks:** src, `lib/break_knob.h` uses it.
+
+### BS-21 0.20.0: the Amen meter missed a change of beat unit
+
+- **Found:** 0.20.0 (4/4 to 8/8 has the same bar length, so the beat count
+  stayed stale).
+- **Checks:** src, `AmenTuring_meter()` compares the beat unit.
+
+### BS-22 0.20.0: the owner rejected the build
+
+- **Found:** owner, 16 December 2026: the boot version flashed too fast to
+  read; the SAMPLE knob waiting for beat 1 felt slow; the AMEN 2s-and-3s
+  rebuild sounded too repetitive. 0.20.1 took them back.
+- **Checks:** src, no knob path sets a pending beat-1 change, the boot
+  display holds 2 s a number and plays twice; hw H1.
+
+## Proof
+
+Each check was run on a checkout of the build it was written for
+(`--root`, and `--elf` on a local build of that commit) and failed there,
+and passes on 0.26.0 (`570388c`):
+
+| Scenario | Build with the bug | Result there |
+|---|---|---|
+| BS-01 | 0.25.2 `4d9cbe1` | src and elf fail |
+| BS-02 | 0.25.0 `2aefa21` | src and elf fail (0.25.1 `f486dd0` passes) |
+| BS-03 | 0.15.0 `70afab8`, 0.25.1 `f486dd0` | src fails |
+| BS-04, BS-05, BS-06, BS-07 | 0.15.0 `70afab8` | fail |
+| BS-08, BS-09 | 0.18.0 `f378e7a` | fail |
+| BS-10 | 0.25.1 `f486dd0` | src and elf fail |
+| BS-12 | 0.25.3 `af8fad5` | host fails (`test/midi`) |
+| BS-14 | 0.8.1 `18e41cc` | src fails |
+| BS-15 | 0.7.1 `77fc7a3` | src fails |
+| BS-16 | 0.8.0 `376a501` | src fails |
+| BS-17 | 0.13.2 `29ea778` | src fails |
+| BS-18 | 0.13.1 `5750d77` | src fails |
+| BS-19 | 0.6.1 `05d62c2`, 0.6.2 `3267eb0` | src fails |
+| BS-20 | 0.12.0 `4d27cb4` | src fails |
+| BS-21 | 0.19.1 `515eca7` | src fails |
+| BS-22 | 0.20.0 `fdf3325` | src fails |
+
+BS-11 and BS-13 are process checks (a fresh build, the PR checks into
+`main`); the CI run itself is their test.
