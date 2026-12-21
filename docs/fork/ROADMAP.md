@@ -347,7 +347,10 @@ start odds on the downbeat, and effects end at the barline.
 
 - [x] S1: the stop save written from the main loop with the audio core
       parked; host test in `test/set_index/test_swap.c`.
-- [x] S2: core 0 stack 4 KB. S3: no WS2812 driver on GPIO 23.
+- [x] S2: core 0 stack 4 KB. ~~S3: no WS2812 driver on GPIO 23~~ (undone
+      in 0.25.3).
+- [x] Failed on the module (21 December 2026): ring stuck on red, no
+      samples, no USB device. Cause: S3 left the global `ws2812` NULL.
 - [x] R1: one shared empty sequencer record (10.75 KB of heap).
 - [x] C1: OTT, beat repeat and saturation curve in RAM.
 - [ ] On the module: boot print about 79 % memory; plays the 256-sample
@@ -355,6 +358,13 @@ start odds on the downbeat, and effects end at the barline.
       and a power-cycle comes back on the last bank and sample.
 - [ ] Optional `_cpu` run: max load no higher than 0.25.1 (75 % with no
       BREAK effect).
+
+## 0.25.3: 0.25.2 boot fix
+
+- [x] S3 undone: the GPIO 23 WS2812 block in `main()` is back, so the
+      global `ws2812` the BREAK and start/stop wheels draw through is set.
+- [ ] On the module: boots, version shows, plays the card; then the
+      0.25.2 checks above.
 
 ## Next: smoother CC bank changes (owner, 19 December 2026)
 

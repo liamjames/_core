@@ -1259,9 +1259,10 @@ int main() {
   resFilter[0] = ResonantFilter_create(0);
   resFilter[1] = ResonantFilter_create(0);
 #endif
-#if defined(INCLUDE_RGBLED) && !defined(INCLUDE_ECTOCORE)
-  // (Ectocore fork, 0.25.2: not on the Ectocore, where GPIO 23 is the I2S
-  // data line; input_handling() makes the ring driver on GPIO_WS2812)
+#ifdef INCLUDE_RGBLED
+  // (Ectocore fork, 0.25.3: keep this on the Ectocore too. The global
+  // ws2812 it makes is drawn on by set_cv_start_stop() and break_set();
+  // 0.25.2 left it NULL and the module crashed at boot.)
   ws2812 = WS2812_new(23, pio0, 2);
   sleep_ms(1);
   WS2812_fill(ws2812, 0, 0, 0, 0);

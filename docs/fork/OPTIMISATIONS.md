@@ -1,7 +1,8 @@
 # Optimisation candidates (Ectocore fork)
 
 Found in the 19 December 2026 audit of 0.25.1. **Built in 0.25.2** (the
-owner's choice: stability plus heap and CPU wins): S1, S2, S3, R1, C1.
+owner's choice: stability plus heap and CPU wins): S1, S2, S3, R1, C1;
+S3 was undone in 0.25.3 (boot crash).
 R5 turned out to be unnecessary. The rest wait for the owner; each item
 that changes the firmware gets its own version bump, changelog entry and
 hardware test as usual. Figures
@@ -14,7 +15,7 @@ bit-for-bit the same in normal play.
 
 ## Suggested order
 
-1. ~~S1, S2, S3, R1, C1~~: done in 0.25.2 (about 8.5 KB more free heap net).
+1. ~~S1, S2, R1, C1~~: done in 0.25.2 (S3 undone in 0.25.3) (about 8.5 KB more free heap net).
 2. **B1** (boot about 3 s faster on a card without `sets/`).
 3. The rest when a feature needs the room (bank preload, more slices per
    sample) or a `_cpu` run shows the CPU is short.
@@ -79,7 +80,13 @@ bit-for-bit the same in normal play.
 
 ### S3. A stray LED driver on the audio data pin at boot
 
-**Done in 0.25.2.**
+**Done in 0.25.2, undone in 0.25.3: it crashed the module at boot.** The
+global `ws2812` this block makes is not stray: `set_cv_start_stop()` and
+`break_set()` draw the wheels through it, and since both drivers use
+pio0 state machine 2, those frames reach the ring once `input_handling`
+re-points the state machine to GPIO 7. To retry S3, point the global at
+the ring driver in `input_handling` instead (a second LED buffer then goes
+away too) and test the wheels on the module.
 
 - **What:** `main()` still has upstream's `INCLUDE_RGBLED` block, which
   creates a WS2812 driver on GPIO 23 (`WS2812_new(23, pio0, 2)`) and sends

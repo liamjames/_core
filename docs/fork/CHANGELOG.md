@@ -5,6 +5,19 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.25.3
+
+Fixes the 0.25.2 boot failure (21 December 2026: ring stuck on red, no
+samples, no USB device on the owner's module).
+
+- **Fix: 0.25.2 crashed at boot** (S3 undone). Skipping upstream's
+  GPIO 23 WS2812 block in `main()` left the global `ws2812` NULL, but
+  `set_cv_start_stop()` and `break_set()` draw the start/stop and BREAK
+  wheels through that global (on the same PIO state machine as the ring,
+  which `input_handling` re-points to GPIO 7). The first knob read then
+  wrote through a NULL pointer. The block is back on the Ectocore, exactly
+  as in 0.25.1. Everything else from 0.25.2 stays.
+
 ## 0.25.2
 
 Stability and memory release from the 19 December 2026 audit

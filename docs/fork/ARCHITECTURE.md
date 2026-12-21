@@ -103,8 +103,11 @@ IRQs on core 0:
    first sample is opened, playback state is set silent and the boot media
    guard is released (`audio_media_release`).
 6. Back in `main()`: the timer starts at the saved tempo, the resonant
-   filters are created (upstream's `INCLUDE_RGBLED` block, which drove
-   GPIO 23, the I2S data pin, is skipped on the Ectocore since 0.25.2), then `input_handling()` sets up the controls
+   filters are created and upstream's `INCLUDE_RGBLED` block makes the global `ws2812` (a
+   driver on GPIO 23 and pio0 state machine 2; `input_handling` re-points
+   that state machine to the ring on GPIO 7, so the BREAK and start/stop
+   wheels drawn through the global reach the ring. Never leave it NULL:
+   0.25.2 did and crashed at boot), then `input_handling()` sets up the controls
    (ADC, buttons, MIDI, clock IRQ, LEDs, `tusb_init`), shows the fork
    version on the ring and enters its loop.
 
