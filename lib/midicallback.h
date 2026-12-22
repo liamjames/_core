@@ -280,6 +280,9 @@ void midi_control_change (uint8_t channel, uint8_t control, uint8_t value) {
     if (value == 2 || value == 4 || value == 8 || value == 16)
       break_bar_unit = value;
     break;
+  case cc_fork_slice_mute:  // 64-127 mutes the slices, in sync (0.28.0)
+    slice_mute_request(value >= 64, playback_stopped, time_us_32());
+    break;
   case cc_fork_select_lo:  // bank 1-8 and sample: value = bank x 16 + sample
   case cc_fork_select_hi: {  // the same for banks 9-16 (0.19.0)
     if (control == cc_fork_select_hi && fork_sets_on) {

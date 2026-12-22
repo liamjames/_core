@@ -23,6 +23,10 @@ figure below with the same RAM-code functions; the 0.25.2 local build was
 not kept, so the difference is not explained yet. Use the 0.27.0 figures
 for new work.)
 
+**0.28.0** (22 December 2026), the slice mute: 648 B less heap (166,860 B),
+640 B more `.data` (RAM code in `i2s_callback_func`, `timer_step` and
+`input_handling`), 8 B more `.bss`.
+
 ## Summary
 
 | Budget | Total | Used | Left | Limit to watch |

@@ -1325,6 +1325,7 @@ void __not_in_flash_func(input_handling)() {
         clock_in_ready = false;
         clock_in_activator = 0;
         clock_in_do = false;
+        slice_mute_clear();
         timer_reset();
       } else if (!clock_input_absent) {
         // do nothing (this is handled in TAP+MODE now)
@@ -1828,6 +1829,7 @@ void __not_in_flash_func(input_handling)() {
               do_stop_playback = true;
             } else if (playback_stopped && !do_restart_playback) {
               // printf("[ectocore] ectocore start\n");
+              slice_mute_clear();  // a panel start is always heard (0.28.0)
               timer_reset();
             }
             TapTempo_reset(taptempo);
@@ -1890,6 +1892,7 @@ void __not_in_flash_func(input_handling)() {
         // printf("[ectocore] btn_taptempo %d\n", val);
         if (val == 1) {
           if (playback_stopped && !do_restart_playback) {
+            slice_mute_clear();
             cancel_repeating_timer(&timer);
             do_restart_playback = true;
             timer_step();

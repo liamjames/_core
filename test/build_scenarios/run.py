@@ -39,7 +39,7 @@ ROOT = HERE.parents[1]
 # test/ must be listed here or in HOST_SKIP, so a new one is not forgotten
 HOST_SUITES = ["audio_source", "bank_metadata", "dsp_loops", "fatfs_seek",
                "input_detection", "midi", "oneshot", "sample_cv", "seek_diagnostics",
-               "set_index", "slice_tunnel", "start_tempo", "startup_playback"]
+               "set_index", "slice_mute", "slice_tunnel", "start_tempo", "startup_playback"]
 HOST_SKIP = {  # upstream tooling, not firmware
     "rack": "VCV Rack plugin (build-rack.yml)",
     "release": "release scripts",

@@ -1,6 +1,6 @@
 # Ectocore fork: status and roadmap
 
-Status as of 21 December 2026, fork **0.27.0** on upstream core **8.1.0**,
+Status as of 22 December 2026, fork **0.28.0** on upstream core **8.1.0**,
 branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
@@ -77,6 +77,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.25.3 | 0.25.2 fix: the LED driver block is back as in 0.25.1; everything else from 0.25.2 stays. **Boots and plays on the module** (21 December 2026); the 0.25.2 stop checks are still open. |
 | 0.26.0 | One-shots in the slice tunnel (BREAK 8): with one-shots in the bank, the tunnel drops in the start of one for one or two slices, then the loop rejoins in time. **Untested.** |
 | 0.27.0 | Gap-free CC 89/90 changes to another bank: the new sample is read before beat 1 and takes over on it like a step change, effects keep running, the rest of the bank loads just after. **Untested.** |
+| 0.28.0 | Slice mute over MIDI: CC 102 at 64-127 mutes the slices from the next step, 0-63 brings them back, with the loop running on underneath so it returns in sync. **Untested.** |
 | 0.19.0 | Bank and sample over MIDI in one CC: CC 89 (banks 1-8) and CC 90 (banks 9-16), value = bank x 16 + sample, on the next beat 1. **Untested.** |
 | 0.18.1 | MIDI jack fixes: audio no longer silent with MIDI connected at power-on (clock stop now works under MIDI clock), the clock counts as stopped once the cable is out, and line noise while plugging is ignored. Fixed on the module (owner, 15 December 2026). |
 | 0.18.0 | Half and double time against the MIDI clock: SD card file `midi_clock-half` or `midi_clock-double` sets the default, MODE + MULT halves it and back on the next bar line. **Half time passed on the module** (16 December 2026); double time not reported. |

@@ -29,6 +29,7 @@ void startup_playback_apply(void) {
 }
 
 static void ecto_emit_trigger(void) {
+  if (slice_mute_on) return;  // quiet with the slices (0.28.0)
   ecto_trig_out_last = to_ms_since_boot(get_absolute_time());
   gpio_put(GPIO_TRIG_OUT, 1);
 }
@@ -417,6 +418,10 @@ bool __not_in_flash_func(timer_step)() {
 
 // ectocore clocking
 #ifdef INCLUDE_ECTOCORE
+  // a slice mute asked for over MIDI starts or ends with this step (0.28.0)
+  slice_mute_tick(transport_restarted_this_step, clock_in_do,
+                  clock_in_bar_pulses, sample_info->splice_trigger,
+                  do_splice_trigger, time_us_32());
   if (!clock_output_stopped && clock_behavior_sync_slice) {
     if (bpm_timer_counter %
             (banks[sel_bank_cur]

@@ -5,6 +5,26 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.28.0
+
+- **Slice mute over MIDI: CC 102** (channel 1, jack or USB; owner's request
+  of 22 December 2026: "mute slices, not pause ... the loop needs to
+  continue in sync"). 64-127 mutes the slices, 0-63 brings them back. Only
+  the finished output is muted (`lib/slice_mute.h`): the clock, the steps,
+  the Amen loop and the BREAK effects run on underneath, so the loop comes
+  back where it would have been, and the volume is not touched. Clock out
+  keeps running; trig out is quiet with the slices.
+  - A change starts on the loop's next step, so whole slices are muted and
+    the first one back has its attack. Send the CC up to a step early for an
+    exact edge. One that comes within 30 ms after a step (a sequencer that
+    sends its CC on the step, behind the clock) acts at once, and that
+    slice's first moments are heard (mute) or missing (unmute).
+  - While stopped it acts at once. A MIDI start keeps the mute; starting
+    from the panel (TAP, or TAP + MULT) clears it, and so does power-on.
+- RAM: 0.6 KB more RAM code, 16 B of state. Host test `test/slice_mute`: muted
+  slices are silent, the rest matches the unmuted loop sample for sample,
+  and the mute is wired to the output and trig out only.
+
 ## 0.27.0
 
 - **Gap-free CC 89/90 changes to another bank** (owner's request after

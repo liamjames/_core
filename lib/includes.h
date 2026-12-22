@@ -108,6 +108,7 @@ bool usb_midi_present = false;
 #include "beatrepeat.h"
 #include "tripletrepeat.h"
 #include "ott.h"
+#include "slice_mute.h"  // after ott.h: the output delay (0.28.0)
 #include "break_bar.h"  // before amen_turing.h: the bar length (0.17.0)
 #include "amen_turing.h"
 #include "button_change.h"

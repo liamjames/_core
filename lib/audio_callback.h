@@ -365,6 +365,9 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
         samples16[2*i+1]=crossfade3_out(samples16[2*i+1],i,CROSSFADE3_COS);
       }
     }
+#ifdef INCLUDE_ECTOCORE
+    slice_mute_process(samples16, buffer->sample_count);
+#endif
     ZD_CALL(zd_audio_output(buffer->sample_count, 0));
 #if AUDIO_RESTART_WAKE_ENABLED
     if (audio_restart_pcm_silent(samples16, buffer->sample_count))
@@ -1415,6 +1418,10 @@ AUDIO_SOURCE_RENDERED:
       samples16[2*i+1]=crossfade3_out(samples16[2*i+1],i,CROSSFADE3_COS);
     }
   }
+#ifdef INCLUDE_ECTOCORE
+  // slice mute (0.28.0): last, so everything before it runs on as if playing
+  slice_mute_process(samples16, buffer->sample_count);
+#endif
   CL_CALL(cl_submit(buffer->user_data, samples16, buffer->sample_count));
   audio_submit_buffer(buffer, clock_restart_block);
   if(bank_fading) atomic_store_explicit(&bank_fade_done,true,memory_order_release);

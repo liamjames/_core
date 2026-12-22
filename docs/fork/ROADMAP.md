@@ -402,6 +402,20 @@ start odds on the downbeat, and effects end at the barline.
 - [ ] On the module: CC changes within one bank, and the SAMPLE knob, as
       before.
 
+## 0.28.0: slice mute over MIDI (owner, 22 December 2026)
+
+- [x] CC 102 mutes the slices from the next step, the loop runs on
+      underneath and comes back in sync (`lib/slice_mute.h`).
+- [x] Host test `test/slice_mute`.
+- [ ] On the module (default build, Performer into the MIDI jack): CC 102
+      at 127 a 1/16 before a bar line and 0 a 1/16 before a later one: that
+      stretch is silent, no click, and the loop comes back on its beat 1
+      with the full hit.
+- [ ] On the module: the same with both CCs on the bar line itself: how
+      much of the first hit is heard or lost.
+- [ ] On the module: trig out is quiet while muted, clock out keeps going.
+- [ ] On the module: muted, then stop and TAP + MULT to start: it plays.
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock

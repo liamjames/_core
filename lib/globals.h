@@ -247,6 +247,9 @@ const uint8_t cc_fork_bar_unit = 87;
 // bits, 0-127, so one CC reaches 8 banks of 16).
 const uint8_t cc_fork_select_lo = 89;
 const uint8_t cc_fork_select_hi = 90;
+// Ectocore fork (0.28.0): mute the slices, the loop runs on underneath
+// (lib/slice_mute.h)
+const uint8_t cc_fork_slice_mute = 102;
 #endif
 
 bool toggle_chain_play = false;
