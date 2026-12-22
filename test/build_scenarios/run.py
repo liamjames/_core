@@ -39,7 +39,8 @@ ROOT = HERE.parents[1]
 # test/ must be listed here or in HOST_SKIP, so a new one is not forgotten
 HOST_SUITES = ["audio_source", "bank_metadata", "dsp_loops", "fatfs_seek",
                "input_detection", "midi", "oneshot", "sample_cv", "seek_diagnostics",
-               "set_index", "slice_mute", "slice_tunnel", "start_tempo", "startup_playback"]
+               "set_index", "slice_mute", "slice_tunnel", "start_tempo", "startup_playback",
+               "trigger_out"]
 HOST_SKIP = {  # upstream tooling, not firmware
     "rack": "VCV Rack plugin (build-rack.yml)",
     "release": "release scripts",
@@ -650,6 +651,34 @@ def _(root, a):
 
 
 listed("BS-22", "hw", "H1: the version can be read; turning SAMPLE switches at once")
+
+
+# BS-23 -----------------------------------------------------------------
+@check("BS-23", "src", "trig out follows the rendered audio blocks")
+def _(root, a):
+    audio = strip_comments(active(root, "lib/audio_callback.h"))
+    m = re.search(r"\bTrigOut_block\s*\([^;]*\bphases\[0\][^;]*\bphase_jumped\b", audio)
+    need(m, "the audio callback does not look for hits in the block it renders: a "
+         "jump to a slice loses the kick at its start (0.27.0)")
+    need(m.start() < audio.index("phases[head] +="),
+         "the hits are looked for after the block has moved on")
+    step = func_body(active(root, "main.c"), "timer_step")
+    need("ecto_trig_step" in step, "the timer no longer turns hits into pulses")
+    need("transient_num_1" not in step,
+         "the play-position detector is back in the Ectocore build (0.27.0)")
+
+
+@check("BS-23", "host", "test/trigger_out: every kick played triggers once, no strays")
+def _(root, a):
+    if a.quick:
+        raise Skip("--quick")
+    # this checkout's test, on the detector of the one being checked
+    r = run([sys.executable, str(ROOT / "test/trigger_out/run.py"), "--root", str(root)],
+            env=dict(os.environ, CC=host_cc()), timeout=300)
+    need(r.returncode == 0, "\n".join((r.stdout + r.stderr).splitlines()[-6:]))
+
+
+listed("BS-23", "hw", "H6: triggers stay with the kicks you hear, AMEN and BREAK up")
 
 
 # ------------------------------------------------------------- catalogue

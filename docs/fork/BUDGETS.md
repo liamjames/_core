@@ -25,7 +25,9 @@ for new work.)
 
 **0.28.0** (22 December 2026), the slice mute: 648 B less heap (166,860 B),
 640 B more `.data` (RAM code in `i2s_callback_func`, `timer_step` and
-`input_handling`), 8 B more `.bss`.
+`input_handling`), 8 B more `.bss`. With the trigger output fix
+(`lib/trig_out.h`, 20 B of state) in the same version the heap is 166,956 B:
+the old detector's RAM code went with it.
 
 ## Summary
 

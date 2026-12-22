@@ -3,7 +3,6 @@
 #include "clockhandling.h"
 //
 #include "break_knob.h"
-#include "ectocore_loopstart_trig.h"
 #include "mcp3208.h"
 #include "cv_input_detect.h"
 #include "midicallback.h"
@@ -204,48 +203,6 @@ void update_gpios_for_mode() {
 #endif
       break;
   }
-}
-
-int8_t ecto_trigger_mode_to_transient_lane(uint8_t trigger_mode) {
-  switch (trigger_mode) {
-    case TRIGGER_MODE_KICK:
-      return 0;
-    case TRIGGER_MODE_SNARE:
-      return 1;
-    case TRIGGER_MODE_HH:
-      return 2;
-    default:
-      return -1;
-  }
-}
-
-bool ecto_selected_mode_has_loop_start_transient(uint8_t trigger_mode,
-                                                  SampleInfo *sample_info) {
-  int8_t lane = ecto_trigger_mode_to_transient_lane(trigger_mode);
-  if (lane < 0 || sample_info == NULL || sample_info->transients == NULL) {
-    return false;
-  }
-
-  uint16_t transient_num = 0;
-  if (lane == 0) {
-    transient_num = sample_info->transient_num_1;
-  } else if (lane == 1) {
-    transient_num = sample_info->transient_num_2;
-  } else if (lane == 2) {
-    transient_num = sample_info->transient_num_3;
-  }
-  if (transient_num == 0 || transient_num > SAMPLEINFO_TRANSIENTS_MAX ||
-      sample_info->transients[lane] == NULL) {
-    return false;
-  }
-
-  for (uint16_t i = 0; i < transient_num; i++) {
-    uint16_t transient_pos = sample_info->transients[lane][i];
-    if (ecto_loopstart_trig_transient_pos_is_start(transient_pos)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 void ws2812_wheel_clear(WS2812 *ws2812) {
@@ -894,11 +851,6 @@ void __not_in_flash_func(input_handling)() {
   int cv_amen_last_value = 0;
   SampleCVState sample_cv_state = {0};
   uint8_t knob_selector = 0;
-  EctoLoopstartTrigState loopstart_trig_state;
-  ecto_loopstart_trig_state_init(&loopstart_trig_state);
-  uint32_t loopstart_trig_seen_transport_start_generation =
-      ecto_loopstart_transport_start_generation;
-
   ZD_CALL(zd_control.context[2] = getFreeHeap());
   metadata_optional_reverb();
   while (1) {
@@ -1222,12 +1174,7 @@ void __not_in_flash_func(input_handling)() {
     }
 
     // turn off trigout after 50 ms
-    if (ecto_trig_out_last > 0) {
-      if (current_time - ecto_trig_out_last > 50) {
-        gpio_put(GPIO_TRIG_OUT, 0);
-        ecto_trig_out_last = 0;
-      }
-    }
+    ecto_trig_release();
 
     // check the clock output if trig mode is active
     if (clock_output_trig && clock_output_trig_time > 0) {
@@ -1929,38 +1876,6 @@ void __not_in_flash_func(input_handling)() {
     // updating the random fx
     if (debounce_startup == 0) {
       break_fx_update();
-    }
-
-    // Fallback trig at playback start or strict loop wrap when a selected
-    // mode has a transient at the beginning of the file.
-    if(metadata_ready(sel_bank_cur) && !bank_transition_busy()) {
-      SampleInfo *sample_info =
-          banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
-      uint8_t current_slice =
-          sample_info != NULL ? sample_info->slice_current : 0;
-      uint8_t slice_num = sample_info != NULL ? sample_info->slice_num : 0;
-      uint32_t transport_start_generation =
-          ecto_loopstart_transport_start_generation;
-      bool transport_started = transport_start_generation !=
-          loopstart_trig_seen_transport_start_generation;
-      loopstart_trig_seen_transport_start_generation =
-          transport_start_generation;
-      EctoLoopstartTrigEvent loopstart_event = ecto_loopstart_trig_step(
-          &loopstart_trig_state, (uintptr_t)sample_info, playback_stopped,
-          current_slice, slice_num,
-          ecto_selected_mode_has_loop_start_transient(ectocore_trigger_mode,
-                                                      sample_info),
-          transport_started);
-
-      if (loopstart_event != ECTO_LOOPSTART_TRIG_NONE) {
-        if (ecto_trig_out_last == 0 ||
-            current_time - ecto_trig_out_last >
-                ECTO_LOOP_START_TRIG_DUP_SUPPRESS_MS) {
-          ecto_emit_trigger();
-          ecto_loopstart_trig_mark_emitted(&loopstart_trig_state,
-                                           loopstart_event);
-        }
-      }
     }
 
     // Check for planned retrig activation on slice change

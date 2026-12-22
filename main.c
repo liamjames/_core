@@ -28,10 +28,44 @@ void startup_playback_apply(void) {
   ecto_trig_out_last = 0;
 }
 
+// Start a trigger pulse (the main loop ends it after TRIG_OUT_PULSE_MS).
+// Timer only. A hit while the last pulse is still high drops the output for
+// one tick, so it is a new edge and not just a longer pulse (0.28.0).
 static void ecto_emit_trigger(void) {
   if (slice_mute_on) return;  // quiet with the slices (0.28.0)
+  bool high = ecto_trig_out_last > 0;
   ecto_trig_out_last = to_ms_since_boot(get_absolute_time());
-  gpio_put(GPIO_TRIG_OUT, 1);
+  gpio_put(GPIO_TRIG_OUT, high ? 0 : 1);
+  ecto_trig_rearm = high;
+}
+
+// Every timer tick: hits the audio core has rendered become pulses
+// (lib/trig_out.h).
+static void ecto_trig_step(void) {
+  static uint32_t seen = 0;
+  if (ecto_trig_rearm) {
+    ecto_trig_rearm = false;
+    if (ecto_trig_out_last > 0) gpio_put(GPIO_TRIG_OUT, 1);
+  }
+  uint32_t hits = trig_out.hits;
+  if (hits != seen) {
+    seen = hits;
+    ecto_emit_trigger();
+  }
+}
+
+// Main loop: end the pulse. The timer may start one meanwhile, so the check
+// and the release are one step.
+static void ecto_trig_release(void) {
+  uint32_t irq = save_and_disable_interrupts();
+  if (ecto_trig_out_last > 0 &&
+      to_ms_since_boot(get_absolute_time()) - ecto_trig_out_last >
+          TRIG_OUT_PULSE_MS) {
+    gpio_put(GPIO_TRIG_OUT, 0);
+    ecto_trig_out_last = 0;
+    ecto_trig_rearm = false;
+  }
+  restore_interrupts(irq);
 }
 #endif
 
@@ -259,6 +293,7 @@ static void break_stretch_tick(SampleInfo *si, bool variable_splicing) {
 bool __not_in_flash_func(timer_step)() {
   const bool clock_input_stopped = clock_input_should_stop(time_us_32());
 #ifdef INCLUDE_ECTOCORE
+  ecto_trig_step();
   const bool clock_output_stopped = clock_input_stopped;
   if (clock_output_stopped) {
     // Release a high clock even when media/transport checks return early.
@@ -318,9 +353,6 @@ bool __not_in_flash_func(timer_step)() {
   bool transport_restarted_this_step = false;
   if (do_restart_playback) {
     do_restart_playback = false;
-#ifdef INCLUDE_ECTOCORE
-    ecto_loopstart_transport_start_generation++;
-#endif
     transport_restarted_this_step = true;
     CLOCK_DEBUG(CLK_RESTART, beat_current, clock_in_do, 0);
     playback_restarted = true;
@@ -1095,6 +1127,7 @@ bool __not_in_flash_func(timer_step)() {
   // check to see if a phase crossed a boundary of a transient
   // only check if not timestretching
   if (!realtime_stretch_is_active()) {
+#ifndef INCLUDE_ECTOCORE  // the Ectocore: lib/trig_out.h (0.28.0)
     int32_t phase_sample = phases[0] / 2 /
                                (banks[sel_bank_cur]
                                     ->sample[sel_sample_cur]
@@ -1144,18 +1177,13 @@ bool __not_in_flash_func(timer_step)() {
             }
 #endif
 #endif
-            // transient activated
-#ifdef INCLUDE_ECTOCORE
-            if (ectocore_trigger_mode == i) {
-              ecto_emit_trigger();
-            }
-#endif
           }
         }
       }
 
       phase_sample_old = phase_sample;
     }
+#endif
 #ifdef INCLUDE_ECTOCORE
     // random transients
     if (ectocore_trigger_mode == TRIGGER_MODE_RANDOM &&

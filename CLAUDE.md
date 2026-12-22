@@ -127,6 +127,7 @@ files; fork headers say "Ectocore fork" at the top.
 | `lib/fork_sets.h` | Sample sets (0.22.0): `sets/NNN` entered as the current directory, CC 90 set changes through the bank transition (the slow path since 0.23.0); every set indexed at power-on (`fork_sets_prepare`, 0.24.0); the per-set `index.bin` is in `lib/bank_metadata.c` |
 | `lib/fork_set_swap.h` | Gap-free set changes (0.23.0) and bank changes (0.27.0, `FSJ_KIND_BANK`): the next set read in the audio core's spare time (`metadata_next_*`), the beat-1 swap handshake between the cores, the background bank load (`metadata_bg_*`); host tests in `test/set_index/` |
 | `lib/slice_fade.h` | 0.7–1.5 ms fades on slice jumps, so attacks survive |
+| `lib/trig_out.h` | Trigger output on drum hits (0.28.0): the audio core counts the kick, snare or other markers in each block it renders, the timer makes the pulses (`ecto_trig_step` in `main.c`); host test `test/trigger_out/` |
 | `lib/slice_mute.h` | Slice mute over MIDI (CC 102, 0.28.0): a gain on the finished output, changed on the loop's steps; host test `test/slice_mute/` |
 | `lib/ott.h` | Two-band upward compressor (on since 0.11.1) |
 | `lib/output_limiter.h` | Analog-style limiter at the end of the chain |

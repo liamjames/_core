@@ -783,6 +783,16 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
       sd_card_total_time += (t1 - t0);
     }
 
+#ifdef INCLUDE_ECTOCORE
+    // drum hits in this block fire the trigger output (0.28.0)
+    if (head == 0) {
+      TrigOut_block(&trig_out,
+                    banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO],
+                    phases[0], samples_to_read, phase_jumped, phase_forward,
+                    ectocore_trigger_mode);
+    }
+#endif
+
     // optimization here, only seek if the current position is not at the
     // phases[head]
     if (phases[head] != last_seeked || do_open_file) {

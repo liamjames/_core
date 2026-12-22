@@ -166,6 +166,7 @@ bool usb_midi_present = false;
 #include "fork_sets.h"  // Ectocore fork: sample sets (0.22.0)
 #include "break_intensity.h"
 #include "retrig_extreme.h"
+#include "trig_out.h"
 #include "audio_media.h"
 #include "sdcard.h"
 //

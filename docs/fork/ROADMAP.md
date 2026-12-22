@@ -415,6 +415,10 @@ start odds on the downbeat, and effects end at the barline.
       much of the first hit is heard or lost.
 - [ ] On the module: trig out is quiet while muted, clock out keeps going.
 - [ ] On the module: muted, then stop and TAP + MULT to start: it plays.
+- [x] Trig out misses no hits after slice jumps and in retriggers (owner's
+      report, 22 December 2026; `lib/trig_out.h`, BS-23, host test
+      `test/trigger_out`).
+- [ ] On the module: H6, triggers stay with the kicks you hear.
 
 ## 1.0.0: hardware-verified
 

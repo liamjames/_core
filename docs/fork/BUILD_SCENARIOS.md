@@ -48,6 +48,7 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 | H3 | Start and stop the Performer 20 times, some quick pairs. Stop with TAP+MULT 5 times while playing. No hang, no freeze. | BS-03, BS-06 |
 | H4 | Power on with the Performer connected and running: sound. Pull the MIDI cable: it stops, one tap of TAP plays on. Wiggle the plug while playing: no racing slices. | BS-08, BS-09 |
 | H5 | Send CC 18 (Amen) and CC 85 = 5 from the Performer: both act. | BS-07 |
+| H6 | Trig out into a drum or envelope, MODE on kick. With AMEN and BREAK fully left every kick triggers; then turn AMEN up, then BREAK: the triggers stay with the kicks you hear. | BS-23 |
 
 ## Scenarios
 
@@ -250,6 +251,23 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 - **Checks:** src, no knob path sets a pending beat-1 change, the boot
   display holds 2 s a number and plays twice; hw H1.
 
+### BS-23 0.27.0 and earlier: trig out missed kicks
+
+- **Found:** owner, 22 December 2026 ("some kicks don't seem to be passed
+  through").
+- **Cause:** upstream's detector (`timer_step` in `main.c`) fired when the
+  play position, taken 10 ms ahead, crossed a marker between two timer
+  ticks. A jump lands on the slice start, so markers in the slice's first
+  10 ms were already behind it and never crossed; the same lead fired the
+  next slice's hit when a jump then skipped it. A second hit within the
+  50 ms pulse made no new edge.
+- **Fix:** 0.28.0, `lib/trig_out.h`: the audio core counts the markers in
+  each block it renders, and the timer makes the pulses.
+- **Checks:** src, the detector runs in the audio callback for the block
+  being rendered and the old one is out of the Ectocore build; host,
+  `test/trigger_out` (its `run.py --root` runs an older checkout's own
+  detector); hw H6.
+
 ## Proof
 
 Each check was run on a checkout of the build it was written for
@@ -274,6 +292,7 @@ and passes on 0.26.0 (`570388c`):
 | BS-20 | 0.12.0 `4d27cb4` | src fails |
 | BS-21 | 0.19.1 `515eca7` | src fails |
 | BS-22 | 0.20.0 `fdf3325` | src fails |
+| BS-23 | 0.27.0 `b587b7d` | src and host fail |
 
 BS-11 and BS-13 are process checks (a fresh build, the PR checks into
 `main`); the CI run itself is their test.

@@ -72,7 +72,8 @@ IRQs on core 0:
   handlers. It advances slices, runs the AMEN pattern (`lib/amen_turing.h`),
   the BREAK step logic (`lib/break_knob.h`, `lib/break_rhythm.h`,
   `lib/retrig_extreme.h`), the bar counter (`lib/break_bar.h`), clock and
-  trigger outputs and beat-1 events (CC 89/90 changes, set swaps). When
+  trigger outputs (the hits are counted by the audio core per block,
+  `lib/trig_out.h`, since 0.28.0) and beat-1 events (CC 89/90 changes, set swaps). When
   playback stops it asks for the bank/sample save, which the main loop
   writes (since 0.25.2).
 - **`input_handling`** (`lib/ectocore.h`, RAM) never returns. It reads the

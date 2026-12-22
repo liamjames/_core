@@ -24,6 +24,23 @@ builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 - RAM: 0.6 KB more RAM code, 16 B of state. Host test `test/slice_mute`: muted
   slices are silent, the rest matches the unmuted loop sample for sample,
   and the mute is wired to the output and trig out only.
+- **Fix: trig out missed hits** (owner, 22 December 2026: "some kicks
+  don't seem to be passed through"). A hit in the first 10 ms of a slice
+  sent no trigger when playback jumped to that slice, which AMEN and the
+  retriggers do all the time; and a hit could trigger although a jump then
+  skipped it. The detector now follows the audio blocks that are really
+  rendered (`lib/trig_out.h`), instead of comparing the play position 10 ms
+  ahead between timer ticks. In the host test every kick played triggers
+  once, through random slice jumps and 1/16 and 1/32 retriggers, with no
+  strays.
+  - Two hits less than 50 ms apart are two pulses: the output drops for one
+    timer tick (1.8 ms at 170 BPM) before the second. Before, the first
+    pulse just got longer. The pulse is still 50 ms, with no cooldown.
+  - Markers in 2x oversampled files are read at the right place.
+  - Still no kick, snare or other triggers in reverse or a time stretch;
+    random mode is unchanged.
+  - Scenario BS-23, host test `test/trigger_out`. The loop-start fallback
+    (`lib/ectocore_loopstart_trig.h`) is no longer needed and is gone.
 
 ## 0.27.0
 

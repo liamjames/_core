@@ -67,7 +67,7 @@ This is a fork of the upstream `_core` firmware. Fork work lives on branch
   a scenario with a check in `test/build_scenarios/run.py` in the same
   commit as the fix, and show the check fails on the broken commit
   (`--root`). The message that sends a build lists the hardware smoke test
-  steps (H1-H5) that apply.
+  steps (H1-H6) that apply.
 - **Versioning:** every behaviour change bumps `FORK_VERSION` and adds an
   entry to `docs/fork/CHANGELOG.md` in the same commit. `FORK_VERSION` is
   compiled in (boot LEDs, serial), so it must stay `MAJOR.MINOR.PATCH`.
