@@ -114,4 +114,4 @@ test/**/__pycache__/
 /rack/plugin.dll
 /rack/Release/__pycache__/
 /lib/core_engine/__pycache__/
-dev/fork-sim/__pycache__/
+dev/**/__pycache__/
