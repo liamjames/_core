@@ -418,7 +418,16 @@ start odds on the downbeat, and effects end at the barline.
 - [x] Trig out misses no hits after slice jumps and in retriggers (owner's
       report, 22 December 2026; `lib/trig_out.h`, BS-23, host test
       `test/trigger_out`).
-- [ ] On the module: H6, triggers stay with the kicks you hear.
+- [ ] On the module: H6, triggers stay with the kicks you hear. (Owner, 24
+      December 2026: much better, but false triggers during effects.)
+
+## 0.28.1: no triggers without a kick (owner, 24 December 2026)
+
+- [x] Trig out follows the beat repeat, triplet repeat, retrigger level,
+      fades and tape stop (`lib/trig_out.h`, BS-24, host test
+      `test/trigger_out/test_effects.c`).
+- [ ] On the module: H6 with BREAK up: no triggers without a kick, and the
+      kicks inside a repeat trigger each time.
 
 ## 1.0.0: hardware-verified
 

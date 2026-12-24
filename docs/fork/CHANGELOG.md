@@ -5,6 +5,29 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.28.1
+
+- **Fix: false triggers during effects** (owner, 24 December 2026: "a lot
+  of false positive kick triggers, where there's something output but the
+  kick itself isn't being heard"). 0.28.0 triggered on every hit of the
+  slice being played, also when an effect covered it. The trigger output
+  now follows what is left to hear (`lib/trig_out.h`):
+  - **Beat repeat and triplet repeat** (BREAK 7 and 5): the slices running
+    on under the loop no longer trigger; a kick inside the loop triggers
+    each time it comes round.
+  - **Quiet retriggers and fades:** a hit more than 10 dB down, in a block
+    that fades out, or in a tape stop below half speed does not trigger.
+  - **Rhythmic edits** (BREAK 9): the hit an edit jumps to triggers on
+    time, and the end of the slice in front of it does not.
+  - **Extreme retriggers:** hits closer than 30 ms, which sound as a buzz,
+    share a trigger: at most about 33 a second.
+  - Snare and other triggers work the same way. Random mode is unchanged.
+- RAM: 1.6 KB less heap (1.5 KB of RAM code, 80 B of state), about 13 KB
+  left with a full card.
+- Scenario BS-24, host test `test/trigger_out/test_effects.c`: the
+  firmware's repeats and trigger code against the finished audio. 0.28.0
+  fails 24 of 40 runs, this version none. Not yet heard on the module.
+
 ## 0.28.0
 
 - **Slice mute over MIDI: CC 102** (channel 1, jack or USB; owner's request

@@ -29,6 +29,10 @@ for new work.)
 (`lib/trig_out.h`, 20 B of state) in the same version the heap is 166,956 B:
 the old detector's RAM code went with it.
 
+**0.28.1** (24 December 2026), triggers that follow the effects: 1,600 B
+less heap (165,356 B), nearly all RAM code (`lib/trig_out.h`), 80 B of
+state in all.
+
 ## Summary
 
 | Budget | Total | Used | Left | Limit to watch |

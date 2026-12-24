@@ -13,6 +13,7 @@
 // what the firmware code uses
 #define INCLUDE_ECTOCORE 1
 #define FILEZERO 0
+#define SAMPLES_PER_BUFFER 441
 #define SAMPLEINFO_TRANSIENTS_MAX 31
 #define GPIO_TRIG_OUT 18
 #define __not_in_flash_func(f) f
@@ -68,8 +69,25 @@ static void timer_detect(void) {
 }
 static EctoLoopstartTrigState loopstart;
 #else
+#include "beatrepeat.h"
+#include "tripletrepeat.h"
 #include "trig_out.h"
 #include "pulse.h"
+// one block with no effect on (the effects are in test_effects.c)
+static void block_hits(int32_t phase, int32_t frames, bool jumped, int slice, bool forward,
+                       uint8_t lane) {
+#ifdef OLD_TRIG_OUT
+  (void)slice;
+  TrigOut_block(&trig_out, &info, phase, frames, jumped, forward, lane);
+#else
+  static TripletRepeat off = {.frame_clock = 100000};
+  TrigOut_begin(&trig_out);
+  TrigOut_block(&trig_out, &info, phase, frames, jumped, (uint8_t)slice, forward,
+                frames * 14 / 5, lane);
+  off.frame_clock += SAMPLES_PER_BUFFER;
+  TrigOut_finish(&trig_out, &off, SAMPLES_PER_BUFFER, 0, 0, 0);
+#endif
+}
 #endif
 
 // ---- a loop of 16 slices, kicks on 0, 1, 5, 8, 9 and 13 ----
@@ -152,8 +170,7 @@ static void run(int mode, int offset, double bpm, int ticks, int channels, int o
           jumped = true;
         }
 #ifndef OLD_DETECTOR
-        TrigOut_block(&trig_out, &info, phases[0], frames, jumped, forward,
-                      ectocore_trigger_mode);
+        block_hits(phases[0], frames, jumped, slice, forward, ectocore_trigger_mode);
 #else
         (void)jumped;
 #endif
@@ -252,22 +269,24 @@ int main(void) {
   memset(kicks, 0, sizeof kicks);
   trig_out = (TrigOut){.next = -1};
   info.transient_num_1 = 16;
-  TrigOut_block(&trig_out, &info, 0, 441, true, true, 0);
+  block_hits(0, 441, true, 0, true, 0);
   assert(trig_out.hits == 0);
   info.transient_num_1 = 1;
-  TrigOut_block(&trig_out, &info, 0, 441, true, true, 0);
+  for (int i = 0; i < 4; i++) block_hits(0, 441, false, 0, false, 0);  // 30 ms on
+  block_hits(0, 441, true, 0, true, 0);
   assert(trig_out.hits == 1);
   // the other lanes are empty here, and random mode (3) reads none
   for (uint8_t lane = 1; lane < 4; lane++)
-    TrigOut_block(&trig_out, &info, 0, 441, true, true, lane);
+    block_hits(0, 441, true, 0, true, lane);
   assert(trig_out.hits == 1);
   // playback that goes on past a slice without a step still finds its hits
   info.transient_num_1 = 2;
   kicks[0] = 1;
   kicks[1] = (uint16_t)((starts[1] / (2 * (info.num_channels + 1)) + 32) / 32);
+  for (int i = 0; i < 4; i++) block_hits(0, 441, false, 0, false, 0);
   int32_t at = 0;
   for (int i = 0; i < 40; i++, at += 882 * 2 * (info.num_channels + 1))
-    TrigOut_block(&trig_out, &info, at, 882, i == 0, true, 0);
+    block_hits(at, 882, i == 0, 0, true, 0);
   assert(trig_out.hits == 3);
   // muted (CC 102): no edge, and none left over for the unmute
   edges = pin = 0;

@@ -384,6 +384,9 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
   }
 
   audio_callback_in_mute = false;
+#ifdef INCLUDE_ECTOCORE
+  TrigOut_begin(&trig_out);
+#endif
 
   if (playback_restarted) {
     // printf("[audio_callback] playback_restarted\n");
@@ -743,6 +746,7 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 #ifdef INCLUDE_ECTOCORE
       // stretch output is stereo, one block, no peek frame
       beatrepeat->channels = 2;
+      TrigOut_repeat(&trig_out, beatrepeat, buffer->max_sample_count * 2, 1);
       AP_MEASURE(AP_BEAT, BeatRepeat_process(beatrepeat, stretch_values,
                                              buffer->max_sample_count * 2));
 #endif
@@ -788,7 +792,16 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
     if (head == 0) {
       TrigOut_block(&trig_out,
                     banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO],
-                    phases[0], samples_to_read, phase_jumped, phase_forward,
+                    phases[0], samples_to_read, phase_jumped,
+                    banks[sel_bank_cur]
+                        ->sample[sel_sample_cur]
+                        .snd[FILEZERO]
+                        ->slice_current,
+                    phase_forward,
+                    // (negative_latency below, in frames)
+                    clock_restart_block
+                        ? 0
+                        : (int32_t)(samples_to_read * latency_factor / 2),
                     ectocore_trigger_mode);
     }
 #endif
@@ -893,6 +906,12 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
                         ->num_channels +
                     1;
       beatrepeat->channels = (uint8_t)ch;
+      TrigOut_repeat(&trig_out, beatrepeat, (int32_t)(values_len - ch),
+                     banks[sel_bank_cur]
+                             ->sample[sel_sample_cur]
+                             .snd[FILEZERO]
+                             ->oversampling +
+                         1);
       AP_MEASURE(AP_BEAT, BeatRepeat_process(beatrepeat, values,
                                              (int16_t)(values_len - ch)));
       BeatRepeat_peek(beatrepeat, values + values_len - ch, (int16_t)ch);
@@ -1073,7 +1092,15 @@ AUDIO_SOURCE_RENDERED:
   // Ectocore fork: the delay slot is a clock-synced triplet beat repeat and
   // the reverb slot is a slice tunnel (handled in the timer), so there is no
   // reverb or delay processing here.
+  const uint8_t triplet_state = tripletrepeat->state;
+  const uint32_t triplet_write = tripletrepeat->write;
+  const uint32_t triplet_read = tripletrepeat->read;
   AP_MEASURE(AP_DELAY,TripletRepeat_process(tripletrepeat, samples, buffer->max_sample_count));
+  // the trigger output follows the hits that are left to hear (0.28.1)
+  TrigOut_level(&trig_out, do_fade_out, retrig_vol * envelope_volume_val,
+                envelope_pitch_val);
+  TrigOut_finish(&trig_out, tripletrepeat, buffer->max_sample_count,
+                 triplet_state, triplet_write, triplet_read);
 #else
   // apply reverb
   if (sf->fx_active[FX_EXPAND] || reverb_fade > 0 || reverb_activated) {

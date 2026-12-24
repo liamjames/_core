@@ -673,12 +673,45 @@ def _(root, a):
     if a.quick:
         raise Skip("--quick")
     # this checkout's test, on the detector of the one being checked
-    r = run([sys.executable, str(ROOT / "test/trigger_out/run.py"), "--root", str(root)],
+    r = run([sys.executable, str(ROOT / "test/trigger_out/run.py"), "--root", str(root),
+             "--only", "pulses"],
             env=dict(os.environ, CC=host_cc()), timeout=300)
     need(r.returncode == 0, "\n".join((r.stdout + r.stderr).splitlines()[-6:]))
 
 
 listed("BS-23", "hw", "H6: triggers stay with the kicks you hear, AMEN and BREAK up")
+
+
+# BS-24 -----------------------------------------------------------------
+@check("BS-24", "src", "trig out takes each hit through the effects")
+def _(root, a):
+    audio = strip_comments(active(root, "lib/audio_callback.h"))
+    # in the order of the audio itself, each step before or after its effect
+    steps = [r"\bTrigOut_begin\s*\(", r"\bTrigOut_block\s*\(",
+             r"\bTrigOut_repeat\s*\([^;]*;[^;]*\bBeatRepeat_process\s*\(beatrepeat, values",
+             r"\bTripletRepeat_process\s*\(", r"\bTrigOut_level\s*\([^;]*\bdo_fade_out\b",
+             r"\bTrigOut_finish\s*\("]
+    at = 0
+    for s in steps:
+        m = re.compile(s).search(audio, at)
+        need(m, f"{s} is missing or out of order: hidden hits trigger (0.28.0)")
+        at = m.start()
+    need(len(re.findall(r"(?<!\w)BeatRepeat_process\s*\(", audio)) ==
+         len(re.findall(r"\bTrigOut_repeat\s*\(", audio)),
+         "a beat repeat runs without telling the trigger output (0.28.0)")
+
+
+@check("BS-24", "host", "test/trigger_out: under the effects, triggers match the kicks heard")
+def _(root, a):
+    if a.quick:
+        raise Skip("--quick")
+    r = run([sys.executable, str(ROOT / "test/trigger_out/run.py"), "--root", str(root),
+             "--only", "effects"],
+            env=dict(os.environ, CC=host_cc()), timeout=300)
+    need(r.returncode == 0, "\n".join((r.stdout + r.stderr).splitlines()[-6:]))
+
+
+listed("BS-24", "hw", "H6: no triggers while a repeat has no kick in it")
 
 
 # ------------------------------------------------------------- catalogue

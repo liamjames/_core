@@ -48,7 +48,7 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 | H3 | Start and stop the Performer 20 times, some quick pairs. Stop with TAP+MULT 5 times while playing. No hang, no freeze. | BS-03, BS-06 |
 | H4 | Power on with the Performer connected and running: sound. Pull the MIDI cable: it stops, one tap of TAP plays on. Wiggle the plug while playing: no racing slices. | BS-08, BS-09 |
 | H5 | Send CC 18 (Amen) and CC 85 = 5 from the Performer: both act. | BS-07 |
-| H6 | Trig out into a drum or envelope, MODE on kick. With AMEN and BREAK fully left every kick triggers; then turn AMEN up, then BREAK: the triggers stay with the kicks you hear. | BS-23 |
+| H6 | Trig out into a drum or envelope, MODE on kick. With AMEN and BREAK fully left every kick triggers; then turn AMEN up, then BREAK: the triggers stay with the kicks you hear, also in repeats: none while a repeat has no kick in it. | BS-23, BS-24 |
 
 ## Scenarios
 
@@ -268,6 +268,24 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
   `test/trigger_out` (its `run.py --root` runs an older checkout's own
   detector); hw H6.
 
+### BS-24 0.28.0: trig out fired with no kick to hear
+
+- **Found:** owner, 24 December 2026 ("during effects ... a lot of false
+  positive kick triggers, where there's something output but the kick
+  itself isn't being heard").
+- **Cause:** `lib/trig_out.h` counted the markers of the slice being
+  played, before the effects. The beat repeat and the triplet repeat
+  replace that audio with a loop, so the slices under it kept firing and
+  the kicks in the loop did not; retriggers that start almost silent, and
+  blocks fading out, fired too. Found from the code and the host test, not
+  measured on the module.
+- **Fix:** 0.28.1, the hit is taken through the repeats, level, fade and
+  speed of its block before it counts, and a loop fires the hits recorded
+  in it.
+- **Checks:** src, the audio callback passes the hit through each of those
+  steps in order; host, `test/trigger_out/test_effects.c` compares the
+  triggers with the finished audio; hw H6.
+
 ## Proof
 
 Each check was run on a checkout of the build it was written for
@@ -293,6 +311,7 @@ and passes on 0.26.0 (`570388c`):
 | BS-21 | 0.19.1 `515eca7` | src fails |
 | BS-22 | 0.20.0 `fdf3325` | src fails |
 | BS-23 | 0.27.0 `b587b7d` | src and host fail |
+| BS-24 | 0.28.0 `72b6862` | src and host fail |
 
 BS-11 and BS-13 are process checks (a fresh build, the PR checks into
 `main`); the CI run itself is their test.
