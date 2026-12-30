@@ -266,5 +266,25 @@ static inline uint8_t break_bar_clip(uint8_t n, int32_t first) {
   return break_bar_clip_at(n, first, true);
 }
 
+// Is step `d` the slice a bar cuts short (break_bar_cut)? An effect that
+// times itself in whole slices and holds the sequencer (time stretch,
+// rhythmic edits, extreme retriggers) would run on over the next downbeat
+// from there, so it does not start on it and ends before it (0.29.1, BS-27).
+static inline bool break_bar_short(int32_t d) {
+  int32_t bars = 0;
+  int32_t cut = break_bar_cut_now;
+  return cut > 0 && break_bar_place(d, &bars) == (cut - 1) * break_bar_slice;
+}
+
+// break_bar_clip_at for those effects. At least 1.
+static inline uint8_t break_bar_clip_timed(uint8_t n, int32_t first,
+                                           bool hides) {
+  n = break_bar_clip_at(n, first, hides);
+  for (int32_t d = 1; d < n; d++) {
+    if (break_bar_short(first + d)) return (uint8_t)d;
+  }
+  return n;
+}
+
 #endif  // INCLUDE_ECTOCORE
 #endif  // BREAK_BAR_LIB

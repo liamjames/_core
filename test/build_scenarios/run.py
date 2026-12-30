@@ -757,6 +757,31 @@ def _(root, a):
 listed("BS-26", "hw", "H7: change the time signature while playing: the loop follows on beat 1")
 
 
+# BS-27 -----------------------------------------------------------------
+@check("BS-27", "src", "self-timed effects end before a slice the bar cuts short")
+def _(root, a):
+    knob = strip_comments(active(root, "lib/break_knob.h"))
+    msg = ("in 7/8 with 1/4 slices %s runs on over the next beat 1 after the "
+           "bar's short last slice (0.29.0)")
+    need(re.search(r"break_stretch_slices =\s*break_bar_clip_timed\(", knob) and
+         re.search(r"effect == 4 && break_bar_short\(0\)", knob), msg % "a time stretch")
+    need(len(re.findall(r"break_rhythm_max_slices =\s*break_bar_clip_timed\(", knob)) ==
+         len(re.findall(r"break_rhythm_max_slices =", knob)) > 0 and
+         re.search(r"effect == 9 && break_bar_short\(1\)", knob), msg % "a rhythmic edit")
+    need(re.search(r"!break_bar_short\(0\)[^{]*\{[^}]*break_bar_clip_timed\(slices, 0"
+                   r"[^}]*RetrigExtreme_start", knob, re.S), msg % "an extreme retrigger")
+
+
+@check("BS-27", "host", "test/meter: timed effects in cut bars")
+def _(root, a):
+    if a.quick:
+        raise Skip("--quick")
+    host_suite(root, "meter")
+
+
+listed("BS-27", "hw", "H7: 7/8 with a break in 1/4 slices: beat 1 has its attack with BREAK up")
+
+
 # ------------------------------------------------------------- catalogue
 def catalogue_ids(root):
     doc = root / "docs/fork/BUILD_SCENARIOS.md"

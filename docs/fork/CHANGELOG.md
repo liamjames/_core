@@ -5,6 +5,14 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.29.1
+
+- **Fix: the time stretch, rhythmic edits and extreme retriggers no longer
+  run over beat 1** in a bar whose last slice is cut short (7/8 with 1/4
+  slices, 0.29.0). They end before the short slice and do not start on it
+  (BS-27). 4/4, and any bar of whole slices, plays as in 0.29.0. Found in
+  the code, not reported from the module.
+
 ## 0.29.0
 
 - **Time signature, grouping and bar from WITCHLETS** (owner's request of 30

@@ -49,7 +49,7 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 | H4 | Power on with the Performer connected and running: sound. Pull the MIDI cable: it stops, one tap of TAP plays on. Wiggle the plug while playing: no racing slices. | BS-08, BS-09 |
 | H5 | Send CC 18 (Amen) and CC 85 = 5 from the Performer: both act. | BS-07 |
 | H6 | Trig out into a drum or envelope, MODE on kick. With AMEN and BREAK fully left every kick triggers; then turn AMEN up, then BREAK: the triggers stay with the kicks you hear, also in repeats: none while a repeat has no kick in it. | BS-23, BS-24 |
-| H7 | WITCHLETS 0.9 RC2 with `timesig_cc`, `timesig_note_cc`, `timesig_group_cc` and `bar_cc` in `CONFIG.INI`, into the MIDI jack. Play 7/8 (2+2+3), BREAK and then AMEN at 2 o'clock, against its kick or metronome: beat 1 stays on beat 1. Change to 4/4 and back while playing: the loop starts over on the new beat 1. In 4/4 it sounds as before. | BS-25, BS-26 |
+| H7 | WITCHLETS 0.9 RC2 with `timesig_cc`, `timesig_note_cc`, `timesig_group_cc` and `bar_cc` in `CONFIG.INI`, into the MIDI jack. Play 7/8 (2+2+3), BREAK and then AMEN at 2 o'clock, against its kick or metronome: beat 1 stays on beat 1. Change to 4/4 and back while playing: the loop starts over on the new beat 1. In 4/4 it sounds as before. | BS-25, BS-26, BS-27 |
 
 ## Scenarios
 
@@ -316,6 +316,20 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 - **Checks:** src, both are in use; host, `test/meter` (songs with random
   signature changes, sections, lost clocks and late CCs); hw H7.
 
+### BS-27 0.29.0: self-timed effects ran over a downbeat after a short slice
+
+- **Found:** code review while adding the 0.30.0 fills, 30 December 2026.
+  Not reported from the module.
+- **Cause:** since 0.29.0 a bar that is not whole slices (7/8 with 1/4
+  slices) ends in a short one (BS-26). The time stretch, the rhythmic edits
+  and the extreme retriggers time themselves in whole slices and hold the
+  sequencer, so one that reached the short slice ran on for up to an 1/8
+  over the next beat 1. Bars of whole slices (4/4, or 7/8 with 1/8 slices)
+  were not affected.
+- **Fix:** 0.29.1, they do not start on the short slice and end before it
+  (`break_bar_short()`, `break_bar_clip_timed()`).
+- **Checks:** src, all three use them; host, `test/meter`; hw H7.
+
 ## Proof
 
 Each check was run on a checkout of the build it was written for
@@ -344,6 +358,7 @@ and passes on 0.26.0 (`570388c`):
 | BS-24 | 0.28.0 `72b6862` | src and host fail |
 | BS-25 | 0.28.1 `9626883` | src and host fail (no `test/meter` there) |
 | BS-26 | 0.28.1 `9626883` | src fails |
+| BS-27 | 0.29.0 `e535799` | src fails |
 
 BS-11 and BS-13 are process checks (a fresh build, the PR checks into
 `main`); the CI run itself is their test.

@@ -266,12 +266,26 @@ static void break_groups(void) {
     for (int d = 0; d < 6; d++)
       CHECK(break_bar_downbeat(d) == ((s + d) % 4 == 0), "cut bar step %d + %d", s, d);
   }
+  // effects that time themselves in whole slices end by the short one
+  for (int s = 0; s < 8; s++) {
+    static const int at[] = {0, 2, 4, 6, 7, 9, 11, 13};
+    break_bar_note(at[s] * 96, 192, true);
+    for (int d = 0; d < 6; d++) {
+      int k = (s + d) % 4;
+      CHECK(break_bar_short(d) == (k == 3), "short slice, step %d + %d", s, d);
+      for (int i = 0; i < 50 && k < 3; i++) {
+        int n = break_bar_clip_timed(16, d, true);
+        CHECK(n >= 1 && k + n <= 3, "a timed effect runs over the downbeat");
+      }
+    }
+  }
   // plain twos: groups change nothing, 5/4 or 4/4
   for (int b = 4; b <= 5; b++) {
     module_cc(86, 4), module_cc(87, 0), module_cc(85, b);
     for (int s = 0; s < b * 2; s++) {
       break_bar_note(s * 96, 96, true);
       CHECK(break_bar_start_chance(240, 0, true) == (s ? 240 : 30), "%d/4 step %d", b, s);
+      CHECK(!break_bar_short(s), "%d/4 has no short slices", b);
     }
   }
 }

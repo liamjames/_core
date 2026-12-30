@@ -608,12 +608,13 @@ void do_do_retrigger(uint8_t effect, bool on, bool pitch_changes) {
   // on a slice whose hit is right at its start, an extreme burst: about one
   // in three at 10 o'clock, nearly always fully right
   if (on && retrig_beat_num == 0 && break_slice_tight_now &&
+      !break_bar_short(0) &&
       break_chance(RETRIG_X_CHANCE_JUNGLE, RETRIG_X_CHANCE_FULL)) {
     // mostly one slice, two one time in five (0.13.0), never over a kick
     uint8_t slices = (break_slice_type_next & BREAK_SLICE_KICK)
                          ? 1
                          : (break_repeat_slices() > 1 ? 2 : 1);
-    slices = break_bar_clip(slices, 0);  // clean downbeats (0.14.0)
+    slices = break_bar_clip_timed(slices, 0, true);  // clean downbeats (0.14.0)
     if (RetrigExtreme_start(pitch_changes, slices)) return;
   }
   // pitched retriggers bend further per step further right
@@ -844,7 +845,8 @@ void break_fx_toggle(uint8_t effect, bool on) {
                                      ? 1
                                      : random_integer_in_range(1, 2);
           // and not over a barline, most of the time (0.14.0)
-          break_stretch_slices = break_bar_clip(break_stretch_slices, 0);
+          break_stretch_slices =
+              break_bar_clip_timed(break_stretch_slices, 0, true);
           // 2-4x slower at 10 o'clock, 8-16x fully right (0.9.0)
           realtime_stretch_effect_q8 =
               REALTIME_STRETCH_Q8_ONE *
@@ -943,7 +945,7 @@ void break_fx_toggle(uint8_t effect, bool on) {
       if (on) {
         // clean downbeats (0.14.0): the edit starts on the next slice and
         // mostly ends at the barline
-        break_rhythm_max_slices = break_bar_clip(16, 1);
+        break_rhythm_max_slices = break_bar_clip_timed(16, 1, true);
         uint8_t slices = break_rhythm_arm();
         break_fx_beat_activated[effect] = slices + 1;
       } else {
@@ -1222,6 +1224,11 @@ void break_fx_update() {
       chance = break_bar_start_chance(
           chance, (effect == 5 || effect == 8 || effect == 9) ? 1 : 0,
           break_fx_hides_hits(effect));
+      // a stretch or rhythmic edit on a slice cut short by the bar would run
+      // over the downbeat (0.29.1)
+      if ((effect == 4 && break_bar_short(0)) ||
+          (effect == 9 && break_bar_short(1)))
+        chance = 0;
       // pitch up mostly in the breakcore zone: a quarter as likely at
       // 10 o'clock, as before at 2 o'clock, half as likely again fully right
       if (effect == 11) chance = chance * break_lerp(64, 384) / 256;
