@@ -38,7 +38,7 @@ ROOT = HERE.parents[1]
 # host test suites that build fork code (test/<name>/run.py); every suite in
 # test/ must be listed here or in HOST_SKIP, so a new one is not forgotten
 HOST_SUITES = ["audio_source", "bank_metadata", "dsp_loops", "fatfs_seek",
-               "input_detection", "midi", "oneshot", "sample_cv", "seek_diagnostics",
+               "input_detection", "meter", "midi", "oneshot", "sample_cv", "seek_diagnostics",
                "set_index", "slice_mute", "slice_tunnel", "start_tempo", "startup_playback",
                "trigger_out"]
 HOST_SKIP = {  # upstream tooling, not firmware
@@ -595,7 +595,10 @@ def _(root, a):
 @check("BS-17", "src", "external clock pulse maps to the slice it falls in")
 def _(root, a):
     src = strip_comments(active(root, "main.c"))
-    need(re.search(r"\(\s*clk_ticks\s*\+\s*clk_tol\s*\)\s*/\s*clk_slice", src),
+    bar = root / "lib/break_bar.h"  # since 0.29.0 in break_bar_step()
+    moved = "break_bar_step(clk_ticks" in src and re.search(
+        r"return\s*\(ticks\s*\+\s*tol\)\s*/\s*slice", bar.read_text())
+    need(moved or re.search(r"\(\s*clk_ticks\s*\+\s*clk_tol\s*\)\s*/\s*clk_slice", src),
          "the 0.13.3 pulse-to-slice mapping (floor plus tolerance) is gone: loops "
          "of 2-pulse slices run a pulse early")
 
@@ -712,6 +715,46 @@ def _(root, a):
 
 
 listed("BS-24", "hw", "H6: no triggers while a repeat has no kick in it")
+
+
+# BS-25 -----------------------------------------------------------------
+@check("BS-25", "src", "CC 85, 86, 87 and 102 mean what WITCHLETS sends")
+def _(root, a):
+    g = strip_comments(text(root, "lib/globals.h"))
+    midi = strip_comments(active(root, "lib/midicallback.h"))
+    num = {n: int(v) for n, v in re.findall(r"cc_fork_(\w+)\s*=\s*(\d+)", g)}
+    need(num.get("bar_unit") == 86 and num.get("bar_groups") == 87 and
+         num.get("bar_beats") == 85,
+         "CC 86 is not the bottom number and CC 87 the grouping: WITCHLETS' 7/8 "
+         "reads as 7/4, and its 4/4 keeps one downbeat in four clean (0.28.1)")
+    need(re.search(r"case cc_fork_slice_mute:\s*if \(value >= 1 && value <= "
+                   r"MIDI_PHRASE_BARS\)[^}]*midi_bar_downbeat[^}]*break;", midi),
+         "CC 102 = 1-4, sent on every downbeat, brings muted slices back (0.28.1)")
+
+
+@check("BS-25", "host", "test/meter: every signature and grouping WITCHLETS sends")
+def _(root, a):
+    if a.quick:
+        raise Skip("--quick")
+    host_suite(root, "meter")
+
+
+listed("BS-25", "hw", "H7: 7/8 from WITCHLETS keeps its beat 1 with BREAK and AMEN up")
+
+
+# BS-26 -----------------------------------------------------------------
+@check("BS-26", "src", "every bar on a clock starts a slice, and CC 102 sets the bar right")
+def _(root, a):
+    need("break_bar_step(" in strip_comments(active(root, "main.c")),
+         "main.c counts slices straight through a bar that is not whole slices: in "
+         "7/8 with 1/4 slices every other downbeat falls inside one (0.28.1)")
+    need((root / "lib/midi_bar.h").exists() and
+         "midi_bar_clock(" in func_body(active(root, "lib/midicallback.h"), "midi_timing"),
+         "the bar is counted from Start alone: a lost clock or a change of time "
+         "signature leaves every later downbeat wrong (0.28.1)")
+
+
+listed("BS-26", "hw", "H7: change the time signature while playing: the loop follows on beat 1")
 
 
 # ------------------------------------------------------------- catalogue

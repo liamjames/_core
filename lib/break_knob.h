@@ -661,6 +661,16 @@ void do_do_retrigger(uint8_t effect, bool on, bool pitch_changes) {
   }
 }
 
+#ifdef INCLUDE_ECTOCORE
+// Effects that hide or move the drum hits under them (stretch, repeats,
+// tunnel, edits, reverse, retriggers, tape stop); tone and pitch do not.
+// They keep off the starts of groups too (lib/break_bar.h, 0.29.0).
+static inline bool break_fx_hides_hits(uint8_t effect) {
+  return effect == 4 || effect == 5 || (effect >= 7 && effect <= 9) ||
+         effect >= 12;
+}
+#endif
+
 void break_fx_toggle(uint8_t effect, bool on) {
   // if (effect != 4) {
   //   return;
@@ -689,7 +699,8 @@ void break_fx_toggle(uint8_t effect, bool on) {
     // themselves and are clipped where they start.
     if (effect != 4 && effect != 5 && effect != 8 && effect != 9) {
       break_fx_beat_activated[effect] =
-          break_bar_clip(break_fx_beat_activated[effect], 0);
+          break_bar_clip_at(break_fx_beat_activated[effect], 0,
+                            break_fx_hides_hits(effect));
     }
 #endif
     // char fx_string[16];
@@ -1209,7 +1220,8 @@ void break_fx_update() {
       // clean downbeats (0.14.0): rarely start on the bar's first slice.
       // The triplet repeat, tunnel and rhythmic edits start on the next one.
       chance = break_bar_start_chance(
-          chance, (effect == 5 || effect == 8 || effect == 9) ? 1 : 0);
+          chance, (effect == 5 || effect == 8 || effect == 9) ? 1 : 0,
+          break_fx_hides_hits(effect));
       // pitch up mostly in the breakcore zone: a quarter as likely at
       // 10 o'clock, as before at 2 o'clock, half as likely again fully right
       if (effect == 11) chance = chance * break_lerp(64, 384) / 256;

@@ -47,7 +47,7 @@
 // reader during playback), so the timer never reads tables that are being
 // rewritten.
 //
-// The bar (0.17.0). The loop follows the bar set by CC 85 and CC 87
+// The bar (0.17.0). The loop follows the bar set by CC 85 and CC 86
 // (break_bar_ticks in lib/break_bar.h), so odd time signatures fall out of
 // the knob:
 //   - the loop is the most whole bars that fit in the sample (at least one
@@ -62,8 +62,24 @@
 //     always inside the bar. A beat is the bar's beat unit (an 1/8 in 7/8).
 // In 4/4 with 1/16 slices the moves and threshold classes are as in 0.8.0.
 //
-// Odd meters (0.21.0, owner's choice): when the bar is not 4/4 (CC 85/87),
-// a beat is whole slices and AMEN is off its original loop, the first step
+// Groups (0.29.0). When the bar's grouping holds a three (CC 87: 7/8 as
+// 2+2+3, 4/4 as 3+3+2), its groups take the place of beats, so the accents
+// that make the grouping heard change last and stay on the groups:
+//   - group starts have the thresholds of beats, the 1/8s inside a group
+//     those of 1/8s (before, 7/8 kept its 1st and 5th 1/8 whatever the
+//     grouping);
+//   - a group start that is shuffled plays another group's start;
+//   - elsewhere a "same spot" move swaps inside the group, or goes to the
+//     same place in the next group or the one half a bar on (the group's last
+//     1/8 if that group is shorter).
+// Jumps far right, kick insertion and the snares are as before, and a bar in
+// plain twos is exactly as in 0.21.0.
+//
+// Bars that are not whole slices (0.29.0): on a clock each bar starts a new
+// slice (break_bar_cut), and the loop is whole bars of those steps.
+//
+// Odd meters (0.21.0, owner's choice): when the bar is not 4/4 (CC 85/86),
+// the bar is whole steps and AMEN is off its original loop, the first step
 // of every bar plays a kick: the slice picked above if it is one, else the
 // kick slice nearest it, looking back first. Nothing else changes. Model:
 // dev/fork-sim/amen7.py. (0.20.0's rebuild in 2s and 3s, amen5.py, was too
@@ -137,9 +153,17 @@ static volatile uint16_t amen_turing_spb = 4;
 static volatile uint16_t amen_turing_unit = 0;
 static volatile uint8_t amen_turing_beats = 4;
 static volatile bool amen_turing_odd = false;  // the bar is not 4/4
+static volatile uint16_t amen_turing_bar = 0;  // steps per bar, 0: not whole
+// groups (0.29.0): steps per 1/8 (or the bar's own note), 0 = no groups, and
+// the groups' starts in steps, with the bar's end after the last
+static volatile uint16_t amen_turing_spu = 0;
+static volatile uint8_t amen_turing_groups = 0;
+static volatile uint16_t amen_turing_group_at[BREAK_BAR_GROUPS + 1];
 static uint16_t amen_turing_meter_st = 0;
 static int32_t amen_turing_meter_bar = 0;
 static uint8_t amen_turing_meter_unit = 0;
+static uint8_t amen_turing_meter_gen = 0;
+static bool amen_turing_meter_clocked = false;
 
 static inline uint32_t AmenTuring_gcd(uint32_t a, uint32_t b) {
   while (b) {
@@ -150,29 +174,65 @@ static inline uint32_t AmenTuring_gcd(uint32_t a, uint32_t b) {
   return a;
 }
 
-// Slices of `st` timer ticks (0: variable slices). Timer.
-void AmenTuring_meter(uint16_t st) {
+// Slices of `st` timer ticks (0: variable slices); `clocked`: stepped by an
+// external clock. Timer.
+void AmenTuring_meter(uint16_t st, bool clocked) {
   int32_t bar = break_bar_ticks();
   // (the unit too: 8/8 is as long as 4/4; 0.20.0)
   if (st == amen_turing_meter_st && bar == amen_turing_meter_bar &&
-      break_bar_unit == amen_turing_meter_unit)
+      break_bar_unit == amen_turing_meter_unit &&
+      break_bar_gen == amen_turing_meter_gen &&
+      clocked == amen_turing_meter_clocked)
     return;
   amen_turing_meter_st = st;
   amen_turing_meter_bar = bar;
   amen_turing_meter_unit = break_bar_unit;
+  amen_turing_meter_gen = break_bar_gen;
+  amen_turing_meter_clocked = clocked;
   uint8_t unit_note = break_bar_unit;
-  if (unit_note != 2 && unit_note != 8 && unit_note != 16) unit_note = 4;
+  amen_turing_spu = 0;
   int32_t beat = 4 * BREAK_BAR_QUARTER / unit_note;
   amen_turing_beats = (uint8_t)(bar / beat);
   amen_turing_odd = !(amen_turing_beats == 4 && unit_note == 4);
   if (st == 0) {
     amen_turing_unit = 0;
     amen_turing_spb = 0;
+    amen_turing_bar = 0;
+    return;
+  }
+  uint16_t cut = clocked ? (uint16_t)break_bar_cut(st) : 0;
+  if (cut) {
+    amen_turing_unit = amen_turing_bar = cut;
+    amen_turing_spb = 0;
     return;
   }
   uint32_t unit = (uint32_t)bar / AmenTuring_gcd((uint32_t)bar, st);
   amen_turing_unit = (uint16_t)(unit > AMEN_TURING_STEPS ? 0 : unit);
   amen_turing_spb = (uint16_t)(beat % st == 0 ? beat / st : 0);
+  amen_turing_bar = (uint16_t)(bar % st == 0 ? bar / st : 0);
+  uint16_t one = break_bar_group_unit;
+  uint8_t n = break_bar_group_n;
+  if (break_bar_grouped && one % st == 0 && n <= BREAK_BAR_GROUPS) {
+    for (uint8_t g = 0; g < n; g++)
+      amen_turing_group_at[g] = break_bar_group_at[g] / st;
+    amen_turing_group_at[n] = amen_turing_bar;
+    amen_turing_groups = n;
+    amen_turing_spu = one / st;
+  }
+}
+
+// The group loop step i is in, and its place in that group, in steps.
+static inline uint8_t AmenTuring_group(uint16_t i, uint16_t *in) {
+  uint16_t q = i % amen_turing_bar;
+  uint8_t g = amen_turing_groups - 1;
+  while (g > 0 && q < amen_turing_group_at[g]) g--;
+  *in = q - amen_turing_group_at[g];
+  return g;
+}
+static inline bool AmenTuring_group_start(uint16_t i) {
+  uint16_t in = 1;
+  if (amen_turing_spu) AmenTuring_group(i, &in);
+  return in == 0;
 }
 
 // The loop's length in steps for a sample of n slices: the most whole bars
@@ -186,8 +246,8 @@ static inline uint16_t AmenTuring_loop(uint16_t n) {
 // Place of loop step i in its bar (0 = the downbeat); in the whole-bar loop
 // when a bar is not whole steps.
 static inline uint16_t AmenTuring_place(uint16_t i) {
-  uint16_t spb = amen_turing_spb;
-  if (spb) return (uint16_t)(i % (spb * amen_turing_beats));
+  uint16_t bar = amen_turing_bar;
+  if (bar) return (uint16_t)(i % bar);
   uint16_t unit = amen_turing_unit;
   return unit ? (uint16_t)(i % unit) : i;
 }
@@ -197,6 +257,8 @@ static inline uint16_t AmenTuring_place(uint16_t i) {
 static inline uint8_t AmenTuring_thr(uint16_t i) {
   uint16_t q = AmenTuring_place(i);
   uint8_t lo = (q % 4 == 0) ? 12 : (q % 2 == 0) ? 4 : 1;
+  if (amen_turing_spu)
+    lo = AmenTuring_group_start(i) ? 12 : (q % amen_turing_spu == 0) ? 4 : 1;
   return (uint8_t)(lo + ((uint16_t)amen_turing.thu[i % AMEN_TURING_STEPS] *
                          (AMEN_TURING_LEVELS + 1 - lo) >>
                          8));
@@ -297,6 +359,26 @@ static inline int32_t AmenTuring_kick(uint16_t i, uint16_t n,
 // A "same spot" shuffle move (0, 1, 4, 5) by the meter, inside the bar;
 // -1 when a beat is not whole slices (the 0.8.0 moves then apply).
 static inline int32_t AmenTuring_metered(uint16_t i, uint8_t move) {
+  uint16_t spu = amen_turing_spu;
+  uint8_t n = amen_turing_groups;
+  if (spu && n > 1) {  // by groups (0.29.0)
+    uint16_t in;
+    uint8_t g = AmenTuring_group(i, &in);
+    int32_t b0 = (int32_t)i - i % amen_turing_bar;
+    if (in && move <= 1) {
+      if (spu >= 2) {  // the other half of the 1/8
+        in = in / spu * spu + (in % spu + spu / 2) % spu;
+      } else {  // the next 1/8 of the group
+        in = (in + 1) % (amen_turing_group_at[g + 1] - amen_turing_group_at[g]);
+      }
+      return b0 + amen_turing_group_at[g] + in;
+    }
+    uint8_t og = move == 5 ? (uint8_t)((g + n / 2) % n)
+                 : (g ^ 1u) < n ? (uint8_t)(g ^ 1u) : (uint8_t)(g - 1);
+    uint16_t len = amen_turing_group_at[og + 1] - amen_turing_group_at[og];
+    while (in >= len) in -= spu;
+    return b0 + amen_turing_group_at[og] + in;
+  }
   uint16_t spb = amen_turing_spb;
   uint16_t beats = amen_turing_beats;
   if (spb == 0 || beats == 0) return -1;
@@ -329,6 +411,8 @@ static inline uint16_t AmenTuring_target(uint16_t i, uint16_t k, uint8_t kind,
     return (uint16_t)(((uint32_t)v * n) >> 8);
   }
   uint8_t move = amen_turing.near[k];
+  // a group's first hit stays one (0.29.0)
+  if (move != 5 && AmenTuring_group_start(i)) move = 4;
   if (move <= 1 || move == 4 || move == 5) {
     int32_t m = AmenTuring_metered(i, move);
     if (m >= 0) return AmenTuring_wrap(AmenTuring_wrap(m, loop), n);
@@ -385,10 +469,9 @@ static uint16_t AmenTuring_pick(int32_t step, uint16_t n, const int8_t *types) {
 // Odd meters: is loop step i (already in the loop) the first of a bar that
 // must start on a kick?
 static inline bool AmenTuring_anchored(uint16_t i, const int8_t *types) {
-  uint16_t spb = amen_turing_spb;
-  uint8_t beats = amen_turing_beats;
+  uint16_t bar = amen_turing_bar;
   return amen_turing_odd && amen_turing_level > 0 && types != NULL &&
-         spb != 0 && beats != 0 && i % (spb * beats) == 0;
+         bar != 0 && i % bar == 0;
 }
 
 // The kick slice nearest slice j, looking back first (j if there is none).

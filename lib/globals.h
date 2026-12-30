@@ -237,18 +237,22 @@ const uint8_t cc_randjump = 24;
 const uint8_t cc_randfx = 25;
 const uint8_t cc_randfxbank = 26;
 #ifdef INCLUDE_ECTOCORE
-// Ectocore fork (0.15.0): clean-downbeat bar settings (lib/break_bar.h)
+// Ectocore fork: the time signature, numbered as WITCHLETS sends it since
+// 0.29.0 (lib/break_bar.h): top number, bottom number, grouping. CC 85 comes
+// last and applies the three.
 const uint8_t cc_fork_bar_beats = 85;
-const uint8_t cc_fork_bar_phrase = 86;
-// Ectocore fork (0.17.0): the beat's note value (4 = 1/4, 8 = 1/8)
-const uint8_t cc_fork_bar_unit = 87;
+const uint8_t cc_fork_bar_unit = 86;
+const uint8_t cc_fork_bar_groups = 87;
+// bars per protected downbeat (0.15.0; CC 86 before 0.29.0)
+const uint8_t cc_fork_bar_phrase = 88;
 // Ectocore fork (0.19.0): bank and sample in one message. Value = bank x 16
 // + sample: CC 89 for banks 1-8, CC 90 for banks 9-16 (a CC value is 7
 // bits, 0-127, so one CC reaches 8 banks of 16).
 const uint8_t cc_fork_select_lo = 89;
 const uint8_t cc_fork_select_hi = 90;
 // Ectocore fork (0.28.0): mute the slices, the loop runs on underneath
-// (lib/slice_mute.h)
+// (lib/slice_mute.h). At 1-4 it is the bar of the phrase instead (0.29.0,
+// lib/midi_bar.h)
 const uint8_t cc_fork_slice_mute = 102;
 #endif
 
@@ -726,10 +730,10 @@ static int64_t variable_splice_ticks(const SampleInfo *sample_info) {
 #ifdef INCLUDE_ECTOCORE
 // Steps in the loop the timer counts for this sample (0.17.0): with the
 // Amen knob on, the most whole bars that fit (lib/amen_turing.h), so loops
-// follow CC 85/87; otherwise the sample's slices. Timer.
+// follow the time signature; otherwise the sample's slices. Timer.
 static uint16_t ecto_loop_steps(SampleInfo *si) {
   if (si == NULL || si->slice_num == 0) return 1;
-  AmenTuring_meter(si->splice_variable ? 0 : si->splice_trigger);
+  AmenTuring_meter(si->splice_variable ? 0 : si->splice_trigger, clock_in_do);
   if (amen_turing_level == 0 || random_sequence_length > 0) {
     return si->slice_num;
   }
@@ -761,7 +765,8 @@ bool do_update_phase_from_beat_current() {
                            : banks[sel_bank_cur]
                                  ->sample[sel_sample_cur]
                                  .snd[FILEZERO]
-                                 ->splice_trigger);
+                                 ->splice_trigger,
+                       clock_in_do);
       AmenTuring_step(
           beat_current,
           banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_num,

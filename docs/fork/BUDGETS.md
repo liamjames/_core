@@ -33,6 +33,10 @@ the old detector's RAM code went with it.
 less heap (165,356 B), nearly all RAM code (`lib/trig_out.h`), 80 B of
 state in all.
 
+**0.29.0** (30 December 2026), the time signature from WITCHLETS: 592 B
+less heap (164,764 B), nearly all RAM code (`timer_step`,
+`input_handling`), under 200 B of state.
+
 ## Summary
 
 | Budget | Total | Used | Left | Limit to watch |

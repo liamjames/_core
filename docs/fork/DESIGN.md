@@ -40,6 +40,8 @@ document. [ROADMAP.md](ROADMAP.md) lists the planned work, and
 8. **Clean downbeats.** The bar's first slice mostly plays dry: BREAK
    effects rarely start on it and mostly end at the barline (0.14.0,
    `lib/break_bar.h`). Edits are fills into the downbeat, not over it.
+   When the bar's grouping holds a three (7/8, 6/8, 3+3+2), the start of
+   every group is kept too, more loosely (0.29.0).
 
 ## Knob positions
 

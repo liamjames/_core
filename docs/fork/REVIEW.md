@@ -56,7 +56,7 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 |---|---|---|
 | Original fully left, reroll there | Yes | **Keep** |
 | Nested, one-direction evolution | Per-step thresholds drawn once per reroll | **Keep** |
-| Full-length loop that repeats exactly | Yes, without the attenuverter (next row). Since 0.17.0 the loop is the most whole bars of the CC 85/87 bar that fit in the sample (the sample's own length in 4/4) | **Keep** |
+| Full-length loop that repeats exactly | Yes, without the attenuverter (next row). Since 0.17.0 the loop is the most whole bars of the CC 85/86 bar that fit in the sample (the sample's own length in 4/4) | **Keep** |
 | Attenuverter | Before 0.8.0 it set non-repeating random jumps (`probability_of_random_jump`). Since 0.8.0 it is a Turing mutation rate: locked at 12 o'clock, up to two changed steps re-drawn per pass at either end | **Fixed in 0.8.0** |
 | Faster kick patterns | Since 0.8.0, kick insertion from about 11 o'clock: double kicks after kicks, then rolls of up to three kicks into snares. In the model, a 2-bar break with 8 kicks plays about 11 at 12 o'clock and 13–14 from 2 o'clock | **Fixed in 0.8.0** |
 | Shuffled loops | Since 0.8.0: swap within the half beat (the most common move), one 16th late or early, one beat or half a bar away, two back | **Fixed in 0.8.0** |
@@ -64,6 +64,7 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 | Snares fully right | Changed steps snap to other snares, up to 40 % of them fully right (half before 0.8.0). In the model, fully right plays about 10 snares and 13–14 kicks in 32 steps, against 4 and 8 in the original | **Keep.** Check the density by ear |
 | Downbeats change last | Yes (thresholds 12–32 on beats; since 0.17.0 by place in the bar, so in any meter) | **Keep** |
 | Odd meters (not 4/4) | 0.20.0's rebuild in groups of 2 and 3 was too repetitive (withdrawn in 0.20.1). Since 0.21.0, off fully left, each bar's first step plays a kick (the nearest kick slice); everything else as 0.17.0 | **New in 0.21.0.** Listen in 5/4 and 7/8 |
+| Groups of three (CC 87) | Since 0.29.0 group starts take the place of beats: they change last and swap only with each other. Kicks and snares are not placed by group | **New in 0.29.0.** Listen in 7/8 as 2+2+3 and 4/4 as 3+3+2 |
 | CV plugged into Amen | Upstream CV start/stop behaviour | **Keep.** Separate mode, not part of the knob's philosophy |
 
 ## Known risks

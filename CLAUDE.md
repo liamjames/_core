@@ -76,9 +76,11 @@ the production Ectocore builds:
   knobs, the two attenuverters and their CV inputs; `MCP_*` channels in the
   cmake file). `ADS7830_ADDR` is defined there but that driver is not used.
 - MIDI is on since 0.15.0 (`INCLUDE_MIDI`): USB MIDI and the MIDI input on
-  GPIO 15. Fork CCs (channel 1, USB or the jack): 85 beats per bar, 87 the
-  beat's note value (0.17.0; 7/8 = 7 and 8), 86 bars per protected
-  downbeat; 18 and 24 drive the Amen knob and attenuverter. The bar
+  GPIO 15. Fork CCs (channel 1, USB or the jack): the time signature as
+  WITCHLETS sends it (0.29.0): 86 bottom number, 87 grouping (bit k set =
+  group k + 1 is a three), then 85 top number, which applies the three; 102 =
+  1-4 the bar of the phrase, just after each downbeat's clock
+  (`lib/midi_bar.h`); 88 bars per protected downbeat (86 before); 18 and 24 drive the Amen knob and attenuverter. The bar
   (`break_bar_ticks()` in `lib/break_bar.h`) sets the clean downbeats, the
   Amen loop length (whole bars) and the MIDI-clock realign (every 4 bars).
   Since 0.15.1, CC 0 no longer reboots into the loader, and USB writes
@@ -93,7 +95,7 @@ the production Ectocore builds:
   set instead (`lib/fork_sets.h`); since 0.23.0 the set is read in the
   background and swaps in on beat 1 with no gap (`lib/fork_set_swap.h`).
   Since 0.28.0, CC 102 mutes the slices (64-127) from the next step while
-  the loop runs on underneath (`lib/slice_mute.h`).
+  the loop runs on underneath (`lib/slice_mute.h`); 1-4 is the bar instead.
 - WS2812 ring LEDs on GPIO 7 (the 16 slice LEDs).
 - Clock in GPIO 14, clock out 19, trigger out 18.
 - `INCLUDE_CUEDSOUNDS` is commented out: the voice clips stay off in this
@@ -128,6 +130,8 @@ files; fork headers say "Ectocore fork" at the top.
 | `lib/fork_set_swap.h` | Gap-free set changes (0.23.0) and bank changes (0.27.0, `FSJ_KIND_BANK`): the next set read in the audio core's spare time (`metadata_next_*`), the beat-1 swap handshake between the cores, the background bank load (`metadata_bg_*`); host tests in `test/set_index/` |
 | `lib/slice_fade.h` | 0.7–1.5 ms fades on slice jumps, so attacks survive |
 | `lib/trig_out.h` | Trigger output on drum hits (0.28.0): the audio core counts the kick, snare or other markers in each block it renders, the timer makes the pulses (`ecto_trig_step` in `main.c`); since 0.28.1 a hit goes through the repeats, level and fades first, so a new effect that hides or repeats hits needs a step there; host test `test/trigger_out/` |
+| `lib/break_bar.h` | The bar: time signature, groups of two and three, the slice a clock pulse falls in, clean downbeats and group starts for BREAK; host test `test/meter/` |
+| `lib/midi_bar.h` | The sequencer's bar and phrase under MIDI clock (0.29.0): the loop's steps, CC 85 and CC 102 |
 | `lib/slice_mute.h` | Slice mute over MIDI (CC 102, 0.28.0): a gain on the finished output, changed on the loop's steps; host test `test/slice_mute/` |
 | `lib/ott.h` | Two-band upward compressor (on since 0.11.1) |
 | `lib/output_limiter.h` | Analog-style limiter at the end of the chain |

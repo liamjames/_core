@@ -429,6 +429,17 @@ start odds on the downbeat, and effects end at the barline.
 - [ ] On the module: H6 with BREAK up: no triggers without a kick, and the
       kicks inside a repeat trigger each time.
 
+## 0.29.0: time signature and grouping from WITCHLETS (owner, 30 December 2026)
+
+- [x] CC 86 bottom number, CC 87 grouping, CC 85 applies them, CC 102 = 1-4
+      the bar of the phrase (`lib/break_bar.h`, `lib/midi_bar.h`, BS-25).
+- [x] Every bar on a clock starts a slice (BS-26).
+- [x] BREAK and AMEN keep the starts of groups when the grouping has a three.
+- [x] Host test `test/meter`, model `dev/fork-sim/witchlets.py`.
+- [ ] On the module: H7, with WITCHLETS 0.9 RC2.
+- [ ] Owner's choice of what to use the grouping for next (kicks and snares by
+      group, whole source bars per bar, fills by phrase).
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock

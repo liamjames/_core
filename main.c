@@ -857,14 +857,13 @@ bool __not_in_flash_func(timer_step)() {
           // splice_trigger a few ticks long. dev/fork-sim/clockslice.py
           int64_t clk_ticks =
               (int64_t)(clock_in_beat_total > 0 ? clock_in_beat_total : 0) * 96;
-          int64_t clk_slice = splice_trigger_val > 0 ? splice_trigger_val : 1;
-          int64_t clk_tol = (clk_slice < 96 ? clk_slice : 96) / 2 - 1;
-          if (clk_tol < 0) clk_tol = 0;
+          // 0.29.0: in a bar that is not whole slices, every bar starts a new
+          // slice (break_bar_step in lib/break_bar.h)
           // counted in the loop's own length: whole bars with the Amen knob
           // on (0.17.0), else the sample's slices
           (void)slice_num_val;
           int new_beat_current =
-              (int)(((clk_ticks + clk_tol) / clk_slice) %
+              (int)(break_bar_step(clk_ticks, splice_trigger_val) %
                     ecto_loop_steps(sample_info));
 #else
           float raw_calc =
@@ -1061,12 +1060,13 @@ bool __not_in_flash_func(timer_step)() {
           if (stepped) {
             if (clock_in_do && !variable_splicing) {
               break_bar_note((int64_t)clock_in_bar_pulses * 96,
-                             (int32_t)sample_info->splice_trigger);
+                             (int32_t)sample_info->splice_trigger, true);
             } else {
               break_bar_note(bpm_timer_counter,
                              variable_splicing
                                  ? (int32_t)variable_splice_ticks(sample_info)
-                                 : (int32_t)sample_info->splice_trigger);
+                                 : (int32_t)sample_info->splice_trigger,
+                             false);
             }
           }
           // a bank/sample asked for over MIDI (CC 89/90, 0.19.0) switches

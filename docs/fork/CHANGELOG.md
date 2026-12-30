@@ -5,6 +5,50 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.29.0
+
+- **Time signature, grouping and bar from WITCHLETS** (owner's request of 30
+  December 2026: "ensure that time signature and grouping is read and
+  interpreted effectively from these CCs, protecting all downbeats and any
+  groove"). Channel 1, jack or USB:
+  - **CC 86 is the bottom number and CC 87 the grouping** (a bit per group:
+    1 = three, 0 = two); **CC 85, the top number, applies the three.** Before,
+    CC 86 was the bars per clean downbeat and CC 87 the bottom number, so
+    WITCHLETS' 7/8 was read as 7/4 and its 4/4 kept one downbeat in four
+    clean (BS-25). Bars per clean downbeat moved to **CC 88**.
+  - **CC 102 = 1 to 4** just after a downbeat says which bar of the phrase it
+    is. The module's own count runs on, and this confirms it or puts it
+    right: after a lost clock, when switched on mid-song, after TAP + MODE,
+    and when a section starts the phrase over. CC 102 at 0, 5-63 and 64-127
+    is still the slice mute; 1-4 no longer unmutes.
+  - A new bar length while playing starts the bar and the loop there.
+  - CC 85 alone (WITCHLETS 0.9 RC1 and before) works as it did. The grouping
+    is then WITCHLETS' default for that signature.
+  - /1, /3 and /6 are read too. In /3 and /6 bars that are not whole 1/8s,
+    the loop starts over with every bar.
+- **Every downbeat has an attack on a clock** (BS-26). In a bar that is not
+  whole slices (7/8 with 1/4 slices) each bar now starts a new slice and the
+  one before is cut short; before, every other downbeat fell inside a slice.
+  4/4 is never cut.
+- **Groups are kept** when the grouping holds a three (7/8, 6/8, 4/4 as
+  3+3+2). Bars in plain twos play exactly as in 0.28.1 (checked in 2/4, 3/4,
+  4/4, 5/4 and 6/4, slice for slice).
+  - **BREAK:** the effects that hide or move hits (stretch, repeats, tunnel,
+    rhythmic edits, reverse, retriggers, tape stop) are 3 times less likely to
+    start on a group's first slice, and end before one every other time.
+    Tone and pitch effects are as before. In the model, 7/8 as 2+2+3 has an
+    edit on 8 % of those slices instead of 18-24 %, and on 14 % of all slices
+    instead of 17 %.
+  - **AMEN:** group starts change last, as beats do, and when shuffled they
+    play another group's start; other shuffles stay inside a group or go to
+    the same place in another. No kicks or snares are placed by the groups
+    (0.20.0 did that and was too repetitive).
+- The MIDI jack is read more often in the main loop: a burst at a phrase
+  start (clock, four CCs, drums) could fill its 8-byte buffer, which reads as
+  line noise and drops 300 ms of clocks. Found in the code, not reported.
+- RAM: 0.6 KB less heap, about 12 KB left with a full card. Model
+  `dev/fork-sim/witchlets.py`; host test `test/meter`. Not yet heard on the module.
+
 ## 0.28.1
 
 - **Fix: false triggers during effects** (owner, 24 December 2026: "a lot

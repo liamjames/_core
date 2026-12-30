@@ -72,9 +72,7 @@ static inline void slice_mute_tick(bool restarted, bool clocked,
   if (clocked) {
     // the slice this pulse falls in, as the clocked step in main.c
     int32_t seen = -1;
-    if (slice < 1) slice = 1;
-    if (pulses >= 0)
-      seen = (pulses * 96 + (slice < 96 ? slice : 96) / 2 - 1) / slice;
+    if (pulses >= 0) seen = (int32_t)break_bar_step((int64_t)pulses * 96, slice);
     step = seen >= 0 && seen != slice_mute_step_seen;
     slice_mute_step_seen = seen;
   }

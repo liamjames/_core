@@ -17,7 +17,7 @@ def code(rel):
 
 main, audio = code("main.c"), code("lib/audio_callback.h")
 midi, ecto = code("lib/midicallback.h"), code("lib/ectocore.h")
-assert re.search(r"case cc_fork_slice_mute:\s*slice_mute_request\(value >= 64,", midi)
+assert re.search(r"case cc_fork_slice_mute:\s*(?:if \(value >= 1 && value <= MIDI_PHRASE_BARS\) \{[^}]*break;\s*\}\s*)?slice_mute_request\(value >= 64,", midi)
 # state is read or written nowhere else in the firmware
 users = {p.relative_to(root).as_posix(): re.findall(r"slice_mute_\w+", code(p.relative_to(root)))
          for p in [root / "main.c", *(root / "lib").glob("*.h")]}
@@ -41,7 +41,7 @@ assert len(re.findall(r"gpio_put\(GPIO_TRIG_OUT, 1\)", main + ecto)) == 1
 
 with tempfile.TemporaryDirectory() as directory:
     exe = str(Path(directory) / "test")
-    subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
+    subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
                     "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-Ilib", "test/slice_mute/test_slice_mute.c",
                     "-o", exe], cwd=root, check=True)
     subprocess.run([exe], cwd=root, check=True, timeout=60)

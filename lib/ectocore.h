@@ -967,6 +967,12 @@ void __not_in_flash_func(input_handling)() {
           sleep_us(SIGNAL_SETTLE_TIME_US);
           response[i] = MCP3208_read(mcp3208, cv_signals[j], false);
         }
+#ifdef INCLUDE_MIDI
+        // 48 reads take longer than the jack's 8-byte buffer lasts under a
+        // run of MIDI (a phrase start: clock, four CCs, drums); a full
+        // buffer reads as line noise and drops 300 ms of clocks (0.29.0)
+        Onewiremidi_receive(ecto_onewiremidi);
+#endif
         is_signal[j] = cv_input_follows_pattern(response, magic_signal[j],
             length_signal, SIGNAL_THRESHOLD_MARGIN, SIGNAL_ERROR_TOLERANCE,
             &signal_strength[j]);
@@ -2204,6 +2210,9 @@ void __not_in_flash_func(input_handling)() {
                           CYAN);
         WS2812_show(ws2812);
       }
+#ifdef INCLUDE_MIDI
+      Onewiremidi_receive(ecto_onewiremidi);  // before the sleep (0.29.0)
+#endif
       sleep_ms(1);
     }
   }

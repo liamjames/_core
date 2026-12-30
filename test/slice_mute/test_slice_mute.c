@@ -7,6 +7,8 @@
 #include <stdlib.h>
 #define INCLUDE_ECTOCORE 1
 #define OTT_LOOK 64
+static int random_integer_in_range(int lo, int hi) { return (void)hi, lo; }
+#include "break_bar.h"  // the loop's steps on a clock (0.29.0)
 #include "slice_mute.h"
 
 #define BLOCK 441

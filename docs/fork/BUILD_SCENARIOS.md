@@ -49,6 +49,7 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 | H4 | Power on with the Performer connected and running: sound. Pull the MIDI cable: it stops, one tap of TAP plays on. Wiggle the plug while playing: no racing slices. | BS-08, BS-09 |
 | H5 | Send CC 18 (Amen) and CC 85 = 5 from the Performer: both act. | BS-07 |
 | H6 | Trig out into a drum or envelope, MODE on kick. With AMEN and BREAK fully left every kick triggers; then turn AMEN up, then BREAK: the triggers stay with the kicks you hear, also in repeats: none while a repeat has no kick in it. | BS-23, BS-24 |
+| H7 | WITCHLETS 0.9 RC2 with `timesig_cc`, `timesig_note_cc`, `timesig_group_cc` and `bar_cc` in `CONFIG.INI`, into the MIDI jack. Play 7/8 (2+2+3), BREAK and then AMEN at 2 o'clock, against its kick or metronome: beat 1 stays on beat 1. Change to 4/4 and back while playing: the loop starts over on the new beat 1. In 4/4 it sounds as before. | BS-25, BS-26 |
 
 ## Scenarios
 
@@ -286,6 +287,35 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
   steps in order; host, `test/trigger_out/test_effects.c` compares the
   triggers with the finished audio; hw H6.
 
+### BS-25 0.28.1 and earlier: WITCHLETS' time signature was misread
+
+- **Found:** code review against the owner's WITCHLETS MIDI sheet, 30
+  December 2026. Not heard on the module: WITCHLETS sent only CC 85 so far.
+- **Cause:** the fork numbered its own bar CCs (0.15.0, 0.17.0) before
+  WITCHLETS had them. CC 86 was the bars per clean downbeat and CC 87 the
+  bottom number, so 7/8 as 2+2+3 (CC 86 = 8, CC 87 = 4) was read as 7/4 with
+  one bar in eight protected, and 4/4 kept one downbeat in four clean. CC
+  102 = 1 to 4 on each downbeat was a slice unmute (0.28.0), so a mute could
+  not last past the next downbeat.
+- **Fix:** 0.29.0 takes WITCHLETS' numbering (`lib/break_bar.h`); CC 102 is
+  told apart by value (1-4 the bar, the rest the mute).
+- **Checks:** src, the CC numbers and the two uses of CC 102; host,
+  `test/meter` (all 48 time signatures and 386 groupings); hw H7.
+
+### BS-26 0.17.0 to 0.28.1: downbeats lost inside slices and after a change
+
+- **Found:** the same review and host test, 30 December 2026.
+- **Cause:** (1) on a clock, slices were counted straight through a bar that
+  is not whole slices, so in 7/8 with 1/4 slices every other downbeat fell
+  inside a slice, with no attack. (2) The bar was counted from Start and
+  never checked, so a lost clock or a time signature changed while playing
+  moved every later downbeat. (3) The pulse grid ran from Start, so a bar
+  that is not whole 1/8s (/3, /6) started between two steps.
+- **Fix:** 0.29.0, `break_bar_step()` starts a slice with every bar, and
+  `lib/midi_bar.h` follows CC 85 and CC 102 and counts steps from the bar.
+- **Checks:** src, both are in use; host, `test/meter` (songs with random
+  signature changes, sections, lost clocks and late CCs); hw H7.
+
 ## Proof
 
 Each check was run on a checkout of the build it was written for
@@ -312,6 +342,8 @@ and passes on 0.26.0 (`570388c`):
 | BS-22 | 0.20.0 `fdf3325` | src fails |
 | BS-23 | 0.27.0 `b587b7d` | src and host fail |
 | BS-24 | 0.28.0 `72b6862` | src and host fail |
+| BS-25 | 0.28.1 `9626883` | src and host fail (no `test/meter` there) |
+| BS-26 | 0.28.1 `9626883` | src fails |
 
 BS-11 and BS-13 are process checks (a fresh build, the PR checks into
 `main`); the CI run itself is their test.
