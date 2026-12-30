@@ -325,7 +325,7 @@ footer.band{font-size:14px;color:var(--soft)}
 <section class="band" id="status">
   <div>
     <h2>Test status at 0.29.0</h2>
-    <p>Everything up to 0.17.1 has been played on the module and approved (12 December 2026): clean downbeats, MIDI over the jack (start/stop, CC 18, 24, 85, 86, 87), the 4-bar realign, 5/4 and 7/8, AMEN loops of whole bars, and the MODE layer before the limiter. Since then: the 0.18.1 MIDI fixes (power-on with MIDI, clock stop, the noise guard; 15 December) and 0.21.0, AMEN bars on a kick in odd meters and the slower boot display, and half time against the MIDI clock (16 December), and sample sets with the 0.22.0 gap (18 December).</p>
+    <p>Everything up to 0.17.1 has been played on the module and approved (12 December 2026): clean downbeats, MIDI over the jack (start/stop, CC 18, 24, 85, and 86 and 87 as they were numbered before 0.29.0), the 4-bar realign, 5/4 and 7/8, AMEN loops of whole bars, and the MODE layer before the limiter. Since then: the 0.18.1 MIDI fixes (power-on with MIDI, clock stop, the noise guard; 15 December) and 0.21.0, AMEN bars on a kick in odd meters and the slower boot display, and half time against the MIDI clock (16 December), and sample sets with the 0.22.0 gap (18 December).</p>
     <p><span class="b new">Untested</span> 0.18.0: double time against the MIDI clock. 0.19.0: bank and sample over MIDI, CC 89 and 90. 0.23.0 and 0.24.0: gap-free sample set changes, every set indexed at power-on (0.22.0 sets work, with a gap). 0.26.0: one-shots in the slice tunnel. 0.27.0: CC bank changes with no gap. 0.28.0: CC 102 slice mute, and trig out on every hit after slice jumps. 0.28.1: trig out following the effects. 0.29.0: time signature, grouping and bar from Witchlets. (0.20.0, knob changes on beat 1 and AMEN grooves in 2s and 3s, was tried and taken back in 0.20.1.)</p>
     <p><span class="b up">Upstream</span> TAP + grimoire stutter, CV modes and the cheat sheet's other upstream lines have not been checked against the fork's design.</p>
     <p>Release history and next steps live in <code>ROADMAP.md</code> and <code>docs/fork/CHANGELOG.md</code>; this manual only covers how to play.</p>
@@ -451,7 +451,7 @@ const st=['1/32','1/16','1/8','1/4','1/2','1 bar','2 bars'];
 document.getElementById('steps').innerHTML=st.map((t,i)=>`<div class="${i===2?'def':''}">${t}</div>`).join('');
 
 // meters
-const m=[['4/4','CC 86 = 4, CC 87 = 0, CC 85 = 4',4,'Loop 16 quarters. Realign every 16.','ok'],['5/4','CC 86 = 4, CC 87 = 0, CC 85 = 5',5,'Loop 15 quarters. Realign every 20.','ok'],['7/8','CC 86 = 8, CC 87 = 4, CC 85 = 7',7,'Loop 14 quarters (4 bars). Realign every 14.','ok'],['3/4','CC 86 = 4, CC 87 = 0, CC 85 = 3',3,'Loop 15 quarters. Realign every 12.','ok']];
+const m=[['4/4','CC 86 = 4, CC 87 = 0, CC 85 = 4',4,'Loop 16 quarters. Realign every 16.','ok'],['5/4','CC 86 = 4, CC 87 = 0, CC 85 = 5',5,'Loop 15 quarters. Realign every 20.','ok'],['7/8','CC 86 = 8, CC 87 = 4, CC 85 = 7',7,'Loop 14 quarters (4 bars). Realign every 14.','new'],['3/4','CC 86 = 4, CC 87 = 0, CC 85 = 3',3,'Loop 15 quarters. Realign every 12.','ok']];
 document.getElementById('meters').innerHTML=m.map(([n,cc,b,t,s])=>`<div class="meter"><h3>${n}</h3><div class="small"><b>${cc}</b></div><div class="beats">${'<i></i>'.repeat(b)}</div><div class="small">${t}</div><div style="margin-top:6px">${s==='ok'?'<span class="b ok">Tested</span>':'<span class="b new">Untested</span>'}</div></div>`).join('');
 
 // CCs
