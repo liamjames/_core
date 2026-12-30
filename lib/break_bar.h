@@ -39,11 +39,17 @@
 // would run into it ends there every other time. A bar in plain twos is as
 // it was before 0.29.0.
 //
+// The phrase (0.30.0, a test: owner's pick of 30 December 2026). BREAK plays
+// fills by it: in the last group of its last bar an effect is 3 times as
+// likely to start (twice, fully right), and in its first bar half as likely.
+// The phrase is the 4 bars WITCHLETS counts in CC 102; without CC 102, 4 bars
+// from Start (or TAP + MODE). lib/midi_bar.h keeps the two in step.
+//
 // Bars that are not whole slices (7/8 with 1/4 slices): on a clock, each bar
 // starts a new slice and the one before is cut short (break_bar_cut), so
 // every downbeat has an attack. 4/4 is never cut.
 //
-// Models: dev/fork-sim/downbeat.py, dev/fork-sim/witchlets.py. Host test:
+// Models: dev/fork-sim/downbeat.py, witchlets.py and phrase.py. Host test:
 // test/meter. RAM: about 50 B of state, no buffers.
 
 #ifndef BREAK_BAR_LIB
@@ -164,6 +170,11 @@ volatile int32_t break_bar_tick = -1;
 volatile int32_t break_bar_slice = 0;
 // steps per bar if the last is cut short, 0 if not (break_bar_cut)
 volatile int32_t break_bar_cut_now = 0;
+// bars in the phrase, in the loop's own bars (half time: 2, double: 8), and
+// the bar of the phrase that tick 0 is (only where the pulse count starts
+// over inside a phrase). Set by lib/midi_bar.h with interrupts held off.
+volatile uint8_t break_bar_phrase_bars = 4;
+volatile uint8_t break_bar_base = 0;
 
 // Timer: a slice was published that starts at `tick` and lasts `slice`;
 // `clocked`: on an external clock with fixed slices.
@@ -171,6 +182,10 @@ static inline void break_bar_note(int64_t tick, int32_t slice, bool clocked) {
   if (tick < 0 || slice <= 0) {
     break_bar_tick = -1;
     return;
+  }
+  if (!clocked) {
+    break_bar_phrase_bars = 4;
+    break_bar_base = 0;
   }
   break_bar_slice = slice;
   break_bar_cut_now = clocked ? break_bar_cut(slice) : 0;
@@ -191,12 +206,12 @@ static inline int32_t break_bar_place(int32_t d, int32_t *bars) {
     int32_t k = (tick % bar + tol) / slice;
     if (k >= cut) k = cut - 1;
     k += d;
-    *bars = tick / bar + k / cut;
+    *bars = break_bar_base + tick / bar + k / cut;
     return k % cut * slice;
   }
   int64_t start = (int64_t)tick + (int64_t)d * slice;
   int32_t pos = (int32_t)(start % bar);
-  *bars = (int32_t)(start / bar);
+  *bars = break_bar_base + (int32_t)(start / bar);
   if (pos > tol && pos < bar - tol) return pos;
   if (pos > tol) ++*bars;  // just before the barline
   return 0;
@@ -231,6 +246,29 @@ static inline bool break_bar_group_start(int32_t d) {
     if (away >= -tol && away <= tol) return true;
   }
   return false;
+}
+
+// Does step `d` start in the last group of the phrase's last bar (or is it
+// that bar's last step, when slices are longer than the group)?
+static inline bool break_bar_fill(int32_t d) {
+  int32_t bars = 0;
+  int32_t pos = break_bar_place(d, &bars);
+  int32_t n = break_bar_phrase_bars;
+  if (pos < 0 || n < 1 || bars % n != n - 1) return false;
+  int32_t bar = break_bar_ticks();
+  int32_t tol = break_bar_slice / 4;
+  if (tol > 48) tol = 48;
+  int32_t from = break_bar_group_at[break_bar_group_n - 1];
+  // bars with more groups than there is room for
+  if (from < bar - 3 * break_bar_group_unit) from = bar - 2 * break_bar_group_unit;
+  return pos >= from - tol || pos + break_bar_slice >= bar - tol;
+}
+
+// Is step `d` in the first bar of the phrase?
+static inline bool break_bar_opening(int32_t d) {
+  int32_t bars = 0;
+  int32_t n = break_bar_phrase_bars;
+  return n > 1 && break_bar_place(d, &bars) >= 0 && bars % n == 0;
 }
 
 // A start chance, lowered when the effect's first slice (step `first`) is a

@@ -56,12 +56,21 @@ static inline int32_t midi_loop_len(void) {
   return bar % midi_div_now == 0 ? bar * MIDI_PHRASE_BARS : bar;
 }
 
+// For lib/break_bar.h: the phrase in the loop's own bars, and which of them
+// pulse 0 is, when `pulse0` clocks into the phrase.
+static void midi_bar_phrase(int32_t pulse0) {
+  int32_t n = 4 * 12 / midi_div_now;
+  break_bar_phrase_bars = n < 1 ? 1 : (uint8_t)n;
+  break_bar_base = (uint8_t)(pulse0 / midi_loop_bar());
+}
+
 static void midi_bar_start(void) {
   midi_bar_pos = -1;
   midi_bar_num = 0;
   midi_loop_pos = -1;
   midi_grid_count = 0;
   midi_div_now = ecto_midi_clock_target();
+  midi_bar_phrase(0);
 }
 
 // One MIDI clock. Returns true when a loop step (a pulse) starts on it.
@@ -87,12 +96,16 @@ static bool midi_bar_clock(uint8_t *rate_from) {
     midi_div_now = target;
     midi_loop_pos = 0;
     clock_in_bar_pulses = -1;
+    midi_bar_phrase(midi_bar_num * midi_bar_clocks());
   }
   int32_t len = midi_loop_len();
   if (midi_loop_pos >= len) midi_loop_pos = 0;
   if (midi_loop_pos == 0) {
     clock_in_beat_total = -1;  // the next pulse is the loop's first
-    if (len == midi_loop_bar()) clock_in_bar_pulses = -1;
+    if (len == midi_loop_bar()) {
+      clock_in_bar_pulses = -1;
+      midi_bar_phrase(midi_bar_num * midi_bar_clocks() + midi_bar_pos);
+    }
   }
   return midi_loop_pos % midi_loop_bar() % midi_div_now == 0;
 }
@@ -108,6 +121,7 @@ static void midi_bar_land(uint8_t num, int32_t late) {
   int32_t len = midi_loop_len();
   int32_t down = from % len;  // the downbeat, in the loop
   midi_loop_pos = down + late;
+  midi_bar_phrase(from - down);
   if (playback_stopped) return;
   int32_t in = down % midi_loop_bar();
   int32_t pulses = down / midi_loop_bar() * (midi_loop_bar() / midi_div_now) +

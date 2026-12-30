@@ -28,6 +28,7 @@ this folder, for example `python tg.py`.
 | `midiclock.py` | MIDI clock rate (0.18.0): half, normal and double time, the switch on a bar line, and the 4-bar realign at every rate and meter |
 | `downbeat.py` | Clean downbeats (0.14.0): how often BREAK effects play on the bar's first slice, before and after |
 | `witchlets.py` | The bar from WITCHLETS over MIDI (0.29.0): the sequencer's downbeats that are the module's clean beat 1, 0.28.1 against 0.29.0, and BREAK edits over the groups of 7/8 |
+| `phrase.py` | Fills by phrase (0.30.0): BREAK's dice with the real chance, length and rest tables over the 4-bar phrase, in 4/4 and 7/8, with and without the fill rule |
 | `bankchange.py` | CC 89/90 to another bank on beat 1 (0.27.0): the old path's fade, load gap and off-grid return against the gap-free swap, and how early the CC must come |
 | `tunnel.py` | The slice tunnel with one-shots (0.26.0): the one-shot's window on the loop's grid, the rejoin slice on both clocks, both directions and with the Amen loop, short one-shots, the barline clip |
 | `xfade.py` | The playback crossfade on slice jumps and the beat repeat fades, against each hit's attack |

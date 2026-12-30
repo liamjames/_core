@@ -197,6 +197,9 @@ footer.band{font-size:14px;color:var(--soft)}
         <p><b>Fully right:</b> maximum chaos, still on the grid.</p>
         <h3>Clean downbeats <span class="b ok">Tested</span></h3>
         <p>Beat 1 of the bar mostly plays dry. An effect is 8 times less likely to start on the bar's first beat, and one that would run over the barline ends at it 7 times in 8. The bar comes from CC 85 and CC 86 (see <a href="#clock">Clock and bar</a>), so in 7/8 it spares the first 1/8 of each bar. CC 88 can protect only every 2nd, 4th or nth bar. When the grouping has a three in it (7/8 as 2+2+3, 4/4 as 3+3+2), repeats, retriggers, reverse and the other edits that hide hits are also 3 times less likely to start on the first slice of each group (0.29.0 <span class="b new">Untested</span>).</p>
+        <h3>Fills by phrase <span class="b new">Test build 0.30.0</span></h3>
+        <p>BREAK follows the 4-bar phrase. In the last group of bar 4 (beat 4 in 4/4, the three in 7/8 as 2+2+3) effects start two to three times as often, so the phrase ends in a fill. In bar 1 about half as many start. The phrase comes from CC 102; without it, it is 4 bars from Start or from TAP + MODE.</p>
+        <p>In a bar with a three in it, the regroup in slot 9 plays the bar's own groups in 1/16s: 2+2+3 in 7/8, not 3+3+2.</p>
       </div>
       <div>
         <h3>The grimoire picks which effects can fire</h3>
@@ -324,9 +327,9 @@ footer.band{font-size:14px;color:var(--soft)}
 
 <section class="band" id="status">
   <div>
-    <h2>Test status at 0.29.0</h2>
+    <h2>Test status at 0.30.0 (test build)</h2>
     <p>Everything up to 0.17.1 has been played on the module and approved (12 December 2026): clean downbeats, MIDI over the jack (start/stop, CC 18, 24, 85, and 86 and 87 as they were numbered before 0.29.0), the 4-bar realign, 5/4 and 7/8, AMEN loops of whole bars, and the MODE layer before the limiter. Since then: the 0.18.1 MIDI fixes (power-on with MIDI, clock stop, the noise guard; 15 December) and 0.21.0, AMEN bars on a kick in odd meters and the slower boot display, and half time against the MIDI clock (16 December), and sample sets with the 0.22.0 gap (18 December).</p>
-    <p><span class="b new">Untested</span> 0.18.0: double time against the MIDI clock. 0.19.0: bank and sample over MIDI, CC 89 and 90. 0.23.0 and 0.24.0: gap-free sample set changes, every set indexed at power-on (0.22.0 sets work, with a gap). 0.26.0: one-shots in the slice tunnel. 0.27.0: CC bank changes with no gap. 0.28.0: CC 102 slice mute, and trig out on every hit after slice jumps. 0.28.1: trig out following the effects. 0.29.0: time signature, grouping and bar from Witchlets. (0.20.0, knob changes on beat 1 and AMEN grooves in 2s and 3s, was tried and taken back in 0.20.1.)</p>
+    <p><span class="b new">Untested</span> 0.18.0: double time against the MIDI clock. 0.19.0: bank and sample over MIDI, CC 89 and 90. 0.23.0 and 0.24.0: gap-free sample set changes, every set indexed at power-on (0.22.0 sets work, with a gap). 0.26.0: one-shots in the slice tunnel. 0.27.0: CC bank changes with no gap. 0.28.0: CC 102 slice mute, and trig out on every hit after slice jumps. 0.28.1: trig out following the effects. 0.29.0: time signature, grouping and bar from Witchlets. 0.30.0, on the test branch only: fills by phrase, and regroups in the bar's own groups. (0.20.0, knob changes on beat 1 and AMEN grooves in 2s and 3s, was tried and taken back in 0.20.1.)</p>
     <p><span class="b up">Upstream</span> TAP + grimoire stutter, CV modes and the cheat sheet's other upstream lines have not been checked against the fork's design.</p>
     <p>Release history and next steps live in <code>ROADMAP.md</code> and <code>docs/fork/CHANGELOG.md</code>; this manual only covers how to play.</p>
   </div>

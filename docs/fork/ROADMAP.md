@@ -440,6 +440,20 @@ start odds on the downbeat, and effects end at the barline.
 - [ ] Owner's choice of what to use the grouping for next (kicks and snares by
       group, whole source bars per bar, fills by phrase).
 
+## 0.30.0: fills by phrase, edits in the bar's own groups (test branch)
+
+- [x] Owner's pick (30 December 2026): ideas 3 and 5, on
+      `test-fills-and-groups`, from 0.29.0.
+- [x] 0.29.1: self-timed effects end before a slice the bar cuts short
+      (BS-27). Take this into the working branch even if the ideas are not kept.
+- [x] Fills by phrase (`break_bar_fill`, `break_bar_opening`), model
+      `dev/fork-sim/phrase.py`.
+- [x] Regroup in the bar's own groups (`break_rhythm_groups`).
+- [ ] On the module: 4/4 with BREAK at 12 and 2 o'clock, a fill on beat 4 of
+      every 4th bar and a lighter bar 1; 7/8 as 2+2+3, a rune with only
+      slot 9, regroups in 2+2+3.
+- [ ] Owner's verdict on each: merge, retune or drop.
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock

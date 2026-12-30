@@ -763,11 +763,12 @@ def _(root, a):
     knob = strip_comments(active(root, "lib/break_knob.h"))
     msg = ("in 7/8 with 1/4 slices %s runs on over the next beat 1 after the "
            "bar's short last slice (0.29.0)")
+    short = re.search(r"\(effect == 4 \|\| effect == 9\) && break_bar_short\(first\)", knob)
     need(re.search(r"break_stretch_slices =\s*break_bar_clip_timed\(", knob) and
-         re.search(r"effect == 4 && break_bar_short\(0\)", knob), msg % "a time stretch")
+         short, msg % "a time stretch")
     need(len(re.findall(r"break_rhythm_max_slices =\s*break_bar_clip_timed\(", knob)) ==
          len(re.findall(r"break_rhythm_max_slices =", knob)) > 0 and
-         re.search(r"effect == 9 && break_bar_short\(1\)", knob), msg % "a rhythmic edit")
+         short, msg % "a rhythmic edit")
     need(re.search(r"!break_bar_short\(0\)[^{]*\{[^}]*break_bar_clip_timed\(slices, 0"
                    r"[^}]*RetrigExtreme_start", knob, re.S), msg % "an extreme retrigger")
 

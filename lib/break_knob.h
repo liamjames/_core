@@ -480,7 +480,8 @@ static uint8_t break_rhythm_pick_kind(bool ghost_ok) {
       ghost_ok ? break_lerp(48, 24) : 0,  // ghost
       break_lerp(16, 40),                 // half
       break_lerp(4, 40),                  // fast
-      break_lerp(4, 40),                  // regroup
+      // regroup; more of them in the bar's own groups (0.30.0)
+      break_bar_grouped ? break_lerp(16, 80) : break_lerp(4, 40),
   };
   int32_t total = 0;
   for (uint8_t i = 0; i < BREAK_RHYTHM_KINDS; i++) total += w[i];
@@ -590,8 +591,17 @@ uint8_t break_rhythm_arm(void) {
       break;
     }
     default:
-      // regroup in threes: 3+1 at 10 o'clock, 3+3+2 and 3+3+3+3+4 further
-      // right
+      // regroup in the bar's own groups if it holds a three (0.30.0): once,
+      // or twice further right. The groups are what it plays, so it may run
+      // over their starts, up to the barline.
+      if (break_bar_grouped) {
+        break_rhythm_max_slices = break_bar_clip_timed(16, 1, false);
+        n16q8 = break_rhythm_groups(break_rhythm_max_slices * break_rhythm.st,
+                                    break_skew(1, break_lerp(1, 2)));
+        if (n16q8 > 0) break;
+        n16q8 = -1;
+      }
+      // else in threes: 3+1 at 10 o'clock, 3+3+2 and 3+3+3+3+4 further right
       n16 = 4 << break_skew(0, break_lerp(1, 2));
       for (int32_t t = 3; t < n16 && t <= 12; t += 3) {
         break_rhythm_add(t << 8, 0, 1, 100, -1);
@@ -1175,6 +1185,12 @@ void break_fx_update() {
        break_knob_set_point) /
       1024;
   // printf("[break_fx_update] %d\n", break_knob_set_point_scaled);
+#ifdef INCLUDE_ECTOCORE
+  // fills by phrase (0.30.0, lib/break_bar.h), for effects that start on this
+  // step and on the next. Model: dev/fork-sim/phrase.py.
+  const bool fill[2] = {break_bar_fill(0), break_bar_fill(1)};
+  const bool opening[2] = {break_bar_opening(0), break_bar_opening(1)};
+#endif
   for (uint8_t effect = 0; effect < 16; effect++) {
 #ifdef INCLUDE_ECTOCORE
     // if break_knob is below 15 then turn off all effects.
@@ -1221,17 +1237,18 @@ void break_fx_update() {
       chance = break_fx_drum_weight(effect, chance);
       // clean downbeats (0.14.0): rarely start on the bar's first slice.
       // The triplet repeat, tunnel and rhythmic edits start on the next one.
-      chance = break_bar_start_chance(
-          chance, (effect == 5 || effect == 8 || effect == 9) ? 1 : 0,
-          break_fx_hides_hits(effect));
+      const uint8_t first = (effect == 5 || effect == 8 || effect == 9) ? 1 : 0;
+      chance =
+          break_bar_start_chance(chance, first, break_fx_hides_hits(effect));
       // a stretch or rhythmic edit on a slice cut short by the bar would run
       // over the downbeat (0.29.1)
-      if ((effect == 4 && break_bar_short(0)) ||
-          (effect == 9 && break_bar_short(1)))
-        chance = 0;
+      if ((effect == 4 || effect == 9) && break_bar_short(first)) chance = 0;
       // pitch up mostly in the breakcore zone: a quarter as likely at
       // 10 o'clock, as before at 2 o'clock, half as likely again fully right
       if (effect == 11) chance = chance * break_lerp(64, 384) / 256;
+      // more in the last group of the phrase, less in its first bar
+      if (fill[first]) chance = chance * break_lerp(768, 512) / 256;
+      if (opening[first] && random_integer_in_range(0, 1)) chance = 0;
 #endif
       if ((int32_t)random_integer_in_range(0, 200) < chance) {
         // activate the effect

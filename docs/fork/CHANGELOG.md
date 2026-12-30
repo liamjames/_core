@@ -5,6 +5,35 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.30.0
+
+A test build on branch `test-fills-and-groups`: ideas 3 and 5 from the
+grouping write-up, picked by the owner on 30 December 2026 ("I would like a
+branch with your suggestions 3 and 5 for me to test"). Not merged until they
+have been heard on the module.
+
+- **Fills by phrase.** Over each 4-bar phrase, BREAK plays more in the last
+  group of bar 4 and less in bar 1:
+  - in the last group of bar 4 (beat 4 in 4/4, the three in 7/8 as 2+2+3)
+    every effect is 3 times as likely to start at 10 o'clock, falling to
+    twice fully right;
+  - in bar 1 an effect that would start is dropped half the time;
+  - bars 2 and 3, the clean beat 1 and the group rule stay as they were.
+  - In the model, at 2 o'clock in 4/4, that last beat is under an edit 74 %
+    of the time instead of 53 %, and bar 1 24 % instead of 41 %.
+  - The phrase is the one CC 102 gives. Without CC 102 it is 4 bars from
+    Start, or from TAP + MODE. In half and double time it is still the
+    sequencer's 4 bars.
+- **Edits in the bar's own groups.** When the grouping holds a three, the
+  regroup in BREAK 9 (rhythmic edits) plays the bar's own figure at double
+  speed, so 7/8 as 2+2+3 gives 2+2+3 1/16s, not 3+3+2. With less room before
+  the barline it plays the end of the figure (2+3). In those bars the regroup
+  is also picked about twice as often (19 % of rhythmic edits at 2 o'clock,
+  was 10 %). Bars in plain twos still regroup in threes.
+- Models `dev/fork-sim/phrase.py` and `rhythm.py` (no added flams, exact
+  rejoin); host test `test/meter`. RAM: see `docs/fork/BUDGETS.md`. Not yet
+  heard on the module.
+
 ## 0.29.1
 
 - **Fix: the time stretch, rhythmic edits and extreme retriggers no longer

@@ -37,6 +37,9 @@ state in all.
 less heap (164,764 B), nearly all RAM code (`timer_step`,
 `input_handling`), under 200 B of state.
 
+**0.30.0** (30 December 2026, test branch), fills by phrase and regroups in
+the bar's own groups: no change (heap 164,796 B), 2 B of state.
+
 ## Summary
 
 | Budget | Total | Used | Left | Limit to watch |

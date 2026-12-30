@@ -10,7 +10,9 @@
 //   ghost    a quiet echo of the last snare on an off-1/16 (or a 1/32 later)
 //   half     half time: the pattern moves at half speed, a 1/16 at a time
 //   fast     a slice played twice at double speed (or four times)
-//   regroup  the 1/16s regrouped in threes (3+1, 3+3+2, 3+3+3+3+4)
+//   regroup  the 1/16s regrouped in threes (3+1, 3+3+2, 3+3+3+3+4), or, in
+//            a bar that holds a three, in the bar's own groups: 7/8 as 2+2+3
+//            gives 2+2+3 1/16s (0.30.0, break_rhythm_groups)
 //
 // At 10 o'clock nearly all are swings, doubles, skips and ghosts over a
 // beat or two; to the right half time, double speed and regrouping take
@@ -112,6 +114,36 @@ void break_rhythm_add(int32_t t, int32_t p, uint8_t rate, uint8_t vol,
   g->rate = rate;
   g->vol = vol;
   g->slice = slice;
+}
+
+// Regroup in the bar's own groups (0.30.0, a test: owner's pick of 30
+// December 2026): the bar's figure at double speed, a group of three 1/8s
+// becoming three 1/16s, each cell playing the edit's first hits again. The
+// figure is played `times` times if there is room (`room` ticks), else once,
+// else its longest end that fits, so what is heard last before the barline is
+// how the bar ends. Any 1/16 left over in the last slice is the pattern as it
+// would have been. Returns the length in q8 1/16s, or 0 (the threes then):
+// bars in plain twos, or no room for two groups.
+static int32_t break_rhythm_groups(int32_t room, uint8_t times) {
+  uint8_t n = break_bar_group_n;
+  int32_t bar = break_bar_ticks();
+  if (!break_bar_grouped || n < 2 || n > BREAK_BAR_GROUPS) return 0;
+  uint8_t g = 0;
+  while (g < n - 1 && bar - break_bar_group_at[g] > 2 * room) g++;
+  if (g > n - 2) return 0;
+  if (g > 0 || times * bar > 2 * room) times = 1;
+  if (times * (n - g) > BREAK_RHYTHM_SEGS) times = 1;
+  // at double speed the bar's 96 ticks are a 1/16, 256 in q8
+  int32_t from = break_bar_group_at[g];
+  for (uint8_t k = 0; k < times; k++) {
+    for (uint8_t i = g; i < n; i++) {
+      int32_t t = (k * bar + break_bar_group_at[i] - from) * 8 / 3;
+      if (t > 0) break_rhythm_add(t, 0, 1, 100, -1);
+    }
+  }
+  int32_t end = (times * bar - from) * 8 / 3;
+  break_rhythm_add(end, end, 1, 100, -1);
+  return end;
 }
 
 static void break_rhythm_event(int32_t at, int32_t pos, uint8_t rate,

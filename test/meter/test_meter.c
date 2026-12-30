@@ -33,6 +33,33 @@ static void clock_in_do_update(void) {
 }
 #include "midi_bar.h"
 
+// the firmware around lib/break_rhythm.h: one sample, slices of `st` ticks
+#include "sampleinfo.h"
+#define PITCH_VAL_MID 60
+#define SAMPLES_PER_BUFFER 441
+#define FILEZERO 0
+#define FX_TAPE_STOP 0
+#define FX_SCRATCH 1
+enum { SLICE_TUNNEL_IDLE };
+static SampleInfo smp;
+static struct { SampleInfo *snd[1]; } smp_slot[1] = {{{&smp}}};
+static struct { __typeof__(smp_slot[0]) *sample; } bank0 = {smp_slot}, *banks[1] = {&bank0};
+static struct { uint16_t bpm_tempo; bool fx_active[2], stay_in_sync; } sf_, *sf = &sf_;
+static struct { bool on; } retrig_x;
+static int sel_bank_cur, sel_sample_cur, tunneling_is_on, slice_tunnel_state;
+static int retrig_beat_num, planned_retrig_beat_num, break_stretch_slices, debounce_quantize;
+static int32_t beat_current;
+static int64_t bpm_timer_counter;
+static bool phase_forward = true, clock_in_do, fil_is_open = true, retrig_ready, retrig_first;
+static float retrig_vol;
+static uint8_t retrig_pitch;
+static bool metadata_ready(int b) { return b == 0; }
+static bool realtime_stretch_is_active(void) { return false; }
+static uint16_t ecto_loop_steps(SampleInfo *si) { return si->slice_num; }
+static uint16_t slice_at_step(int32_t s) { return (uint16_t)(s % 16); }
+static void phase_publish_at(uint16_t s, int32_t p) { (void)s, (void)p; }
+#include "break_rhythm.h"
+
 #define CHECK(c, ...) \
   do { if (!(c)) { printf("FAIL: " __VA_ARGS__); printf("\n"); exit(1); } } while (0)
 
@@ -124,6 +151,37 @@ static void check_down(const char *what, int t) {
   }
 }
 
+// ticks from the start of the last group to the end of the bar, as sent
+static int last_group(Sig s) {
+  int unit = s.note % 3 ? 96 : 768 / s.note, units = clocks_of(s) * 8 / unit, at = 0;
+  for (int i = 0; at < units; i++) {
+    int p = i < 7 && (s.bits >> i & 1) ? 3 : 2;
+    if (at + p >= units) break;
+    at += p;
+  }
+  return (units - at) * unit;
+}
+
+// BREAK's phrase on the step now playing: a fill in the last group of the
+// sequencer's bar 4 and an opening in its bar 1, at any clock rate
+static int fills;
+static void check_phrase(const char *what, int seqbar, int t) {
+  int x = 12, all = 4 * clocks_of(sig) * 8, end = all / 4;
+  int at = seqbar * end + (t - origin) % clocks_of(sig) * 8;
+  break_bar_note((int64_t)clock_in_bar_pulses * 96, 96, true);
+  if (rate == 24) x = 24; else if (rate == 6) x = 6;
+  // the loop's own ticks and bars, 4 of the sequencer's at half or double speed
+  int own = at * 12 / x, left = all * 12 / x - own;
+  bool fill = break_bar_fill(0), opening = break_bar_opening(0);
+  // a step longer than the last group counts too, when it is the bar's last
+  bool want = left <= last_group(sig) || left <= 96;
+  CHECK(fill == want, "%s: %d/%d rate %d bar %d, %d ticks left: fill %d", what,
+        sig.beats, sig.note, rate, seqbar, left, fill);
+  CHECK(opening == (own < break_bar_ticks()), "%s: %d/%d rate %d bar %d: opening %d",
+        what, sig.beats, sig.note, rate, seqbar, opening);
+  fills += fill;
+}
+
 // every signature and grouping WITCHLETS has (up to 2 whole notes)
 static const int notes[] = {1, 2, 3, 4, 6, 8};
 typedef void (*Visit)(Sig s, const int *parts, int n);
@@ -184,6 +242,7 @@ static void steady(Sig s, const int *parts, int n) {
       CHECK(steps_played - before <= 1, "%d/%d: CC 102 moved a loop in time",
             s.beats, s.note);
       if (half == 0 && down) check_down("steady", t);
+      if (steps_played > before && t < len * 8) check_phrase("steady", t / len % 4, t);
       plain += t % len % 12 == 0;
     }
     if (half == 0) CHECK(steps_played == plain, "%d/%d: %d steps, not %d", s.beats,
@@ -236,7 +295,9 @@ static void song(int lost_in, int late_in) {
     if (clocks_of(change ? next : sig) < 12) late = 0;
     if (late) doubt = 2;  // a lost clock is made good by the next downbeat
     bool section = random_integer_in_range(0, 5) == 0;
+    int before = steps_played;
     bool down = seq_clock(t, change ? &next : NULL, section, lose, late);
+    if (!lost_in && !late_in && steps_played > before) check_phrase("song", bar, t);
     if (!down || late) continue;
     if (doubt > 0 && --doubt > 0) continue;
     check_down("song", t);
@@ -328,6 +389,57 @@ static void amen_groups(Sig s, const int *parts, int n) {
   seen++;
 }
 
+// --- BREAK's regroup in the bar's own groups ---------------------------------
+static int figures, whole;
+static void regroup(Sig s, const int *parts, int n) {
+  module_reset();
+  module_cc(86, s.note), module_cc(87, s.bits), module_cc(85, s.beats);
+  int unit = s.note % 3 ? 96 : 768 / s.note, bar = clocks_of(s) * 8;
+  static int32_t starts[256];
+  sf->bpm_tempo = 170, smp.slice_num = 16, smp.slice_start = smp.slice_stop = starts;
+  for (int st = 48; st <= 192; st *= 2)
+    for (int room = 1; room <= 16; room++)
+      for (int times = 1; times <= 2; times++) {
+        smp.splice_trigger = (uint16_t)st;
+        break_rhythm.state = BREAK_RHYTHM_IDLE;
+        CHECK(BreakRhythm_begin(), "begin");
+        break_rhythm_max_slices = (uint8_t)room;
+        int32_t len = break_rhythm_groups(room * st, (uint8_t)times);
+        // the longest end of the figure that fits, by hand
+        int g = 0, tail = bar;
+        while (g < n && tail > 2 * room * st) tail -= parts[g++] * unit;
+        if (!break_bar_grouped || g > n - 2) {
+          CHECK(len == 0 && break_rhythm_nseg == 0, "%d/%d: a figure without room", s.beats, s.note);
+          continue;
+        }
+        int reps = g == 0 && times * bar <= 2 * room * st && times * n <= 24 ? times : 1;
+        int k = 0, at = 0;  // half ticks
+        for (int r = 0; r < reps; r++)
+          for (int i = g; i < n; i++) {
+            if (at) {
+              BreakRhythmSeg *x = &break_rhythm_seg[k++];
+              CHECK(x->t == at * 8 / 3 && x->p == 0, "%d/%d cell %d", s.beats, s.note, k);
+            }
+            at += parts[i] * unit;
+          }
+        CHECK(break_rhythm_seg[k].t == len && break_rhythm_seg[k].p == len &&
+              k + 1 == break_rhythm_nseg && len == at * 8 / 3, "%d/%d end", s.beats, s.note);
+        int slices = BreakRhythm_finish(BREAK_RHYTHM_REGROUP, len);
+        CHECK(slices <= room && slices * st * 2 >= at - 1, "%d slices of %d", slices, room);
+        CHECK(break_rhythm.n < BREAK_RHYTHM_EVENTS, "jumps full");
+        // every jump is a cell's start, a slice boundary, or the pattern itself
+        int in = 0;
+        for (int e = 0; e < break_rhythm.n; e++) {
+          BreakRhythmEvent *v = &break_rhythm.ev[e];
+          CHECK(v->at < slices * st, "a jump past the end");
+          if (v->pos == 0) in++;
+          if (v->at * 2 >= at) CHECK(abs(v->pos - v->at * 256 / st) <= 6, "%d/%d: the rest is not the pattern", s.beats, s.note);
+        }
+        CHECK(in == k, "%d/%d: %d cells start over, not %d", s.beats, s.note, in, k);
+        figures++, whole += g == 0;
+      }
+}
+
 int main(void) {
   int sigs = all_sigs(reads_back);
   printf("%d time signatures, %d groupings read back\n", sigs, seen);
@@ -389,5 +501,8 @@ int main(void) {
   seen = 0;
   all_sigs(amen_groups);
   printf("groups kept in BREAK, and in AMEN over %d groupings\n", seen);
+  printf("BREAK's phrase follows the sequencer's: %d fill steps\n", fills);
+  all_sigs(regroup);
+  printf("%d regroups, %d of the whole bar\n", figures, whole);
   return 0;
 }
