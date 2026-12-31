@@ -30,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -37,7 +38,7 @@ ROOT = HERE.parents[1]
 
 # host test suites that build fork code (test/<name>/run.py); every suite in
 # test/ must be listed here or in HOST_SKIP, so a new one is not forgotten
-HOST_SUITES = ["audio_source", "bank_metadata", "dsp_loops", "fatfs_seek",
+HOST_SUITES = ["audio_source", "bank_metadata", "dsp_loops", "fatfs_seek", "groove",
                "input_detection", "meter", "midi", "oneshot", "sample_cv", "seek_diagnostics",
                "set_index", "slice_mute", "slice_tunnel", "start_tempo", "startup_playback",
                "trigger_out"]
@@ -813,6 +814,21 @@ def main():
         for sid in CHECKS:
             if sid not in ids:
                 problems.append(f"{sid} has checks but no catalogue entry")
+
+    if not a.quick and not a.only:
+        # the host suites side by side; the checks below read the results
+        def warm(name):
+            try:
+                host_suite(root, name)
+            except (Fail, Skip):
+                pass  # reported by its check
+        try:
+            host_cc()
+            with ThreadPoolExecutor(os.cpu_count() or 1) as pool:
+                list(pool.map(warm, [s for s in HOST_SUITES
+                                     if (root / "test" / s / "run.py").exists()]))
+        except Skip:
+            pass
 
     results = []
     for sid in sorted(CHECKS):

@@ -1497,8 +1497,14 @@ void __not_in_flash_func(input_handling)() {
                   metadata_ready(sel_bank_cur)
                       ? banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]
                       : NULL;
+              // by the phrase (0.31.0): the last bar's first 16 1/16s
+              int8_t by_phrase = 0;
               for (uint8_t i = 0; i < 16; i++) {
-                switch (amen_si == NULL
+                if (by_phrase >= 0) by_phrase = Groove_show(i);
+                switch (by_phrase == 0   ? AMEN_TURING_SAME
+                        : by_phrase == 1 ? AMEN_TURING_NEAR
+                        : by_phrase == 2 ? AMEN_TURING_KICK
+                        : amen_si == NULL
                             ? AmenTuring_kind(i, 0)
                             : AmenTuring_show(i, amen_si->slice_num,
                                               amen_si->slice_type)) {

@@ -5,6 +5,47 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.31.0
+
+A test build on branch `test-musical-amen-break`, from 0.30.0. The owner
+picked "Both in one test build" on 31 December 2026 from the write-up
+"AMEN and BREAK by the phrase". Not merged until it has been heard on the
+module.
+
+- **Both knobs work on hits, not slices.** They read the sample's kick, snare
+  and other markers on a 1/16 grid, whatever the slices are (a loop cut in
+  half-bar slices could only change on beats 1 and 3 before), and each bar is
+  planned before it plays, in any time signature.
+- **AMEN builds a 4-bar phrase** from one short idea made of the loop's own
+  hits, and turning right adds whole moves: pick-ups in bars 2 and 4, the idea
+  in bar 2, a one-beat fill in bar 4, the idea's answer, bar 3 developed, then
+  in threes, a half-bar fill, and at the far right bar 1 too. Kick on the one,
+  and the backbeat snares stay except under the half-bar fill. Every pass of
+  the phrase is the same until a reroll or a mutation. A loop of one or two
+  bars becomes four.
+- **The attenuverter** still mutates: each change is one that can be heard at
+  the knob's position (another rhythm, not another slice of the same).
+- **BREAK's effects are notes in the gaps** between kicks and snares, with a
+  length and a pitch, mostly up to a beat long, most of them at the phrase's
+  turns. The kicks and snares AMEN plays are never covered. The runes choose
+  the effects as before; 9 is now a ghost snare, 7 plays the beat before
+  again, 8 lets another loop answer for half a bar, 12 swells backwards into a
+  hit, and 10 and 11 play the hit as a falling or rising tom.
+- **Fewer extreme repeats** (owner, 31 December 2026, on the sound example:
+  "too many extreme pitched beat repeats"). Repeats that change pitch (14)
+  only from 2 o'clock, one a bar at most even fully right; 1/64s only from
+  2 o'clock over the last 1/16 before a barline; no 1/128 buzz; never two
+  repeats one after the other.
+- **Falls back to 0.30.0's AMEN and BREAK** where a loop cannot be read this
+  way: no kick or no snare markers, slices of mixed length or off the 1/16
+  grid, one-shots, loops under half a bar or over 16 bars of 4/4, CV in the
+  AMEN jack, the sequencer, and bars that are not whole 1/16s. With both knobs
+  off, playback is exactly as before.
+- Code `lib/groove_plan.h` (plans), `lib/groove.h` (timer), `lib/groove_fx.h`
+  (main loop); model `dev/fork-sim/groove.py`, which runs the same C; host
+  test `test/groove`. RAM and CPU: `docs/fork/BUDGETS.md`.
+- The build scenarios run the host tests side by side (49 s, was 117 s).
+
 ## 0.30.0
 
 A test build on branch `test-fills-and-groups`: ideas 3 and 5 from the

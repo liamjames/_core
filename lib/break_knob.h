@@ -196,7 +196,13 @@ uint8_t break_skew(int32_t lo, int32_t hi) {
   return (uint8_t)(lo + (((uint32_t)(hi - lo + 1) * u * u) >> 16));
 }
 
+// set for one start by lib/groove.h's fills (0.31.0): the effect's length in
+// steps (0: its own), and its variation (255: its own)
+uint8_t break_fx_len = 0;
+uint8_t break_mod_force = 255;
+
 uint8_t break_mod_pick(uint8_t allowed) {
+  if (break_mod_force != 255) return break_mod_force;
   int32_t w[5] = {break_lerp(96, 32), 48, 48, break_lerp(24, 72),
                   break_lerp(16, 64)};
   int32_t total = 0;
@@ -708,7 +714,9 @@ void break_fx_toggle(uint8_t effect, bool on) {
     // clean downbeats (0.14.0): most effects end at the barline. The time
     // stretch, triplet repeat, slice tunnel and rhythmic edits time
     // themselves and are clipped where they start.
-    if (effect != 4 && effect != 5 && effect != 8 && effect != 9) {
+    if (break_fx_len > 0) {
+      break_fx_beat_activated[effect] = break_fx_len;
+    } else if (effect != 4 && effect != 5 && effect != 8 && effect != 9) {
       break_fx_beat_activated[effect] =
           break_bar_clip_at(break_fx_beat_activated[effect], 0,
                             break_fx_hides_hits(effect));
@@ -1121,6 +1129,8 @@ void break_fx_force_timestretch_off() {
 }
 #endif
 
+#include "groove_fx.h"  // AMEN and BREAK by the phrase (0.31.0)
+
 void break_fx_update() {
 #ifdef INCLUDE_ECTOCORE
   bool timestretch_only = grimoire_rune_is_timestretch_only();
@@ -1130,6 +1140,7 @@ void break_fx_update() {
     }
     break_fx_force_timestretch_off();
     grimoire_rune_timestretch_only_was_active = true;
+    groove_service(-1);  // AMEN goes on by the phrase (0.31.0)
     return;
   }
   if (grimoire_rune_timestretch_only_was_active) {
@@ -1147,6 +1158,18 @@ void break_fx_update() {
     } else {
       update_fx(FX_TIMESTRETCH);
     }
+  }
+#endif
+#ifdef INCLUDE_ECTOCORE
+  // by the phrase, if the loop and the meter fit (0.31.0). BREAK is off below
+  // about 9:30, as below.
+  if (groove_service(break_knob_set_point * break_knob_set_point / 1024 *
+                                     break_knob_set_point / 1024 < 15 ||
+                             debounce_file_change > 0
+                         ? -1
+                         : break_intensity())) {
+    beat_did_activate = false;
+    return;
   }
 #endif
   if (!beat_did_activate) {

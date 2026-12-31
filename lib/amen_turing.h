@@ -143,6 +143,8 @@ static AmenTuring amen_turing;
 volatile uint8_t amen_turing_level = 0;
 // expected mutations per pass of the loop, in hundredths (0..200)
 volatile uint8_t amen_turing_mutation = 0;
+// counts rerolls, for lib/groove.h (0.31.0)
+static uint8_t amen_turing_gen = 0;
 static int16_t amen_turing_knob_last = -1;
 static int32_t amen_turing_step_last = -1;
 
@@ -265,6 +267,7 @@ static inline uint8_t AmenTuring_thr(uint16_t i) {
 }
 
 void AmenTuring_reroll(void) {
+  amen_turing_gen++;
   AmenTuring *t = &amen_turing;
   uint16_t r = (uint16_t)random_integer_in_range(1, 65535);
   for (uint8_t b = 0; b < AMEN_TURING_BLOCKS; b++) {

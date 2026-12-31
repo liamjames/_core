@@ -33,7 +33,8 @@ static int16_t slice_tunnel_saved_beat, slice_tunnel_resume_beat = -1;
 static uint16_t slice_tunnel_original_slices;
 static volatile int16_t slice_tunnel_switch_slice = -1, slice_tunnel_return_beat = -1;
 static bool slice_tunnel_oneshot, slice_tunnel_hold, slice_tunnel_returning;
-static uint8_t slice_tunnel_left;
+static uint8_t slice_tunnel_left, slice_tunnel_answer;
+static bool groove_on;  // AMEN and BREAK by the phrase (0.31.0)
 static uint32_t rng_state = 1;
 static int32_t random_integer_in_range(int32_t lo, int32_t hi) {
   rng_state = rng_state * 1103515245u + 12345u;
@@ -167,6 +168,37 @@ int main(void) {
   sel_sample_cur = sel_sample_next = 0;do_random_jump = false;
   fil_current_change = false;slice_tunnel_state = SLICE_TUNNEL_ARMED;slice_tunnel_step(false);
   assert(!slice_tunnel_oneshot && do_random_jump && slice_tunnel_switch_slice == -1);
+  // the answer (0.31.0): another loop for a few slices, in the same place, and
+  // back on the slice the loop would be on
+  int answers = 0;
+  for (int forward = 0; forward < 2; ++forward)
+    for (int w = 1; w <= 8; ++w)
+      for (int arm = 1; arm < 20; ++arm) {
+        int d = forward ? 1 : -1, away = 0;
+        phase_forward = forward, groove_on = true, amen_turing_level = 1, do_random_jump = false;
+        sel_sample_cur = sel_sample_next = 0, fil_current_change = false, slice_tunnel_state = SLICE_TUNNEL_IDLE;
+        beat_current = ((-d) % N + N) % N;
+        for (int k = 0; k < 40; ++k) {
+          if (k == arm) slice_tunnel_state = SLICE_TUNNEL_ARMED, slice_tunnel_answer = (uint8_t)w;
+          slice_tunnel_step(false);
+          beat_current = ((beat_current + d) % N + N) % N;
+          if (slice_tunnel_resume_beat >= 0) beat_current = slice_tunnel_resume_beat;
+          int dry = ((k * d) % N + N) % N;
+          assert(beat_current == dry && !do_random_jump && slice_tunnel_answer == 0);
+          if (fil_current_change) {
+            assert(slice_tunnel_switch_slice == (sel_sample_next ? -1 : dry));  // AMEN's old map stays out
+            fil_current_change = false, sel_sample_cur = sel_sample_next;
+          }
+          assert((sel_sample_cur != 0) == (k >= arm && k < arm + w));
+          away += sel_sample_cur != 0;
+        }
+        assert(away == w);
+        answers++;
+      }
+  // one that cannot start leaves nothing behind for the next tunnel
+  slice_tunnel_state = SLICE_TUNNEL_ARMED, slice_tunnel_answer = 4;
+  assert(!slice_tunnel_step(true) && slice_tunnel_answer == 0);
+  printf("slice tunnel answers: %d passed\n", answers);
   printf("slice tunnel one-shots: %d timer runs (clocks, directions, Amen, windows) and edge cases passed\n", cases);
   return 0;
 }

@@ -1,0 +1,181 @@
+"""AMEN and BREAK by the phrase (0.31.0): runs lib/groove_plan.h itself on real
+or made-up loops, checks its rules and plays what the module would.
+
+  python3 dev/fork-sim/groove.py                       the checks, made-up loops
+  python3 dev/fork-sim/groove.py LOOP.wav ...          (LOOP.wav.info beside it)
+  python3 dev/fork-sim/groove.py --out DIR LOOP.wav    also sound files
+"""
+import ctypes, os, random, struct, subprocess, sys, tempfile, wave
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+REPEATS = {5, 7, 13, 14}
+NOTE, REV = 0x40, 0x80
+ALL = 0xFFFF
+
+
+def build():
+    so = Path(tempfile.mkdtemp()) / 'groove.so'
+    subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-O1', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function', '-fPIC', '-shared',
+                    '-I' + str(ROOT / 'lib'), str(ROOT / 'test/groove/host.c'), '-o', str(so)], check=True)
+    return ctypes.CDLL(str(so))
+
+
+C = build()
+arr = lambda x: (ctypes.c_int * max(1, len(x)))(*x)
+
+
+class Loop:
+    """kinds: 'K' 'S' 'o' '.' per 1/16 (made up), or a .wav.info file."""
+
+    def __init__(s, name, kinds=None, per=2, bpm=140, info=None):
+        s.name = name
+        if info:
+            d = Path(info).read_bytes()
+            size, fl, sp = struct.unpack('<IIH', d[:10]); n = d[10]
+            s.bpm, s.ch, s.st = fl & 511, (fl >> 15 & 1) + 1, sp & 32767
+            a = struct.unpack(f'<{n}i', d[11:11 + 4 * n]); z = struct.unpack(f'<{n}i', d[11 + 4 * n:11 + 8 * n]); p = 11 + 8 * n
+            types = list(d[p:p + n]); p += n; c = struct.unpack('<HHH', d[p:p + 6]); p += 6; m = struct.unpack(f'<{sum(c)}H', d[p:p + 2 * sum(c)])
+            s.x = None
+        else:
+            s.bpm, s.ch, s.st = bpm, 1, per * 48
+            f = 44100 * 15 / bpm; n = len(kinds) // per; size = int(len(kinds) * f) * 2
+            a = [int(i * per * f) * 2 for i in range(n)]; z = a[1:] + [size]
+            m = []; c = []
+            for k in 'KSo':
+                q = [int(i * f / 16 + .5) for i, x in enumerate(kinds) if x == k][:31]; m += q; c.append(len(q))
+            types = [{'K': 1, 'S': 2}.get(kinds[i * per], 0) for i in range(n)]
+        s.size, s.n, s.start = size, n, a
+        s.args = (size, s.st, n, s.ch, arr(a), arr(z), arr(types), arr(c), arr(m))
+
+    def use(s, meter=(4, 4, -1)):
+        s.len = C.g_load(*s.args); s.bar = C.g_meter(*meter)
+        s.kind = '.KSo'
+        s.kinds = ''.join(s.kind[C.g_kind(i)] for i in range(s.len)) if s.len else ''
+        s.bars = C.g_info(0) if s.bar else 0
+        return s.len > 0 and s.bar > 0
+
+    def amen(s, level, bar):
+        o = arr([0] * 64); C.g_amen(level, bar, o); return list(o[:s.bar])
+
+    def plan(s, src, nxt, role, depth, slots=ALL, tunnel=False, seed=1):
+        ev, fx = arr([0] * 240), arr([0] * 9)
+        n = C.g_bar(arr(src), nxt, role, depth, slots, int(tunnel), ctypes.c_uint(seed), ev, fx)
+        r = arr([0] * 48); k = C.g_runs(r)
+        s.runs = [tuple(r[4 * i:4 * i + 4]) for i in range(k)]
+        return [tuple(ev[5 * i:5 * i + 5]) for i in range(n)], [tuple(fx[3 * i:3 * i + 3]) for i in range(3) if fx[3 * i] >= 0]
+
+    def show(s, src):
+        k = ''.join(s.kinds[x] for x in src); return ' '.join(k[i:i + 4] for i in range(0, len(k), 4))
+
+
+AMEN = 'K.K.S..S.SK.S..S' 'K.K.S..S.SK.S..S' 'K.K.S..S.SK...S.' '.SK.S..S.SK...S.'.replace(' ', '')
+HALF = ('KoooooK.SoooooKo' 'KoooooooSooKooKo') * 4
+TWO = ('KoKoSooooKKoSooo' 'KoKoSooKoKooSoSo')
+SEVEN = ('KoooSoKoooKoSo' 'KoooSoKooKooSo') * 4
+LOOPS = [Loop('amen, 4 bars in 1/8s', AMEN), Loop('half time, 8 bars in half bars', HALF, 8), Loop('2 bars in 1/16s', TWO, 1), Loop('7/8, 8 bars in 1/8s', SEVEN)]
+METERS = [(4, 4, -1), (3, 4, -1), (5, 4, -1), (7, 8, -1), (7, 8, 1), (6, 8, -1), (9, 8, -1), (4, 4, 0b011), (11, 8, 0b010), (5, 8, -1), (7, 16, 1), (16, 4, -1), (12, 8, -1), (5, 4, 0b10)]
+
+
+def check(l, meter, rolls):
+    """The rules, over `rolls` rerolls: returns counts for the table."""
+    if not l.use(meter): return None
+    st = dict(changed={}, jumps={}, notes={}, slots={})
+    back = [p for p in range(32) if C.g_info(4) >> p & 1]
+    strong = lambda x: l.kinds[x % l.len] in 'KS'
+    bars = 8 if l.bars >= 8 else 4
+    for roll in range(rolls):
+        C.g_reroll(roll + 1)
+        own = [l.amen(0, b) for b in range(bars)]
+        for level in (9, 16, 22, 32):
+            src = [l.amen(level, b) for b in range(bars)]
+            assert src == [l.amen(level, b) for b in range(bars)], 'not the same twice'
+            for b in range(bars):
+                if l.kinds[own[b][0]] == 'K': assert l.kinds[src[b][0]] == 'K', (l.name, meter, level, b, 'lost the one')
+                for p in back:
+                    if level < 24 and l.kinds[own[b][p]] == 'S': assert l.kinds[src[b][p]] == 'S', (l.name, meter, level, b, p, 'lost the backbeat')
+            ch = sum(l.kinds[x].replace('o', '.') != l.kinds[y].replace('o', '.') for o, s in zip(own, src) for x, y in zip(o, s))
+            st['changed'][level] = st['changed'].get(level, 0) + ch / (bars * l.bar * rolls)
+            f = [x for s in src for x in s]
+            st['jumps'][level] = max(st['jumps'].get(level, 0), max(sum(f[b * l.bar + p] != (f[b * l.bar + p - 1] + 1) % l.len for p in range(1, l.bar)) for b in range(bars)))
+        src = [l.amen(16, b) for b in range(bars)] + [l.amen(16, 0)]
+        for depth in (0, 73, 146, 256):
+            for b in range(bars):
+                seed = roll * 1000 + b * 7 + depth
+                ev, fx = l.plan(src[b], src[b + 1][0], b % 4, depth, seed=seed)
+                assert ev == l.plan(src[b], src[b + 1][0], b % 4, depth, seed=seed)[0]
+                assert ev and ev[0][0] == 0 and len(ev) <= 48, 'events'; st['events'] = max(st.get('events', 0), len(ev))
+                assert all(x[0] < y[0] for x, y in zip(ev, ev[1:])), 'order'
+                last = None
+                for r in l.runs:
+                    st['notes'][depth] = st['notes'].get(depth, 0) + 1 / (rolls * bars); st['slots'][r[0]] = st['slots'].get(r[0], 0) + 1
+                    # a note never takes a kick's or a snare's place (a figure said again lands in a gap)
+                    assert not any(strong(src[b][p]) for p in range(r[1], r[2])) or (r[1] == l.bar - 1 and r[0] == 13), (l.name, meter, r, l.show(src[b]))
+                    assert not (r[0] in REPEATS and last in REPEATS and strong_gap(l, src[b], prev, r)), 'two repeats in a row'
+                    last, prev = r[0], r
+                assert sum(r[0] == 14 for r in l.runs) <= (depth >= 146), 'pitched rolls'
+                gaps = [y[0] - x[0] for x, y in zip(ev, ev[1:]) if x[3] & NOTE and y[3] & NOTE]
+                if depth < 146: assert all(g >= 16 for g in gaps), ('fast roll', depth, gaps)
+                assert all(g >= 12 for g in gaps), ('buzz', gaps)
+                # every kick and snare of the pattern is struck: at its time the sound comes from its own place, at full level
+                for p, s in enumerate(src[b]):
+                    if not strong(s): continue
+                    t = p * 48; e = [x for x in ev if x[0] <= t + 1][-1]
+                    want = l.start[0] + s * 48 * (l.size - l.start[0]) / (l.len * 48)
+                    at = e[1] + (t - e[0]) * (l.size - l.start[0]) / (l.len * 48)
+                    off = (at - want + l.size / 2) % l.size - l.size / 2
+                    ok = e[3] & 0x3F == 32 and not e[3] & NOTE and abs(off) < 400 * l.ch
+                    assert ok, (l.name, meter, 'hit not struck', b, p, e, off)
+    return st
+
+
+def strong_gap(l, src, a, b):
+    """no gap was left empty between two runs"""
+    p, n = a[2], 0
+    while p < b[1]:
+        if l.kinds[src[p]] not in 'KS': n += 1
+        p += 1
+    return n == 0
+
+
+# --- sound -------------------------------------------------------------------
+def render(l, wav, meter, level, depth, seed, slots=ALL):
+    import numpy as np
+    w = wave.open(str(wav)); x = np.frombuffer(w.readframes(w.getnframes()), '<i2').astype(float).reshape(-1, w.getnchannels())[:, 0] / 32768
+    body = l.size // (2 * l.ch); x = x[(len(x) - body) // 2:][:body]; tick = 44100 * 60 / l.bpm / 192
+    l.use(meter); C.g_reroll(seed); bars = 8 if l.bars >= 8 else 4; ev = []
+    for b in range(bars):
+        s = l.amen(level, b); e, fx = l.plan(s, l.amen(level, b + 1)[0], b % 4, depth, slots, False, seed * 100 + b); stop = [f for f in fx if f[0] == 15]
+        ev += [(b * l.bar * 48 + q[0], q[1] // (2 * l.ch), 2 ** ((q[2] - 48) / 24), (q[3] & 63) / 32, q[3] & REV, stop and stop[0][1] == q[0] and stop[0][2] - stop[0][1]) for q in e]
+    n = int(bars * l.bar * 48 * tick); y = np.zeros(n + 9000); pre = 480
+    for i, (t, ph, r, g, rev, stop) in enumerate(ev):
+        a = int(t * tick) - (pre if i else 0); z = int(ev[i + 1][0] * tick) - pre if i + 1 < len(ev) else n; L = z - a + 128
+        k = np.arange(L); pos = np.cumsum(np.maximum(0, 1 - k / (stop * tick))) if stop else k * r
+        p = ph + pre * r - pos if rev else ph - (pre * r if i else 0) + pos
+        j = np.floor(p).astype(int); f = p - j; v = np.ones(L); m = min(128, L // 2); v[:m] = np.linspace(0, 1, m); v[-m:] = np.linspace(1, 0, m)
+        y[a:a + L] += (x[j % body] * (1 - f) + x[(j + 1) % body] * f) * v * g
+    return y[:n]
+
+
+def save(path, parts):
+    import numpy as np
+    y = np.concatenate(parts); y /= max(1, np.abs(y).max() / .97)
+    with wave.open(str(path), 'w') as w: w.setparams((1, 2, 44100, 0, 'NONE', '')); w.writeframes((y * 32767).astype('<i2').tobytes())
+
+
+if __name__ == '__main__':
+    args = sys.argv[1:]; out = None
+    if '--out' in args: i = args.index('--out'); out = Path(args[i + 1]); del args[i:i + 2]; out.mkdir(parents=True, exist_ok=True)
+    loops = [(Loop(Path(a).stem, info=a + '.info'), a) for a in args] or [(l, None) for l in LOOPS]
+    print('changed: kick/snare rhythm against the bar AMEN starts from; jumps: most in a bar; notes: BREAK notes a bar\n')
+    for l, wav in loops:
+        for m in METERS:
+            r = check(l, m, 40 if m == (4, 4, -1) else 12)
+            name = f'{m[0]}/{m[1]}' + ('' if m[2] < 0 else f' grouping {m[2]:b}')
+            if r is None: print(f'{l.name}, {name}: left to the old AMEN and BREAK'); continue
+            print(f'{l.name}, {name}: changed ' + ' '.join(f'{v:.0%}' for v in r['changed'].values()) + ' | jumps ' + ' '.join(map(str, r['jumps'].values())) + ' | notes ' + ' '.join(f'{v:.1f}' for v in r['notes'].values()) + f" | events {r['events']}")
+        l.use(); C.g_reroll(3)
+        for level in (0, 9, 16, 22, 32): print(f'   AMEN {level:2}: ' + ' | '.join(l.show(l.amen(level, b)) for b in range(4)))
+        if out and wav:
+            for name, lv, dp in (('AMEN 12', 16, -1), ('AMEN 2', 22, -1), ('AMEN right', 32, -1), ('BREAK 10', 16, 0), ('BREAK 12', 16, 73), ('BREAK 2', 16, 146), ('BREAK right', 16, 256)):
+                save(out / f'{l.name} {name}.wav', [render(l, wav, (4, 4, -1), lv, dp, 3)])

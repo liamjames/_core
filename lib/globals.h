@@ -157,6 +157,7 @@ volatile int16_t slice_tunnel_switch_slice = -1;
 // for 1-2 slices of the loop, timed on the loop's grid, then rejoins.
 bool slice_tunnel_oneshot = false;     // the PLAYING target is a one-shot
 uint8_t slice_tunnel_left = 0;         // slices of the window still to go
+uint8_t slice_tunnel_answer = 0;       // steps to answer for (0.31.0), 0: one slice
 bool slice_tunnel_hold = false;        // this step is inside the window
 bool slice_tunnel_returning = false;   // this step rejoins the loop
 // the loop's step to land on, set by the audio core on the return switch
@@ -710,6 +711,13 @@ uint8_t ectocore_clock_selected_division = 2;
 WS2812 *ws2812;
 #endif
 
+#ifdef INCLUDE_ECTOCORE
+// 0.31.0: AMEN and BREAK by the phrase play the loop (lib/groove.h), and the
+// slice of the last step, for a stutter on it
+volatile bool groove_on = false;
+uint8_t groove_step_slice = 0;
+#endif
+
 uint8_t key_jump_debounce = 0;
 bool do_random_jump = false;
 bool jump_precedence = false;
@@ -756,6 +764,11 @@ bool do_update_phase_from_beat_current() {
     if (random_sequence_length > 0) {
       slice = random_sequence_arr[beat_current % random_sequence_length];
 #ifdef INCLUDE_ECTOCORE
+    } else if (groove_on) {
+      // by the phrase (0.31.0): a stutter repeats the slice it plays; in the
+      // slice tunnel and on the way back, the loop's own slices
+      if (retrig_beat_num > 0 || planned_retrig_beat_num > 0)
+        slice = groove_step_slice;
     } else if (amen_turing_level > 0) {
       // Amen knob: Turing loop of whole bars over the sample's slices. Each
       // pass may mutate it first, at the attenuverter's rate.
@@ -859,7 +872,7 @@ uint16_t slice_at_step(int32_t step) {
   int32_t slice = step;
   if (random_sequence_length > 0) {
     slice = random_sequence_arr[AmenTuring_wrap(step, random_sequence_length)];
-  } else if (amen_turing_level > 0) {
+  } else if (amen_turing_level > 0 && !groove_on) {
     slice = AmenTuring_slice(step, si->slice_num, si->slice_type);
   }
   return AmenTuring_wrap(slice, si->slice_num);

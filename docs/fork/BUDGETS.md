@@ -40,6 +40,19 @@ less heap (164,764 B), nearly all RAM code (`timer_step`,
 **0.30.0** (30 December 2026, test branch), fills by phrase and regroups in
 the bar's own groups: no change (heap 164,796 B), 2 B of state.
 
+**0.31.0** (31 December 2026, test branch), AMEN and BREAK by the phrase:
+2,580 B less heap (162,216 B): 1.8 KB of static data (three planned bars
+1,392 B, the hit map and AMEN's idea the rest) and some RAM code. The startup
+estimate (BS-02) still leaves about 10 KB with the full card.
+Core 0's worst path is `input_handling` at 3,332 B (+32), core 1's 1,940 B.
+Processor time on core 0, counted by running the Cortex-M0+ code in an
+emulator (1.6 cycles an instruction, 200 MHz, software division where the
+module has a hardware divider, so on the high side; not measured on the
+module): `Groove_tick` 7 us a tick, 19 us at most, 448 ticks a second at
+140 BPM; a bar's plan 0.15 ms, 0.5 ms at most, about once a bar; reading a
+sample's hits 0.3 ms; a new AMEN idea (new sample, new meter, reroll) 3 to
+12 ms, once, in the main loop. Nothing was added to core 1.
+
 ## Summary
 
 | Budget | Total | Used | Left | Limit to watch |

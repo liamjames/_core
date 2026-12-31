@@ -177,6 +177,35 @@ rerolls the variations. Turning right evolves it cleanly towards three things:
   repeats exactly.
 - **Not its job:** tone, momentary effects, anything that does not repeat.
 
+## AMEN and BREAK by the phrase (0.31.0, on test)
+
+On loops it can read, both knobs work on musical places instead of slices
+(`lib/groove_plan.h`, `lib/groove.h`, `lib/groove_fx.h`). The zones and
+principles above still hold; this is another way to reach them.
+
+- **The map.** The kick, snare and other markers of the sample, on a 1/16
+  grid, with how far each hit is from the grid. The bar comes from the time
+  signature and grouping: kick on the one, snare on the backbeat group.
+- **The plan.** The main loop plans each bar before it starts: a list of jumps
+  and effects with their ticks. The timer plays the list, each jump early
+  enough for the next audio block, so hits land without flams. The sequencer
+  counts on underneath, so when anything takes over (stutter, tunnel, sample
+  change, both knobs off) the loop is where it would have been.
+- **AMEN** picks one idea of 5 to 12 1/16s from the loop's own runs of hits:
+  a few hits with uneven gaps, close to the loop but not the same. The knob
+  adds whole moves in one order, so a position always means the same: pick-ups,
+  the idea in bar 2, the fill, the answer in bar 4, bar 3 developed, threes,
+  the big fill, bar 1. Bar 1 states the loop, so the changes have something to
+  answer. Kicks on the one and backbeat snares stay.
+- **BREAK** puts effects in the gaps after the last kick or snare before the
+  next one. More to the right means more notes, first at the end of bars 4 and
+  2, then elsewhere, and harder versions. A kick or snare AMEN plays is never
+  covered, except by a deliberate filter, crush or drive over a fill.
+- **Repeats are for fills.** Never two in a row; pitched ones and 1/64s only
+  from 2 o'clock, a pitched one at most once a bar.
+- **When it does not fit** (no kick or snare markers, mixed slices, slices off
+  the grid, a CV in AMEN) the two knobs work as in the sections above.
+
 ## Changing or adding an effect: checklist
 
 1. Which control's job does it serve, and in which zone? What are its mild

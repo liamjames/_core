@@ -50,6 +50,12 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 | – | Gate (TAP held + sample knob, `FX_TIGHTEN`) | Not a BREAK effect: a manual control | Cuts every slice short after a set time | Same | **Keep as is.** A deliberate manual effect; checked on hardware, it is not the cause of the choppiness at high BREAK settings |
 | – | OTT | Production layer | Tails and ghost notes lifted about 1 dB | Lifted about 5 dB, up to 18 dB in gaps | **Rebuilt in 0.11.0** as a two-band upward compressor that never turns a hit down. On by default since 0.11.1, after a listen on the module |
 
+**0.31.0 (on test)** plays these 16 slots as notes in the gaps between kicks
+and snares, planned a bar ahead (DESIGN.md, "AMEN and BREAK by the phrase").
+The table above still holds for loops it cannot read. Verdict: **on test.**
+Listen for: too few notes at 10 o'clock, too few or too tame fully right, and
+whether pitched repeats are now rare enough.
+
 ## AMEN knob
 
 | Aspect | Current behaviour | Verdict |
@@ -65,6 +71,7 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 | Downbeats change last | Yes (thresholds 12–32 on beats; since 0.17.0 by place in the bar, so in any meter) | **Keep** |
 | Odd meters (not 4/4) | 0.20.0's rebuild in groups of 2 and 3 was too repetitive (withdrawn in 0.20.1). Since 0.21.0, off fully left, each bar's first step plays a kick (the nearest kick slice); everything else as 0.17.0 | **New in 0.21.0.** Listen in 5/4 and 7/8 |
 | Groups of three (CC 87) | Since 0.29.0 group starts take the place of beats: they change last and swap only with each other. Kicks and snares are not placed by group | **New in 0.29.0.** Listen in 7/8 as 2+2+3 and 4/4 as 3+3+2 |
+| Phrases (0.31.0, on test) | One idea from the loop's own hits, stated in bar 2, answered in bar 4, developed in bar 3. In the model on two of the owner's loops the kick and snare rhythm changes 6-7, 12-13, 19 and 24-25 % at 10, 12, 2 and 5 o'clock. Replaces shuffles, kick insertion and jumps where the loop fits | **On test.** Listen for repetition: 0.20.0 was too repetitive |
 | CV plugged into Amen | Upstream CV start/stop behaviour | **Keep.** Separate mode, not part of the knob's philosophy |
 
 ## Known risks

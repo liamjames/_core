@@ -454,6 +454,23 @@ start odds on the downbeat, and effects end at the barline.
       slot 9, regroups in 2+2+3.
 - [ ] Owner's verdict on each: merge, retune or drop.
 
+## 0.31.0: AMEN and BREAK by the phrase (test branch)
+
+- [x] Owner's pick (31 December 2026): both knobs in one test build, on
+      `test-musical-amen-break`, from 0.30.0.
+- [x] AMEN: an idea from the loop's own hits, stated, answered and developed
+      over 4 bars (`lib/groove_plan.h`).
+- [x] BREAK: effects as notes in the gaps, by rune, with the owner's limits on
+      pitched and fast repeats.
+- [x] Model `dev/fork-sim/groove.py`, host test `test/groove`: every kick and
+      snare struck once, on time and whole, through restarts, stutters, tunnels,
+      sample changes and a drifting clock.
+- [ ] On the module: AMEN at 10, 12, 2 o'clock and right with BREAK off; then
+      BREAK alone; then both, in 4/4 and 7/8.
+- [ ] Owner's verdict: is it more musical than 0.30.0, is AMEN too repetitive
+      (as 0.20.0 was), is BREAK sparse enough at 10 and wild enough at 5
+      o'clock?
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock

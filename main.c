@@ -103,6 +103,8 @@ static bool slice_tunnel_step(bool stretching) {
   slice_tunnel_switch_slice = -1;
   slice_tunnel_hold = false;
   if (slice_tunnel_state == SLICE_TUNNEL_ARMED) {
+    const uint8_t answer = slice_tunnel_answer;
+    slice_tunnel_answer = 0;
     uint8_t bank = sel_bank_cur;
     if (stretching || fil_current_change || fil_current_change_force ||
         sel_bank_next != bank || bank_transition_busy() ||
@@ -143,7 +145,15 @@ static bool slice_tunnel_step(bool stretching) {
       sel_sample_next = target;
       fil_current_change = true;
     }
-    do_random_jump = true;  // land on a random slice
+    slice_tunnel_window = 1;
+    if (answer > 0) {
+      // the other loop answers for a few slices, in the same place (0.31.0,
+      // lib/groove.h): kick for kick when both loops are cut alike
+      slice_tunnel_window = answer;
+    } else {
+      do_random_jump = true;  // land on a random slice
+    }
+    slice_tunnel_left = slice_tunnel_window;
     slice_tunnel_state = SLICE_TUNNEL_PLAYING;
     return true;
   }
@@ -178,6 +188,11 @@ static bool slice_tunnel_step(bool stretching) {
     return true;
   }
   if (slice_tunnel_state == SLICE_TUNNEL_PLAYING) {
+    if (slice_tunnel_left > 1 && sel_bank_next == slice_tunnel_bank &&
+        sel_sample_next == slice_tunnel_target) {
+      slice_tunnel_left--;  // plays on, slice by slice (0.31.0)
+      return true;
+    }
     slice_tunnel_state = SLICE_TUNNEL_IDLE;
     // Only undo our own selection: a bank/sample change made meanwhile wins.
     if (sel_bank_next != slice_tunnel_bank ||
@@ -192,7 +207,8 @@ static bool slice_tunnel_step(bool stretching) {
     // the one before the tunnel), in units of the sample still playing; the
     // audio worker rescales it when the original reopens.
     int32_t total = slice_tunnel_original_slices;
-    int32_t resume = slice_tunnel_saved_beat + (phase_forward ? 2 : -2);
+    int32_t resume = slice_tunnel_saved_beat +
+                     (phase_forward ? 1 : -1) * (slice_tunnel_window + 1);
     resume = ((resume % total) + total) % total;
     // The audio worker lands the switch back on this slice of the original
     // (its Amen loop step, if the Amen knob is on), so the hit is exact.
@@ -200,7 +216,7 @@ static bool slice_tunnel_step(bool stretching) {
       SampleInfo *orig =
           banks[slice_tunnel_bank]->sample[slice_tunnel_original].snd[FILEZERO];
       int32_t s = resume;
-      if (orig != NULL && random_sequence_length == 0 &&
+      if (orig != NULL && random_sequence_length == 0 && !groove_on &&
           amen_turing_level > 0 && orig->slice_num > 0) {
         s = AmenTuring_slice(resume, orig->slice_num, orig->slice_type);
       }
@@ -227,7 +243,7 @@ static void slice_tunnel_land(void) {
       banks[slice_tunnel_bank]->sample[slice_tunnel_original].snd[FILEZERO];
   if (o == NULL || o->slice_num == 0 || beat_current < 0) return;
   int32_t s = beat_current % o->slice_num;
-  if (random_sequence_length == 0 && amen_turing_level > 0) {
+  if (random_sequence_length == 0 && amen_turing_level > 0 && !groove_on) {
     s = AmenTuring_slice(beat_current, o->slice_num, o->slice_type);
   }
   slice_tunnel_switch_slice = (int16_t)s;
@@ -431,6 +447,8 @@ bool __not_in_flash_func(timer_step)() {
     TripletRepeat_clock(tripletrepeat, (int32_t)fx_clock_pos, sf->bpm_tempo);
     break_stretch_tick(sample_info, variable_splicing);
   }
+  // a hit played backwards by BREAK leaves the pattern going forwards (0.31.0)
+  const bool step_forward = phase_forward || groove.back;
   // Under an external clock, slices change on the clock pulses (below), so
   // the slice tunnel steps there rather than on the timer's own slice grid.
   const bool tunnel_on_clock = clock_in_do && !variable_splicing;
@@ -790,8 +808,14 @@ bool __not_in_flash_func(timer_step)() {
 
              // Let granular stretching advance without beat retriggering.
              && !realtime_stretch_is_active()) {
-    retrig_vol = 1.0;
-    retrig_pitch = PITCH_VAL_MID;
+#ifdef INCLUDE_ECTOCORE
+    // (a BREAK note has its own level and pitch, lib/groove.h)
+    if (!groove_on)
+#endif
+    {
+      retrig_vol = 1.0;
+      retrig_pitch = PITCH_VAL_MID;
+    }
     retrig_pitch_change = 0;
     // reset filter
     if (retrig_filter_original > 0) {
@@ -919,7 +943,7 @@ bool __not_in_flash_func(timer_step)() {
 #ifdef INCLUDE_ECTOCORE
           // in the loop's own length (whole bars with the Amen knob, 0.17.0)
           beat_current = beat_total % ecto_loop_steps(sample_info);
-          if (!phase_forward) {
+          if (!step_forward) {
             beat_current = ecto_loop_steps(sample_info) - beat_current;
           }
 #else
@@ -938,12 +962,12 @@ bool __not_in_flash_func(timer_step)() {
         } else {
 #ifdef INCLUDE_ECTOCORE
           // in the loop's own length (whole bars with the Amen knob, 0.17.0)
-          if (beat_current == 0 && !phase_forward) {
+          if (beat_current == 0 && !step_forward) {
             beat_current =
                 ecto_loop_steps(sample_info) - (variable_splicing ? 1 : 0);
           } else {
-            beat_current += (phase_forward * 2 - 1);
-            if (phase_forward && beat_current >= ecto_loop_steps(sample_info))
+            beat_current += (step_forward * 2 - 1);
+            if (step_forward && beat_current >= ecto_loop_steps(sample_info))
               beat_current = 0;
           }
           if (beat_current < 0) {
@@ -971,7 +995,7 @@ bool __not_in_flash_func(timer_step)() {
             // would be had it kept going
             int32_t n = ecto_loop_steps(sample_info);
             if (n > 0) {
-              int32_t b = beat_current + (phase_forward ? 1 : -1) *
+              int32_t b = beat_current + (step_forward ? 1 : -1) *
                                              (int32_t)break_stretch_skipped;
               beat_current = ((b % n) + n) % n;
             }
@@ -1049,7 +1073,14 @@ bool __not_in_flash_func(timer_step)() {
             !sf->fx_active[FX_SCRATCH]) {
           // printf("[main] beat_current: %d, beat_total: %d\n", beat_current,
           //        beat_total);
+#ifdef INCLUDE_ECTOCORE
+          // AMEN and BREAK by the phrase have already played what starts
+          // here (0.31.0, lib/groove.h), or leave the slice to the sequencer
+          bool stepped = Groove_step(sample_info, transport_restarted_this_step) ||
+                         do_update_phase_from_beat_current();
+#else
           bool stepped = do_update_phase_from_beat_current();
+#endif
           if (stepped && variable_reset)
             variable_splice_reset = VARIABLE_SPLICE_RESET_NONE;
 #ifdef INCLUDE_ECTOCORE
@@ -1110,6 +1141,10 @@ bool __not_in_flash_func(timer_step)() {
       }
     }
   }
+#ifdef INCLUDE_ECTOCORE
+  // the jumps between and on the steps (0.31.0)
+  Groove_tick();
+#endif
   // update lfos
   lfo_pan_val += lfo_pan_step;
   if (lfo_pan_val > Q16_16_2PI) {
