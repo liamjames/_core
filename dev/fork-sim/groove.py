@@ -4,6 +4,9 @@ or made-up loops, checks its rules and plays what the module would.
   python3 dev/fork-sim/groove.py                       the checks, made-up loops
   python3 dev/fork-sim/groove.py LOOP.wav ...          (LOOP.wav.info beside it)
   python3 dev/fork-sim/groove.py --out DIR LOOP.wav    also sound files
+  python3 dev/fork-sim/groove.py --bpm 200 --slices 8,16,32 ...
+      sound files at that tempo (the pitch follows, as on the module), and the
+      loop as if it had been saved with slices of that many 1/16s
 """
 import ctypes, os, random, struct, subprocess, sys, tempfile, wave
 from pathlib import Path
@@ -47,6 +50,12 @@ class Loop:
             types = [{'K': 1, 'S': 2}.get(kinds[i * per], 0) for i in range(n)]
         s.size, s.n, s.start = size, n, a
         s.args = (size, s.st, n, s.ch, arr(a), arr(z), arr(types), arr(c), arr(m))
+
+    def cut(s, sixteenths):
+        """The same loop saved with slices this long (they must join up)."""
+        k = sixteenths * 48 / s.st; a = s.args; assert k >= 1 and k == int(k) and s.n % k == 0, 'only longer slices, and whole ones'
+        k = int(k); s.n //= k; s.st *= k; s.start = s.start[::k]
+        s.args = (s.size, s.st, s.n, s.ch, arr(s.start), arr(list(a[5])[k - 1::k]), arr(list(a[6])[::k]), a[7], a[8]); return s
 
     def use(s, meter=(4, 4, -1)):
         s.len = C.g_load(*s.args); s.bar = C.g_meter(*meter)
@@ -98,7 +107,8 @@ def check(l, meter, rolls):
             for b in range(bars):
                 if l.kinds[own[b][0]] == 'K': assert l.kinds[src[b][0]] == 'K', (l.name, meter, level, b, 'lost the one')
                 for p in back:
-                    if level < 24 and l.kinds[own[b][p]] == 'S': assert l.kinds[src[b][p]] == 'S', (l.name, meter, level, b, p, 'lost the backbeat')
+                    # a slice longer than the bar changes place by its first hit only, so a snare inside it can move
+                    if level < 24 and u <= l.bar and l.kinds[own[b][p]] == 'S': assert l.kinds[src[b][p]] == 'S', (l.name, meter, level, b, p, 'lost the backbeat')
             ch = sum(l.kinds[x].replace('o', '.') != l.kinds[y].replace('o', '.') for o, s in zip(own, src) for x, y in zip(o, s))
             st['changed'][level] = st['changed'].get(level, 0) + ch / (bars * l.bar * rolls)
             f = [x for s in src for x in s]
@@ -144,18 +154,18 @@ def strong_gap(l, src, a, b):
 
 
 # --- sound -------------------------------------------------------------------
-def render(l, wav, meter, level, depth, seed, slots=ALL):
+def render(l, wav, meter, level, depth, seed, slots=ALL, bpm=0):
     import numpy as np
     w = wave.open(str(wav)); x = np.frombuffer(w.readframes(w.getnframes()), '<i2').astype(float).reshape(-1, w.getnchannels())[:, 0] / 32768
-    body = l.size // (2 * l.ch); x = x[(len(x) - body) // 2:][:body]; tick = 44100 * 60 / l.bpm / 192
+    body = l.size // (2 * l.ch); x = x[(len(x) - body) // 2:][:body]; bpm = bpm or l.bpm; tick = 44100 * 60 / bpm / 192; fast = bpm / l.bpm
     l.use(meter); C.g_reroll(seed); bars = 8 if l.bars >= 8 else 4; ev = []
     for b in range(bars):
         s = l.amen(level, b); e, fx = l.plan(s, l.amen(level, b + 1)[0], b % 4, depth, slots, False, seed * 100 + b); stop = [f for f in fx if f[0] == 15]
-        ev += [(b * l.bar * 48 + q[0], q[1] // (2 * l.ch), 2 ** ((q[2] - 48) / 24), (q[3] & 63) / 32, q[3] & REV, stop and stop[0][1] == q[0] and stop[0][2] - stop[0][1]) for q in e]
+        ev += [(b * l.bar * 48 + q[0], q[1] // (2 * l.ch), fast * 2 ** ((q[2] - 48) / 24), (q[3] & 63) / 32, q[3] & REV, stop and stop[0][1] == q[0] and stop[0][2] - stop[0][1]) for q in e]
     n = int(bars * l.bar * 48 * tick); y = np.zeros(n + 9000); pre = 480
     for i, (t, ph, r, g, rev, stop) in enumerate(ev):
         a = int(t * tick) - (pre if i else 0); z = int(ev[i + 1][0] * tick) - pre if i + 1 < len(ev) else n; L = z - a + 128
-        k = np.arange(L); pos = np.cumsum(np.maximum(0, 1 - k / (stop * tick))) if stop else k * r
+        k = np.arange(L); pos = np.cumsum(np.maximum(0, 1 - k / (stop * tick))) * fast if stop else k * r
         p = ph + pre * r - pos if rev else ph - (pre * r if i else 0) + pos
         j = np.floor(p).astype(int); f = p - j; v = np.ones(L); m = min(128, L // 2); v[:m] = np.linspace(0, 1, m); v[-m:] = np.linspace(1, 0, m)
         y[a:a + L] += (x[j % body] * (1 - f) + x[(j + 1) % body] * f) * v * g
@@ -169,9 +179,12 @@ def save(path, parts):
 
 
 if __name__ == '__main__':
-    args = sys.argv[1:]; out = None
+    args = sys.argv[1:]; out = None; bpm = 0; cuts = [0]
+    if '--bpm' in args: i = args.index('--bpm'); bpm = int(args[i + 1]); del args[i:i + 2]
+    if '--slices' in args: i = args.index('--slices'); cuts = [int(c) for c in args[i + 1].split(',')]; del args[i:i + 2]
     if '--out' in args: i = args.index('--out'); out = Path(args[i + 1]); del args[i:i + 2]; out.mkdir(parents=True, exist_ok=True)
-    loops = [(Loop(Path(a).stem, info=a + '.info'), a) for a in args] or [(l, None) for l in LOOPS]
+    one = lambda a, c: Loop(Path(a).stem + (f' slices {c}' if c else ''), info=a + '.info')
+    loops = [(one(a, c).cut(c) if c else one(a, c), a) for a in args for c in cuts] or [(l, None) for l in LOOPS]
     print('changed: kick/snare rhythm against the bar AMEN starts from; jumps: most in a bar; notes: BREAK notes a bar\n')
     for l, wav in loops:
         for m in METERS:
@@ -183,4 +196,4 @@ if __name__ == '__main__':
         for level in (0, 9, 16, 22, 32): print(f'   AMEN {level:2}: ' + ' | '.join(l.show(l.amen(level, b)) for b in range(4)))
         if out and wav:
             for name, lv, dp in (('AMEN 12', 16, -1), ('AMEN 2', 22, -1), ('AMEN right', 32, -1), ('BREAK 10', 0, 0), ('BREAK 12', 0, 73), ('BREAK 2', 0, 146), ('BREAK right', 0, 256)):
-                save(out / f'{l.name} {name}.wav', [render(l, wav, (4, 4, -1), lv, dp, 3)])
+                save(out / f'{l.name} {name}.wav', [render(l, wav, (4, 4, -1), lv, dp, 3, bpm=bpm)])
