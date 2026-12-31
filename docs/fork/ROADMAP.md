@@ -465,6 +465,8 @@ start odds on the downbeat, and effects end at the barline.
 - [x] Model `dev/fork-sim/groove.py`, host test `test/groove`: every kick and
       snare struck once, on time and whole, through restarts, stutters, tunnels,
       sample changes and a drifting clock.
+- [x] 0.31.1: AMEN moves whole slices only (owner: 0.31.0 was too messy at
+      200 BPM; BS-28).
 - [ ] On the module: AMEN at 10, 12, 2 o'clock and right with BREAK off; then
       BREAK alone; then both, in 4/4 and 7/8.
 - [ ] Owner's verdict: is it more musical than 0.30.0, is AMEN too repetitive

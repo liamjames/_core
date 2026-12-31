@@ -84,11 +84,13 @@ static bool do_update_phase_from_beat_current(void) {
   phase_publish_at((uint16_t)(beat_current % si->slice_num), si->slice_start[beat_current % si->slice_num]);
   return true;
 }
+static int tape;
+#define Envelope2_reset(...) (tape = 0)
 #include "groove.h"
 
 // the effects: which are on
 static bool on[16];
-static int tape, toggles[16];
+static int toggles[16];
 static uint8_t break_fx_len, break_mod_force = 255, break_fx_beat_activated[16];
 static void break_fx_toggle(uint8_t e, bool o) {
   on[e] = o, toggles[e] += o;
@@ -100,7 +102,6 @@ static void break_fx_clear_queued_effects(void) {}
 static void break_sweep_request(int16_t a, uint16_t b, int8_t c, bool d) { (void)a, (void)b, (void)c, (void)d; }
 static uint8_t break_tape_param(float s) { (void)s; return 0; }
 static void update_fx(int e) { if (e == FX_TAPE_STOP) tape = sf->fx_active[e], toggles[15]++; }
-#define Envelope2_reset(...) (tape = 0)
 #include "groove_fx.h"
 
 // --- the loops ---------------------------------------------------------------
@@ -224,7 +225,7 @@ static void run(int ticks) {
 }
 static void reset(bool clocked) {
   memset(&groove, 0, sizeof groove);
-  groove.bank = 255, groove.stretch_to = -1, groove.tone = groove.hold = 255, groove.changed = groove.pulse = -1;
+  groove.bank = 255, groove.stretch_to = groove.stop_to = -1, groove.tone = groove.hold = 255, groove.changed = groove.pulse = -1;
   for (int i = 0; i < 3; i++) groove_plans[i].bar = -1;
   groove_on = false, clock_in_do = clocked, clock_in_bar_pulses = -1, bpm_timer_counter = -1, restart_ = true;
   now_f = block_f = play = 0, nhits = 0, tick_n = 0, retrig_vol = 1, retrig_pitch = PITCH_VAL_MID, phase_forward = true;
@@ -279,7 +280,7 @@ int main(int argc, char **argv) {
   for (int i = 0; i < 16; i++) for (int r = 0; r < 7; r++) grimoire_rune_effect[r][i] = r == 0 ? i != 8 : r == 1 ? i == 8 : r == 2 ? i == 4 || i == 15 : i % 6 == r - 3 && i != 8;
   for (int l = 0; l < 4; l++)
     if (only < 0 || l == only)
-    for (int bpm = 90; bpm <= 174; bpm += 42)
+    for (int bpm = 90; bpm <= 200; bpm += 55)
       for (int clocked = 0; clocked < 2; clocked++)
         for (int g = 0; g < 8; g++) {
           make(0, l & 1 ? AMEN : HALF, loops[l].per, bpm);

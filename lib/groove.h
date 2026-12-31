@@ -43,12 +43,13 @@ typedef struct {
   bool back;              // and it plays backwards
   int32_t last_phase, last_t;  // the last jump, to know where playback is
   volatile int32_t stretch_to;  // where a held note ends, or -1
+  volatile int32_t stop_to;     // where a tape stop ends, or -1
   // main loop: the effects that are on (255: none)
   uint8_t tone, hold;
   int32_t tone_step;
 } Groove;
 
-static Groove groove = {.bank = 255, .stretch_to = -1, .tone = 255,
+static Groove groove = {.bank = 255, .stretch_to = -1, .stop_to = -1, .tone = 255,
                         .hold = 255, .changed = -1, .pulse = -1};
 static GroovePlan groove_plans[3] = {{.bar = -1}, {.bar = -1}, {.bar = -1}};
 static int16_t groove_depth[3];
@@ -244,6 +245,12 @@ bool Groove_step(const SampleInfo *si, bool restart) {
   return true;
 }
 
+static void groove_tape_off(void) {
+  groove.stop_to = -1;
+  sf->fx_active[FX_TAPE_STOP] = false;
+  Envelope2_reset(envelope_pitch, BLOCKS_PER_SECOND, 1.0, 1.0, 0.02);
+}
+
 // Timer, every tick, after the sequencer.
 void Groove_tick(void) {
   if (!groove_on) {
@@ -264,6 +271,9 @@ void Groove_tick(void) {
     sf->fx_active[FX_TIMESTRETCH] = false;
     break_stretch_done = true;
   }
+  // a tape stop lets go a block before the hit it runs into, even when the
+  // main loop is busy
+  if (groove.stop_to >= 0 && t >= groove.stop_to - lead) groove_tape_off();
   int32_t x = t + lead;
   // never past the next pulse
   if (clock_in_do && x > (groove.pulse + 1) * 96) x = (groove.pulse + 1) * 96;

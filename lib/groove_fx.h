@@ -33,8 +33,7 @@ static void groove_hold(uint8_t slot, int32_t end, int32_t ticks) {
     break_fx_beat_activated[4] = 0;
     groove.stretch_to = -1;
   } else if (groove.hold == 15) {
-    sf->fx_active[FX_TAPE_STOP] = false;
-    Envelope2_reset(envelope_pitch, BLOCKS_PER_SECOND, 1.0, 1.0, 0.02);
+    if (groove.stop_to >= 0) groove_tape_off();
   }
   groove.hold = slot;
   if (slot == 4) {
@@ -51,6 +50,7 @@ static void groove_hold(uint8_t slot, int32_t end, int32_t ticks) {
     sf->fx_param[FX_TAPE_STOP][0] = break_tape_param(s);
     sf->fx_active[FX_TAPE_STOP] = true;
     update_fx(FX_TAPE_STOP);
+    groove.stop_to = end;
   }
 }
 
@@ -136,7 +136,7 @@ static bool groove_service(int32_t depth) {
       break_fx_modulate(tone);
     }
   }
-  if (hold == 4 && groove.hold == 4) {
+  if (hold == groove.hold && (hold == 4 || hold == 15)) {
     // (the timer has let it go already, or will)
   } else if (hold != groove.hold) {
     // too late to begin: leave it out

@@ -53,6 +53,8 @@ module): `Groove_tick` 7 us a tick, 19 us at most, 448 ticks a second at
 sample's hits 0.3 ms; a new AMEN idea (new sample, new meter, reroll) 3 to
 12 ms, once, in the main loop. Nothing was added to core 1.
 
+**0.31.1** (31 December 2026): 84 B less heap (162,132 B).
+
 ## Summary
 
 | Budget | Total | Used | Left | Limit to watch |

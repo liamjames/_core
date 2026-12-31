@@ -1,15 +1,20 @@
 // AMEN and BREAK by the phrase (Ectocore fork, 0.31.0, a test). See
 // docs/fork/DESIGN.md, "AMEN and BREAK by the phrase".
 //
-// This file decides what a bar plays; lib/groove.h plays it. Both knobs work
-// on the loop's drum hits, on a grid of 1/16 notes, not on its slices: the
-// hits are the kick, snare and other markers the upload tool writes, so a
-// loop cut into half bars can be rearranged as finely as one cut into 1/16s.
-// Everything heard is decided a bar ahead, for its place in a 4-bar phrase.
+// This file decides what a bar plays; lib/groove.h plays it. Both knobs read
+// the loop's drum hits on a grid of 1/16 notes: the kick, snare and other
+// markers the upload tool writes. Everything heard is decided a bar ahead, for
+// its place in a 4-bar phrase.
 //
 // AMEN is a table: for every 1/16 of the bar, the 1/16 of the loop that plays.
+//   - Its smallest piece is a slice (groove_map.unit): it only jumps to a
+//     slice's start, from a slice's end or the barline. How finely a loop is
+//     cut is the owner's choice: large slices keep a fast loop clean (0.31.1,
+//     BS-28).
 //   - An idea is 5 to 12 1/16s cut from the loop in runs of 2 to 5 that each
-//     start on a kick or a snare. GROOVE_TRIES are tried and the best kept:
+//     start on a kick or a snare (in larger slices: as near as they come).
+//     With fewer than four slices a bar it is a whole bar, each slice in its
+//     place (groove_big). GROOVE_TRIES are tried and the best kept:
 //     not too near the loop nor too far, uneven gaps, about the loop's own
 //     syncopation, a snare in it, leading into the next strong hit.
 //   - The idea answers in bar 2, comes back changed in bars 3 and 4, and bar 4
@@ -112,6 +117,8 @@ static struct {
   int8_t off[GROOVE_LOOP_MAX];        // how far its hit is from the grid, ticks
   uint16_t len;                       // 1/16s in the loop, 0: not usable
   uint16_t st;                        // ticks per slice
+  uint8_t unit;                       // 1/16s per slice (1 if shorter): AMEN's
+  uint16_t cuts;                      // smallest piece, and how many there are
   int32_t bpt;                        // bytes per tick, Q8
   int32_t bpf;                        // bytes per frame
   const SampleInfo *si;
@@ -219,6 +226,9 @@ static bool GroovePlan_map(const SampleInfo *si) {
   if (size <= 0) return false;
   groove_map.st = (uint16_t)st;
   groove_map.len = (uint16_t)len;
+  // (a slice of 256 1/16s is a loop of one slice: nothing to move)
+  groove_map.unit = (uint8_t)(st < GROOVE_16TH ? 1 : st / GROOVE_16TH > 255 ? 255 : st / GROOVE_16TH);
+  groove_map.cuts = (uint16_t)(len / groove_map.unit);
   groove_map.bpf = 2 * (si->num_channels + 1);
   groove_map.bpt = (int32_t)((int64_t)size * 256 / ticks);
   for (uint16_t i = 0; i < GROOVE_LOOP_MAX / 4; i++) groove_map.kind[i] = 0;
@@ -295,11 +305,12 @@ static uint8_t groove_part(uint8_t num) {
   return at;
 }
 
-// the hit of `kind` nearest 1/16 `s`, looking back first, or -1
+// the slice that starts on `kind` nearest 1/16 `s` (a slice's start), looking
+// back first, or -1
 static int32_t groove_near(uint32_t s, uint8_t kind) {
   uint16_t n = groove_map.len;
   s %= n;
-  for (uint16_t d = 0; d <= n / 2; d++) {
+  for (uint16_t d = 0; d <= n / 2; d += groove_map.unit) {
     uint16_t a = (uint16_t)((s + n - d) % n), b = (uint16_t)((s + d) % n);
     if (groove_kind(a) == kind) return a;
     if (groove_kind(b) == kind) return b;
@@ -307,11 +318,16 @@ static int32_t groove_near(uint32_t s, uint8_t kind) {
   return -1;
 }
 
-// Bar `b` of the loop as AMEN starts from it.
+// Bar `b` of the loop as AMEN starts from it. Every bar starts with a slice,
+// or (slices longer than a bar) goes on with one.
 static void groove_own(uint16_t b, uint16_t *out) {
   uint16_t n = groove_map.len;
+  uint8_t u = groove_map.unit;
   uint16_t from = (uint16_t)((b % groove_map.bars) *
-                             (groove_map.native ? groove_map.bar : 16));
+                             (groove_map.native ? groove_map.bar
+                              : u > 16         ? u
+                                               : 16));
+  if (!groove_map.native) from -= from % u;
   for (uint8_t p = 0; p < groove_map.bar; p++) out[p] = (from + p) % n;
   if (groove_map.native) return;
   // a loop made in another meter: its accents move to this bar's
@@ -319,9 +335,11 @@ static void groove_own(uint16_t b, uint16_t *out) {
     if (g > 0 && !groove_map.grouped) break;
     uint8_t a = groove_map.at[g], z = groove_map.at[g + 1];
     uint8_t want = g == groove_map.backbeat ? GROOVE_SNARE : GROOVE_KICK;
-    if (groove_kind(out[a]) == want) continue;
+    if (a % u != 0 || groove_kind(out[a]) == want) continue;
     int32_t s = groove_near(out[a], want);
     if (s < 0) continue;
+    if (z % u != 0) z = (uint8_t)(z + u - z % u);  // whole slices
+    if (z > groove_map.bar) z = groove_map.bar;
     for (uint8_t p = a; p < z; p++) out[p] = (uint16_t)((s + p - a) % n);
   }
 }
@@ -347,8 +365,10 @@ static bool GroovePlan_meter(uint16_t *out) {
   // WITCHLETS: the last of three groups, else the second (every second one)
   groove_map.backbeat = groups == 3 ? 2 : groups > 1 ? 1 : 255;
   groove_map.bar = (uint8_t)n;
-  groove_map.native = groove_map.len % n == 0 || groove_map.len < 16;
-  uint16_t bars = groove_map.len / (groove_map.native ? n : 16);
+  uint8_t u = groove_map.unit;
+  groove_map.native = (groove_map.len % n == 0 || groove_map.len < 16) &&
+                      (n % u == 0 || u % n == 0);
+  uint16_t bars = groove_map.len / (groove_map.native ? n : u > 16 ? u : 16);
   groove_map.bars = (uint8_t)(bars < 1 ? 1 : bars);
   groove_map.half = groove_part(8);
   groove_map.last = groove_part(12);
@@ -388,13 +408,37 @@ static int32_t groove_sync(const uint8_t *kinds) {
 }
 
 // a random 1/16 of the loop that holds a kick or a snare (or `kind`)
-static uint8_t groove_pick(uint8_t kind) {
-  uint16_t n = groove_map.len, s = (uint16_t)groove_rand(n);
+static uint8_t groove_pick_of(uint8_t kind, uint8_t u) {
+  uint16_t n = groove_map.len / u, s = (uint16_t)groove_rand(n);
   for (uint16_t d = 0; d < n; d++, s = (uint16_t)((s + 1) % n)) {
-    uint8_t k = groove_kind(s);
+    uint8_t k = groove_kind(s * u);
     if (kind == 0 ? (k == GROOVE_KICK || k == GROOVE_SNARE) : k == kind) break;
   }
   return (uint8_t)s;
+}
+static uint8_t groove_pick(uint8_t kind) { return groove_pick_of(kind, 1); }
+// a random slice that starts on one
+static uint8_t groove_pick_cut(uint8_t kind) {
+  return groove_pick_of(kind, groove_map.unit);
+}
+
+// Ideas are rows of slices; which 1/16 place `i` of one plays:
+static inline uint16_t groove_in(const uint8_t *q, uint8_t i) {
+  uint8_t u = groove_map.unit;
+  return (uint16_t)((q[i / u] * u + i % u) % groove_map.len);
+}
+// does slice `c` start on a kick or a snare?
+static inline bool groove_cut_strong(uint8_t c) {
+  return groove_strong((uint32_t)c * groove_map.unit);
+}
+// Fewer than four slices a bar: an idea is then a whole bar, slice for slice,
+// and each slice keeps its place in the bar.
+static inline bool groove_big(void) {
+  return groove_map.unit > 1 && groove_map.unit * 4 > groove_map.bar;
+}
+
+static uint8_t groove_row(void) {  // the idea in slices
+  return (uint8_t)((groove_idea.len + groove_map.unit - 1) / groove_map.unit);
 }
 
 static void groove_make_idea(uint16_t *own) {
@@ -413,18 +457,31 @@ static void groove_make_idea(uint16_t *own) {
   int32_t want = own_sync / bars * 154 / 256 + 77;  // (base: bar 1 now)
   int32_t top = INT32_MIN;
   // if nothing passes: the loop from its first kick
+  uint8_t u = groove_map.unit, slots = (uint8_t)((bar + u - 1) / u);
   int32_t first = groove_near(0, GROOVE_KICK);
+  if (first < 0) first = 0;
   groove_idea.len = bar > 8 ? 8 : (uint8_t)(bar - 1);
   for (uint8_t i = 0; i < GROOVE_IDEA_MAX; i++)
-    groove_idea.q[0][i] = (uint8_t)((first + i) % groove_map.len);
+    groove_idea.q[0][i] = (uint8_t)((first / u + i) % groove_map.cuts);
   for (uint16_t t = 0; t < GROOVE_TRIES; t++) {
     uint8_t len = lens[groove_rand(6)], src[GROOVE_IDEA_MAX], k = 0, cuts = 0;
     if (len > bar - 1) len = bar - 1;
-    while (k < len) {
-      uint8_t a = groove_pick(k == 0 ? GROOVE_KICK : 0);
-      uint8_t m = runs[groove_rand(5)];
-      for (uint8_t i = 0; i < m && k < len; i++)
-        src[k++] = (uint8_t)((a + i) % groove_map.len);
+    uint8_t row = len;  // in slices
+    if (u > 1) {
+      row = (uint8_t)((len + u / 2) / u);
+      if (row < 2) row = 2;
+      if (row > slots - 1) row = slots - 1;
+      if (groove_big()) row = slots;
+      len = row * u > bar ? bar : (uint8_t)(row * u);
+    }
+    while (k < row) {
+      uint8_t want = k == 0 ? GROOVE_KICK : 0, m = 1;
+      if (k > 0 && groove_big()) want = base[k * u];
+      uint8_t a = groove_pick_cut(want);
+      if (u == 1 || !groove_big()) m = runs[groove_rand(5)] / u;
+      if (m < 1) m = 1;
+      for (uint8_t i = 0; i < m && k < row; i++)
+        src[k++] = (uint8_t)((a + i) % groove_map.cuts);
       cuts++;
     }
     uint8_t hits = 0, snares = 0, same = 0, ones = 0, wrong = 0, far = 0;
@@ -432,7 +489,7 @@ static void groove_make_idea(uint16_t *own) {
     uint8_t gap0 = 0;
     bool varied = false;
     for (uint8_t i = 0; i < n; i++) {
-      c[i] = i < len ? groove_kind(src[i]) : base[i];
+      c[i] = i < len ? groove_kind(groove_in(src, i)) : base[i];
       if (i >= len) continue;
       if (c[i] != base[i]) far++;
       if (c[i] != GROOVE_KICK && c[i] != GROOVE_SNARE) continue;
@@ -451,21 +508,43 @@ static void groove_make_idea(uint16_t *own) {
       }
       prev = (int8_t)i;
     }
-    if (hits < 3 || hits * 100 > len * 62 || snares == 0) continue;
+    int32_t bad = 0;
+    if (hits < 3 || hits * 100 > len * 62 || snares == 0) {
+      if (u == 1) continue;
+      bad = 1024;  // large slices leave less to choose from: take the best
+    }
+    if (u > 1) {
+      // a slice that would lose the kick on the one or a backbeat snare is
+      // not played there; one that plays there anyway is no change
+      for (uint8_t i = 0; i < len; i++)
+        if ((i == 0 ? base[0] == GROOVE_KICK
+                    : i < 32 && (groove_map.back >> i & 1)) &&
+            c[i] != (i == 0 ? GROOVE_KICK : GROOVE_SNARE))
+          bad += 300;
+      for (uint8_t i = 0; i < row; i++)
+        for (uint8_t b = 1; b < 4; b += 2)
+          if (groove_map.native && u <= bar) {
+            uint16_t at = (uint16_t)((b % groove_map.bars * bar / u + i) * u);
+            bool as = true;
+            for (uint8_t j = 0; j < u && as; j++)
+              as = groove_kind(at + j) == groove_kind((uint32_t)src[i] * u + j);
+            if (as) bad += groove_big() ? 1000 : 200;
+          }
+    }
     int32_t away = far * 256 / len - 108;
     int32_t sync = groove_sync(c) - want;
     if (away < 0) away = -away;
     if (sync < 0) sync = -sync;
     int32_t score = (varied ? 179 : 0) - away * 410 / 256 - sync * 3 / 2 -
                     same * 77 - (cuts - 2) * 64 - wrong * 102 -
-                    (ones > 1 ? 102 : 0) + (int32_t)groove_rand(128);
+                    (ones > 1 ? 102 : 0) + (int32_t)groove_rand(128) - bad;
     bool lead = c[len - 1] == GROOVE_KICK || c[len - 1] == GROOVE_SNARE;
     if (lead && (base[len] == GROOVE_KICK || base[len] == GROOVE_SNARE))
       score += 90;
     if (score <= top) continue;
     top = score;
     groove_idea.len = len;
-    for (uint8_t i = 0; i < len; i++) groove_idea.q[0][i] = src[i];
+    for (uint8_t i = 0; i < row; i++) groove_idea.q[0][i] = src[i];
   }
 }
 
@@ -473,51 +552,64 @@ static void groove_make_idea(uint16_t *own) {
 // end, the last hit moves to the other drum, or it comes late. `any`: not
 // always the last hit, and always another rhythm.
 static void groove_develop(const uint8_t *q, uint8_t *w, bool any) {
-  uint8_t len = groove_idea.len;
-  uint16_t n = groove_map.len;
+  uint8_t len = groove_row(), u = groove_map.unit;
+  uint16_t n = groove_map.cuts;
   for (uint8_t tries = 0; tries < 20; tries++) {
     uint8_t hit = 0, count = 0;
     for (uint8_t i = 0; i < len; i++) {
       w[i] = q[i];
-      if (i > 0 && groove_strong(q[i])) hit = i, count++;
+      if (i > 0 && groove_cut_strong(q[i])) hit = i, count++;
+    }
+    if (groove_big()) {
+      // another slice of the same kind in one place, its snares where they are
+      uint8_t j = (uint8_t)groove_rand(len);
+      w[j] = groove_pick_cut(groove_kind((uint32_t)q[j] * u));
+      bool ok = w[j] != q[j];
+      for (uint8_t i = 0; i < u && j * u + i < 32; i++)
+        if ((groove_map.back >> (j * u + i) & 1) &&
+            groove_kind((uint32_t)q[j] * u + i) == GROOVE_SNARE &&
+            groove_kind((uint32_t)w[j] * u + i) != GROOVE_SNARE)
+          ok = false;
+      if (ok) return;
+      continue;
     }
     if (any && count > 1)
       for (uint8_t k = (uint8_t)groove_rand(count); k > 0; k--)
         do hit--;
-        while (!groove_strong(q[hit]));
+        while (!groove_cut_strong(q[hit]));
     switch (groove_rand(4)) {
       case 0:
         if (count < 3) continue;
-        for (uint8_t i = hit; i < len && (i == hit || !groove_strong(q[i])); i++)
+        for (uint8_t i = hit; i < len && (i == hit || !groove_cut_strong(q[i])); i++)
           w[i] = (uint8_t)((w[i - 1] + 1) % n);
         break;
       case 1:
-        w[len - 1] = groove_pick(GROOVE_KICK);
+        w[len - 1] = groove_pick_cut(GROOVE_KICK);
         break;
       case 2: {
         if (!hit) continue;
-        uint8_t a = groove_pick(groove_kind(q[hit]) == GROOVE_KICK
-                                    ? GROOVE_SNARE
-                                    : GROOVE_KICK);
-        for (uint8_t i = hit; i < len && (i == hit || !groove_strong(q[i])); i++)
+        uint8_t a = groove_pick_cut(groove_kind((uint32_t)q[hit] * u) == GROOVE_KICK
+                                        ? GROOVE_SNARE
+                                        : GROOVE_KICK);
+        for (uint8_t i = hit; i < len && (i == hit || !groove_cut_strong(q[i])); i++)
           w[i] = (uint8_t)((a + i - hit) % n);
         break;
       }
       default:
         if (!hit || hit + 1 >= len) continue;
-        if (groove_strong(q[hit + 1])) continue;
+        if (groove_cut_strong(q[hit + 1])) continue;
         w[hit] = (uint8_t)((q[hit - 1] + 1) % n);
-        if (groove_strong(w[hit])) w[hit] = q[hit - 1];
+        if (groove_cut_strong(w[hit])) w[hit] = q[hit - 1];
         w[hit + 1] = q[hit];
         break;
     }
     uint8_t hits = 0;
     bool same = true;
     for (uint8_t i = 0; i < len; i++) {
-      hits += groove_strong(w[i]);
-      same &= any ? groove_kind(w[i]) == groove_kind(q[i]) : w[i] == q[i];
+      hits += groove_cut_strong(w[i]);
+      same &= any && u == 1 ? groove_kind(w[i]) == groove_kind(q[i]) : w[i] == q[i];
     }
-    if (!same && hits >= 2) return;
+    if (!same && (hits >= 2 || u > 1)) return;
   }
   for (uint8_t i = 0; i < len; i++) w[i] = q[i];
 }
@@ -542,12 +634,18 @@ static void GroovePlan_reroll(uint32_t seed, uint16_t *own) {
       if (groove_strong(own[p])) busy[p >> 5] |= 1u << (p & 31);
   }
   groove_idea.pick_at[0] = groove_idea.pick_at[1] = 255;
-  for (uint8_t i = 0; i < 6 && k < 2; i++) {
+  uint8_t u = groove_map.unit;
+  for (uint8_t i = 0; i < 6 && k < 2 && !groove_big(); i++) {
     uint8_t p = place[i];
-    if (p == 0 || p >= bar || (busy[p >> 5] >> (p & 31) & 1)) continue;
-    if (k && groove_idea.pick_at[0] == p) continue;
+    if (p >= bar) continue;
+    p -= p % u;  // the slice it is in, if that has no kick or snare
+    if (p == 0 || (k && groove_idea.pick_at[0] == p)) continue;
+    bool free = true;
+    for (uint8_t j = p; j < p + u && j < bar; j++)
+      if (busy[j >> 5] >> (j & 31) & 1) free = false;
+    if (!free) continue;
     groove_idea.pick_at[k] = p;
-    groove_idea.pick_src[k++] = groove_pick(GROOVE_KICK);
+    groove_idea.pick_src[k++] = groove_pick_cut(GROOVE_KICK);
   }
 }
 
@@ -557,11 +655,41 @@ static bool groove_held(uint8_t p, const uint16_t *own) {
                 : k == GROOVE_SNARE && p < 32 && (groove_map.back >> p & 1);
 }
 
+// Slice `c` at place `p` of the bar, whole (or to the barline). With `own`, not
+// if a kick or snare that stays would be lost: false, and the loop plays on.
+static bool groove_put(uint16_t *cur, const uint16_t *own, uint8_t c, uint8_t p) {
+  uint8_t u = groove_map.unit, z = groove_map.bar - p < u ? groove_map.bar - p : u;
+  uint16_t s = (uint16_t)(c * u), n = groove_map.len;
+  for (uint8_t i = 0; own != NULL && i < z; i++)
+    if (groove_held(p + i, own) && groove_kind(s + i) != groove_kind(own[p + i]))
+      return false;
+  for (uint8_t i = 0; i < z; i++) cur[p + i] = (uint16_t)((s + i) % n);
+  return true;
+}
+
+// As groove_lay, for a loop of larger slices: `len` 1/16s of the row `q` from
+// place `at` to `to`, slice by slice.
+static void groove_lay_cuts(uint16_t *cur, const uint16_t *own, const uint8_t *q,
+                            uint8_t len, uint8_t at, uint8_t to) {
+  uint8_t u = groove_map.unit, row = groove_row();
+  if (at % u) at -= at % u;
+  if (to < groove_map.bar) to -= to % u;
+  for (uint8_t p = at, j = groove_big() ? at / u : 0; p < to; p += u, j++) {
+    if (j >= row || (!groove_big() && p - at >= len)) break;
+    if (!groove_put(cur, own, q[j], p))
+      for (uint8_t i = p; i < p + u && i < groove_map.bar; i++) cur[i] = own[i];
+  }
+}
+
 // Lay `len` 1/16s of `q` over `cur` from place `at` to `to`. Anchors stay and
 // ring until the idea's next hit; after the idea the loop comes back at its
 // next hit or 1/8.
 static void groove_lay(uint16_t *cur, const uint16_t *own, const uint8_t *q,
                        uint8_t len, uint8_t at, uint8_t to) {
+  if (groove_map.unit > 1) {
+    groove_lay_cuts(cur, own, q, len, at, to);
+    return;
+  }
   bool ring = false;
   for (uint8_t p = at; p < to; p++) {
     uint8_t j = p - at;
@@ -588,11 +716,26 @@ static void groove_lay(uint16_t *cur, const uint16_t *own, const uint8_t *q,
 // that get shorter towards the one. A backbeat snare stays (`own` given).
 static void groove_fill(uint16_t *cur, const uint16_t *own, const uint8_t *q,
                         uint8_t at) {
-  uint8_t from[2] = {0, 0}, k = 0;
-  for (uint8_t i = 0; i < groove_idea.len && k < 2; i++)
-    if (groove_strong(q[i])) from[k++] = q[i];
+  uint8_t from[2] = {0, 0}, k = 0, u = groove_map.unit;
+  for (uint8_t i = 0; i < groove_row() && k < 2; i++)
+    if (groove_cut_strong(q[i])) from[k++] = q[i];
   if (k == 0) from[0] = q[0];
   if (k < 2) from[1] = from[0];
+  if (u > 1) {
+    // the same with whole slices
+    at -= at % u;
+    if (at == 0 || (own != NULL && groove_big())) return;
+    uint8_t len = groove_map.bar - at, size = len >= 8 && u < 4 ? 4 / u : 1;
+    for (uint8_t i = 0, p = at; p < groove_map.bar; i++) {
+      for (uint8_t j = 0; j < size && p < groove_map.bar; j++, p += u) {
+        uint8_t c = (uint8_t)((from[i & 1] + j) % groove_map.cuts);
+        if (!groove_put(cur, own, c, p) && !groove_put(cur, own, from[~i & 1], p))
+          for (uint8_t x = p; x < p + u && x < groove_map.bar; x++) cur[x] = own[x];
+      }
+      if (groove_map.bar - p <= len / 2) size = 1;
+    }
+    return;
+  }
   uint8_t len = groove_map.bar - at, left = len, size = len >= 8 ? 4 : 2;
   for (uint8_t i = 0, p = at; left > 0; i++) {
     uint8_t z = size < left ? size : left;
@@ -614,11 +757,32 @@ static void GroovePlan_amen(uint8_t level, uint8_t role, bool second,
   uint8_t half = groove_map.half, last = groove_map.last;
   for (uint8_t p = 0; p < bar; p++) cur[p] = own[p];
   if (level == 0) return;
+  uint8_t u = groove_map.unit;
+  if (u > bar) {
+    // slices longer than a bar: every fourth changes places with another, then
+    // every second, then all but the first of four, then all
+    uint16_t n = groove_map.cuts;
+    if (n < 4) return;
+    uint16_t by = (uint16_t)(2 * (1 + q[0] % (n / 2 - 1)));
+    for (uint8_t p = 0; p < bar; p++) {
+      uint16_t c = own[p] / u, to = (uint16_t)((c + by) % n);
+      bool on = level >= GROOVE_L_FIRST     ? true
+                : level >= GROOVE_L_DEVELOP ? c % 4 != 0
+                : level >= GROOVE_L_IDEA    ? c % 2 == 1
+                                            : c % 4 == 3;
+      if (on && level >= GROOVE_L_PICKUP &&
+          groove_kind((uint32_t)c * u) == groove_kind((uint32_t)to * u))
+        cur[p] = (uint16_t)(to * u + own[p] % u);
+    }
+    return;
+  }
   if (role == 0) {
     if (level >= GROOVE_L_FIRST)
       groove_lay(cur, own, q, len < 8 ? len : 8, 0, bar);
   } else if (role == 2) {
-    if (level >= GROOVE_L_THREES) {
+    if (level >= GROOVE_L_THREES && u > 1 && last / u >= 4 && groove_row() > 2) {
+      for (uint8_t p = 0; p + u <= last; p += u) groove_put(cur, own, q[p / u % 3], p);
+    } else if (level >= GROOVE_L_THREES && u == 1) {
       uint8_t z[GROOVE_BAR_MAX];
       for (uint8_t i = 0; i < last; i++) z[i] = q[i % 3];
       groove_lay(cur, own, z, last, 0, last);
@@ -627,18 +791,25 @@ static void GroovePlan_amen(uint8_t level, uint8_t role, bool second,
     }
   } else {
     if (level < (role == 1 ? GROOVE_L_IDEA : GROOVE_L_FILL)) {
+      if (groove_big()) {
+        // no room for a pick-up: the bar's last slice changes instead
+        if (level >= (role == 3 ? GROOVE_L_PICKUP : GROOVE_L_PICKUP2))
+          groove_lay(cur, own, role == 3 ? d : q, len, bar - 1, bar);
+        return;
+      }
       for (uint8_t k = 0; k < 2; k++) {
         uint8_t p = groove_idea.pick_at[k];
-        if (p < bar && level >= (k ? GROOVE_L_PICKUP2 : GROOVE_L_PICKUP) &&
-            !groove_strong(own[p]))
-          cur[p] = groove_idea.pick_src[k];
+        if (p >= bar || level < (k ? GROOVE_L_PICKUP2 : GROOVE_L_PICKUP)) continue;
+        bool free = true;
+        for (uint8_t j = p; j < p + u && j < bar; j++) free &= !groove_strong(own[j]);
+        if (free) groove_put(cur, NULL, groove_idea.pick_src[k], p);
       }
       return;
     }
     groove_lay(cur, own, q, len, 0, role == 3 && level < GROOVE_L_ANSWER ? last : bar);
     if (role == 1) {
       if (level >= GROOVE_L_ECHO)
-        groove_lay(cur, own, q, len < 6 ? len : 6, half, bar);
+        groove_lay(cur, own, groove_big() ? d : q, len < 6 ? len : 6, half, bar);
     } else {
       if (level >= GROOVE_L_ANSWER)
         groove_lay(cur, own, d, len < 8 ? len : 8, half, bar);
@@ -655,7 +826,9 @@ static uint32_t groove_heard(uint8_t level, uint16_t *own, uint16_t *cur) {
     groove_own(b, own);
     GroovePlan_amen(level, b & 3, b > 3, own, cur);
     for (uint8_t p = 0; p < groove_map.bar; p++)
-      h = h * 31 + (groove_strong(cur[p]) ? groove_kind(cur[p]) : 0);
+      h = h * 31 + (groove_map.unit > 1       ? cur[p]
+                    : groove_strong(cur[p]) ? groove_kind(cur[p])
+                                            : 0);
   }
   return h;
 }
@@ -668,12 +841,12 @@ static void GroovePlan_mutate(uint8_t level, uint16_t *own, uint16_t *cur) {
   for (uint8_t tries = 0; tries < 6; tries++) {
     if (level < GROOVE_L_IDEA) {  // (another kick: the rhythm is the same)
       uint8_t k = level >= GROOVE_L_PICKUP2 ? (uint8_t)groove_rand(2) : 0;
-      groove_idea.pick_src[k] = groove_pick(GROOVE_KICK);
-      return;
+      groove_idea.pick_src[k] = groove_pick_cut(GROOVE_KICK);
+      if (!groove_big()) return;
     }
     uint8_t was[GROOVE_IDEA_MAX];
     uint8_t second = groove_map.bars >= 8 ? (uint8_t)groove_rand(2) : 0;
-    uint8_t *w = level >= GROOVE_L_ANSWER && groove_rand(3) == 0
+    uint8_t *w = (level >= GROOVE_L_ANSWER || groove_big()) && groove_rand(3) == 0
                      ? groove_idea.d[second]
                      : groove_idea.q[second];
     for (uint8_t i = 0; i < GROOVE_IDEA_MAX; i++) was[i] = w[i];
@@ -930,7 +1103,7 @@ static void GroovePlan_bar(GroovePlan *pl, const uint16_t *src, uint16_t next,
       // clock. It falls just before the hit that comes and the one that
       // would have come, whichever is marked earlier.
       uint16_t was = p ? (uint16_t)((src[p - 1] + 1) % n) : s;
-      uint32_t beat = groove_map.st > 192 ? groove_map.st / GROOVE_16TH : 4;
+      uint8_t u = groove_map.unit, beat = u >= 4 ? u : (uint8_t)(4 / u * u);
       if (back || s != was || (p % beat == 0 && groove_kind(s))) {
         int32_t o = groove_offset(s), x = groove_offset(was);
         if (x < o) o = x;

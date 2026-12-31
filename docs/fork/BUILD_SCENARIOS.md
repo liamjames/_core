@@ -50,6 +50,7 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 | H5 | Send CC 18 (Amen) and CC 85 = 5 from the Performer: both act. | BS-07 |
 | H6 | Trig out into a drum or envelope, MODE on kick. With AMEN and BREAK fully left every kick triggers; then turn AMEN up, then BREAK: the triggers stay with the kicks you hear, also in repeats: none while a repeat has no kick in it. | BS-23, BS-24 |
 | H7 | WITCHLETS 0.9 RC2 with `timesig_cc`, `timesig_note_cc`, `timesig_group_cc` and `bar_cc` in `CONFIG.INI`, into the MIDI jack. Play 7/8 (2+2+3), BREAK and then AMEN at 2 o'clock, against its kick or metronome: beat 1 stays on beat 1. Change to 4/4 and back while playing: the loop starts over on the new beat 1. In 4/4 it sounds as before. | BS-25, BS-26, BS-27 |
+| H8 | A loop of large slices (half a bar) at 200 BPM, BREAK off: turn AMEN to 12, 2 o'clock and right. The pieces stay as long as the slices: no chopped hits. | BS-28 |
 
 ## Scenarios
 
@@ -330,6 +331,20 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
   (`break_bar_short()`, `break_bar_clip_timed()`).
 - **Checks:** src, all three use them; host, `test/meter`; hw H7.
 
+### BS-28 0.31.0: AMEN cut loops inside their slices
+
+- **Found:** the owner on the module, 31 December 2026: "AMEN is too messy at
+  200bpm; loop slices have been kept deliberately large to avoid this".
+- **Cause:** AMEN by the phrase moved single 1/16s, wherever a kick or a snare
+  was marked, whatever the slices were. At 200 BPM a 1/16 is 75 ms, so a loop
+  of half-bar slices (600 ms) was chopped into pieces an eighth as long. The
+  design had taken the large slices for a limit to get round, not a choice.
+- **Fix:** 0.31.1, a slice is AMEN's smallest piece: it only jumps to a slice's
+  start, from a slice's end or the barline.
+- **Checks:** host, `test/groove/whole_slices.c` (slices of a 1/16 to two bars,
+  six time signatures, every AMEN level); the same rule in the model
+  `dev/fork-sim/groove.py`; hw H8.
+
 ## Proof
 
 Each check was run on a checkout of the build it was written for
@@ -359,6 +374,7 @@ and passes on 0.26.0 (`570388c`):
 | BS-25 | 0.28.1 `9626883` | src and host fail (no `test/meter` there) |
 | BS-26 | 0.28.1 `9626883` | src fails |
 | BS-27 | 0.29.0 `e535799` | src fails |
+| BS-28 | 0.31.0 `89e9966` | host fails |
 
 BS-11 and BS-13 are process checks (a fresh build, the PR checks into
 `main`); the CI run itself is their test.

@@ -179,7 +179,7 @@ rerolls the variations. Turning right evolves it cleanly towards three things:
 
 ## AMEN and BREAK by the phrase (0.31.0, on test)
 
-On loops it can read, both knobs work on musical places instead of slices
+On loops it can read, both knobs work by musical places in the phrase
 (`lib/groove_plan.h`, `lib/groove.h`, `lib/groove_fx.h`). The zones and
 principles above still hold; this is another way to reach them.
 
@@ -197,6 +197,9 @@ principles above still hold; this is another way to reach them.
   the idea in bar 2, the fill, the answer in bar 4, bar 3 developed, threes,
   the big fill, bar 1. Bar 1 states the loop, so the changes have something to
   answer. Kicks on the one and backbeat snares stay.
+- **A slice is AMEN's smallest piece** (0.31.1). The loop's maker chooses it:
+  large slices keep a fast loop clean, small ones give AMEN more to say. It
+  never cuts inside one.
 - **BREAK** puts effects in the gaps after the last kick or snare before the
   next one. More to the right means more notes, first at the end of bars 4 and
   2, then elsewhere, and harder versions. A kick or snare AMEN plays is never

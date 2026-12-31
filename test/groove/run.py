@@ -16,6 +16,10 @@ with tempfile.TemporaryDirectory() as directory:
                     "-fno-sanitize-recover=all", "-Ilib", "test/groove/test_groove.c", "-o", exe, "-lm"], cwd=root, check=True)
     jobs = [subprocess.Popen([exe, str(loop)], cwd=root) for loop in range(4)]
     jobs.append(subprocess.Popen([sys.executable, "dev/fork-sim/groove.py"], cwd=root, stdout=subprocess.DEVNULL))
+    slices = str(Path(directory) / "slices")
+    subprocess.run([os.environ.get("CC", "cc"), "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+                    "-fsanitize=address,undefined", "-Ilib", "test/groove/whole_slices.c", "-o", slices], cwd=root, check=True)
+    jobs.append(subprocess.Popen([slices], cwd=root))
     codes = [j.wait(timeout=300) for j in jobs]
 if any(codes):
     sys.exit("groove: failed")

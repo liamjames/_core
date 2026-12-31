@@ -5,6 +5,19 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.31.1
+
+- **Fix: AMEN plays whole slices** (owner, on the module, 31 December 2026:
+  "AMEN is too messy at 200bpm; loop slices have been kept deliberately large
+  to avoid this"). 0.31.0 cut the loop at any kick or snare, down to 1/16s,
+  whatever its slices were. Now a slice is the smallest piece AMEN moves
+  (BS-28). The 4-bar phrase stays: the idea, its answer, the fill and the rest
+  are built of slices, so how much AMEN changes depends on how finely the loop
+  is cut. With half-bar slices each half bar comes from another bar, and the
+  half-bar fill plays a kick half in place of the snare half.
+- A tape stop (15) now lets go on the timer, so the hit after it plays even
+  when the main loop is busy.
+
 ## 0.31.0
 
 A test build on branch `test-musical-amen-break`, from 0.30.0. The owner

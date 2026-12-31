@@ -73,7 +73,8 @@ AMEN = 'K.K.S..S.SK.S..S' 'K.K.S..S.SK.S..S' 'K.K.S..S.SK...S.' '.SK.S..S.SK...S
 HALF = ('KoooooK.SoooooKo' 'KoooooooSooKooKo') * 4
 TWO = ('KoKoSooooKKoSooo' 'KoKoSooKoKooSoSo')
 SEVEN = ('KoooSoKoooKoSo' 'KoooSoKooKooSo') * 4
-LOOPS = [Loop('amen, 4 bars in 1/8s', AMEN), Loop('half time, 8 bars in half bars', HALF, 8), Loop('2 bars in 1/16s', TWO, 1), Loop('7/8, 8 bars in 1/8s', SEVEN)]
+KS = 'K..oS.o.' 'K.K.S..o' 'KoooSooo' 'K..KS.K.' 'K...S.oo' 'KoK.S.K.' 'K..oS..S' 'K.KoSoS.'
+LOOPS = [Loop('8 bars in 1/4s', KS * 2, 4), Loop('8 bars in bars', KS * 2, 16), Loop('8 bars in 2 bars', KS * 2, 32), Loop('6/8 in 3/8s', 'K.o.o.S.o.K.' 'K...o.S..oo.' 'K.K.o.S.o.o.' 'K.o.K.S.oSo.', 6), Loop('amen, 4 bars in 1/8s', AMEN), Loop('half time, 8 bars in half bars', HALF, 8), Loop('2 bars in 1/16s', TWO, 1), Loop('7/8, 8 bars in 1/8s', SEVEN)]
 METERS = [(4, 4, -1), (3, 4, -1), (5, 4, -1), (7, 8, -1), (7, 8, 1), (6, 8, -1), (9, 8, -1), (4, 4, 0b011), (11, 8, 0b010), (5, 8, -1), (7, 16, 1), (16, 4, -1), (12, 8, -1), (5, 4, 0b10)]
 
 
@@ -90,6 +91,10 @@ def check(l, meter, rolls):
         for level in (9, 16, 22, 32):
             src = [l.amen(level, b) for b in range(bars)]
             assert src == [l.amen(level, b) for b in range(bars)], 'not the same twice'
+            u = max(1, l.st // 48); row = [x for s in src for x in s]
+            for i, x in enumerate(row):  # whole slices only: every jump is from a slice's end (or the barline) to a slice's start
+                y = row[i - 1]
+                if i and x != (y + 1) % l.len: assert x % u == 0 and (y % u == u - 1 or i % l.bar == 0), (l.name, meter, level, i, 'cuts a slice')
             for b in range(bars):
                 if l.kinds[own[b][0]] == 'K': assert l.kinds[src[b][0]] == 'K', (l.name, meter, level, b, 'lost the one')
                 for p in back:
