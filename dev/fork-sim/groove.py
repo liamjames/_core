@@ -177,5 +177,5 @@ if __name__ == '__main__':
         l.use(); C.g_reroll(3)
         for level in (0, 9, 16, 22, 32): print(f'   AMEN {level:2}: ' + ' | '.join(l.show(l.amen(level, b)) for b in range(4)))
         if out and wav:
-            for name, lv, dp in (('AMEN 12', 16, -1), ('AMEN 2', 22, -1), ('AMEN right', 32, -1), ('BREAK 10', 16, 0), ('BREAK 12', 16, 73), ('BREAK 2', 16, 146), ('BREAK right', 16, 256)):
+            for name, lv, dp in (('AMEN 12', 16, -1), ('AMEN 2', 22, -1), ('AMEN right', 32, -1), ('BREAK 10', 0, 0), ('BREAK 12', 0, 73), ('BREAK 2', 0, 146), ('BREAK right', 0, 256)):
                 save(out / f'{l.name} {name}.wav', [render(l, wav, (4, 4, -1), lv, dp, 3)])
