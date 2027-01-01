@@ -185,6 +185,7 @@ bool usb_midi_present = false;
 #include "keyboard.h"
 //
 #include "cpu_report.h"
+#include "jump_report.h"  // Ectocore fork: debug builds only (0.33.2)
 #include "audio_callback.h"
 #include "bank_transition_impl.h"
 //

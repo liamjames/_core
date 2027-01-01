@@ -870,6 +870,35 @@ def _(root, a):
 listed("BS-30", "hw", "H9: runes with few effects on: each is heard within a few phrases")
 
 
+# BS-31 -----------------------------------------------------------------
+@check("BS-31", "src", "jumps by the phrase are timed for the file's read-ahead")
+def _(root, a):
+    if not (root / "lib/groove.h").exists():
+        return  # no jumps by the phrase (the old AMEN's still lose it: see the scenario)
+    src = strip_comments(active(root, "lib/groove.h"))
+    need(re.search(r"groove_blocks\(320 \+ groove_ahead_q8\)", src) and
+         re.search(r"ahead = latency_factor > 0 \?", src) and "groove_ahead_q8 = ahead;" in src,
+         "a jump is published without the 28 ms the audio core reads ahead: it begins inside its hit")
+
+
+@check("BS-31", "host", "every hit is struck whole with the file read 28 ms ahead, as on the module")
+def _(root, a):
+    if not (root / "lib/groove_compose.h").exists():
+        return
+    if a.quick:
+        raise Skip("--quick")
+    # this checkout's test on that one's firmware: older tests had no read-ahead
+    d = Path(tempfile.mkdtemp(prefix="bs-31-"))
+    r = run([host_cc(), "-std=gnu11", "-O2", "-w", f"-I{root / 'lib'}",
+             str(ROOT / "test/groove/test_groove.c"), "-o", str(d / "t"), "-lm"])
+    need(r.returncode == 0, "test_groove.c does not build:\n" + r.stderr[-800:])
+    r = run([str(d / "t"), "0"], timeout=300)
+    need(r.returncode == 0, "a hit is skipped at a jump\n" + r.stdout[-400:])
+
+
+listed("BS-31", "hw", "H10: AMEN at 12 o'clock at 140 BPM: attacks are whole where slices jump (the _jmp build prints and compares them)")
+
+
 # ------------------------------------------------------------- catalogue
 def catalogue_ids(root):
     doc = root / "docs/fork/BUILD_SCENARIOS.md"
@@ -948,7 +977,7 @@ def main():
     print(f"\n{len({r[0] for r in results})} scenarios: {count['PASS']} checks passed, "
           f"{count['FAIL']} failed, {count['SKIP']} skipped, {count['LIST']} listed "
           "(hardware smoke test / PR checks)")
-    hw = sorted({h for r in results if r[1] == "hw" for h in re.findall(r"\bH\d\b", r[3])})
+    hw = sorted({h for r in results if r[1] == "hw" for h in re.findall(r"\bH\d+\b", r[3])}, key=lambda h: int(h[1:]))
     print("Hardware smoke test for the owner: " + ", ".join(hw) +
           " (docs/fork/BUILD_SCENARIOS.md)")
     return 1 if fails else 0

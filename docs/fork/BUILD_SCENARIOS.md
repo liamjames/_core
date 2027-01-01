@@ -52,6 +52,7 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 | H7 | WITCHLETS 0.9 RC2 with `timesig_cc`, `timesig_note_cc`, `timesig_group_cc` and `bar_cc` in `CONFIG.INI`, into the MIDI jack. Play 7/8 (2+2+3), BREAK and then AMEN at 2 o'clock, against its kick or metronome: beat 1 stays on beat 1, also after five minutes (any drift is a fail: owner, 1 January 2027). Change to 4/4 and back while playing: the loop starts over on the new beat 1. In 4/4 it sounds as before. | BS-25, BS-26, BS-27 |
 | H8 | A loop of half-bar slices at 200 BPM and again at 140, BREAK off: turn AMEN to 12, 2 o'clock and right. Then the same with a bank of clean 1/8 slices, in 4/4 and 7/8. From 0.33.0 also with BREAK at 2 o'clock. Outside the rolls every hit is whole: none doubled, clipped or chopped. | BS-28 |
 | H9 | BREAK at 12 o'clock, then 2. Turn the BREAK attenuverter through runes that have few effects on: each is heard within a few 4-bar phrases. | BS-30 |
+| H10 | A bank of clean 1/8 slices at 140 BPM, AMEN at 12 o'clock, BREAK off, then BREAK at 12: every kick and snare has its attack where the slices jump, and no scrap of another hit comes just before. With the `_jmp` build in a serial terminal: key `n`, then the `[sum]` lines count no jumps inside a hit. | BS-31 |
 
 ## Scenarios
 
@@ -402,6 +403,38 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 - **Checks:** host, `dev/fork-sim/groove.py --runes`: each of the 16 alone, at four
   places of BREAK, in 4/4 and 7/8, in enough bars and by all the other rules; hw H9.
 
+### BS-31 0.33.1 and earlier: a jump skipped the start of its hit
+
+- **Found:** the owner, 1 January 2027, on the module with 0.33.1 and a new bank of
+  clean 1/8 slices: "clipping slices and sounds bad even at tempos of 140bpm or
+  lower", on every loop; with AMEN and BREAK fully left it is fine, "the issue arises
+  when the slice jumps". The same bank was clean in a shuffle on a PC.
+- **Cause (from the code and the model; the `_jmp` build is to confirm it on the
+  module):** the audio core reads the file 2.8 blocks, 28 ms, ahead of the play
+  position, always (`latency_factor`, upstream's, so the sound is on the clock in
+  spite of the output's buffers). Straight on that is only a shift. But a jump to a
+  hit then begins 28 ms into it, and the piece before has by then played 28 ms into
+  whatever follows it in the file. The phrase player publishes a jump 1.25 blocks
+  early, which hid only part of it. In the model (`dev/fork-sim/jumps.py`) on ten of
+  the owner's loops at 140 BPM and AMEN at 12 o'clock, 96 % of the pieces that start on
+  a hit begin 11 ms into it (median), and two in three are preceded by about 13 ms of a hit that
+  is then cut off.
+- **Older builds too:** AMEN up to 0.30.0 jumps on the step itself, so it loses the whole
+  28 ms (27 in the model). It jumped less often, in half-bar slices. Part of what was
+  put down to the cuts in BS-28 was probably this.
+- **Why the tests passed:** `test/groove`, `amen_hits.c` and `groove.py` had the sound
+  begin where the jump was published. `lib/trig_out.h` has known the read-ahead since
+  0.28.0, and nobody held it against the attacks.
+- **Fix:** 0.33.2 publishes a jump earlier by the read-ahead (`groove_lead` in
+  `lib/groove.h`), also just after a clock pulse. Hits stay where they were in time.
+- **Still open:** jumps made outside the phrase player lose up to 28 ms as before: the
+  TAP stutter, the slice tunnel, sample changes on a step, and the old AMEN and BREAK,
+  which play loops the phrase player cannot read.
+- **Lesson:** a model of playback has to begin at the file position the audio core
+  seeks to, not at the one that was asked for.
+- **Checks:** src, the lead has the read-ahead in it; host, `test/groove` with the
+  file read 28 ms ahead: every kick and snare is struck, once, on time; hw H10.
+
 ## Proof
 
 Each check was run on a checkout of the build it was written for
@@ -434,6 +467,7 @@ and passes on 0.26.0 (`570388c`):
 | BS-28 | 0.31.0 `89e9966`, 0.31.2 `c265ae1` | host fails |
 | BS-28, 0.33.0's check | 0.33.0 with the early marks, the grace notes or the tied slices ignored | host fails, each |
 | BS-30 | 0.33.0 `76f39f5` | host fails (its model has no `--runes`; counted by hand 0.3, 0 and 0 % of bars) |
+| BS-31 | 0.33.1 `9cb7acd` | src and host fail |
 | BS-29 | 0.32.0 `e0d31d0` | src fails; host fails with 0.33.0's test on 0.32.0's code |
 
 BS-11 and BS-13 are process checks (a fresh build, the PR checks into

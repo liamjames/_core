@@ -877,6 +877,9 @@ void __not_in_flash_func(input_handling)() {
     }
     if(!total_number_samples) {sleep_ms(1);continue;}
     CPU_REPORT_POLL();  // debug builds only (lib/cpu_report.h)
+#ifdef FORK_JUMP_REPORT
+    jump_report_poll();  // debug builds only (lib/jump_report.h)
+#endif
     CLOCK_DEBUG_POLL();  // debug builds only (lib/clock_debug.h)
     int16_t val;
     if (debounce_startup > 0) {
@@ -1236,6 +1239,9 @@ void __not_in_flash_func(input_handling)() {
     }
 #endif
     CL_CALL(cl_test_service());
+#ifdef FORK_JUMP_REPORT
+    jump_report_key(char_input);
+#endif
     if (char_input >= 0) {
       if (char_input == 118) {
         puts("version=v8.0.2");

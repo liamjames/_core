@@ -61,6 +61,7 @@ right (a clean Amen and loop 6 of the owner's bank 1, AMEN at 12 o'clock).
 **0.33.1:** beat repeat (7) and rhythmic edits (9) work on the bar's own pattern, and
 each effect alone on a rune is heard: in the model 1 to 14 % of the bars at 10
 o'clock and 13 to 52 % fully right. Swing is out (owner, 1 January 2027).
+**0.33.2:** jumps no longer begin inside their hit (BS-31); nothing else changed.
 
 ## AMEN knob
 

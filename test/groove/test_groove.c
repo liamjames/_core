@@ -59,6 +59,7 @@ static volatile int16_t slice_tunnel_switch_slice = -1, ecto_select_pending = -1
 static int retrig_beat_num, planned_retrig_beat_num, debounce_quantize, key_jump_debounce;
 static int32_t beat_current, beat_total, beat_current_last;
 static volatile float retrig_vol = 1;
+static float latency_factor = 5.6f;  // (as lib/globals.h)
 static volatile uint8_t retrig_pitch = PITCH_VAL_MID;
 static volatile bool groove_on;
 static uint8_t groove_step_slice;
@@ -141,21 +142,30 @@ static int nhits;
 static int depth = -1, service_every = 3;
 static double drift = 1;  // the timer's ticks against the clock's
 
+// The module reads the file this far ahead of the play position, always (28 ms,
+// latency_factor in lib/globals.h): straight on, a hit only sounds that much
+// earlier, but a jump skips it (BS-31). In frames of output.
+#define AHEAD (latency_factor / 2 * SAMPLES_PER_BUFFER)
+static void (*sound)(double from, double rate, int dir, bool jumped);  // (dev/fork-sim/jumps.c)
 static void block(void) {
+  bool jumped = phase_change;
   if (phase_change) play = phase_new / 2, phase_change = false;
   double rate = pitch_vals[retrig_pitch], size = smp[sel_sample_cur].size / 2;
   dead = tape || realtime_stretch_is_active();
   int dir = phase_forward ? 1 : -1;
   double end = play + dir * rate * 441;
-  // which 1/16s with a kick or a snare are struck in this block
+  play += dir * rate * AHEAD;
+  if (sound) sound(play, rate, dir, jumped);
+  // which 1/16s with a kick or a snare are struck in this block: when they sound,
+  // as much later as straight on they come early
   if (sel_sample_cur == 0 && dir > 0 && !dead)
     for (int s = 0; s < groove_map.len; s++) {
       if (!groove_strong((uint32_t)s)) continue;
       double at = groove_struck((uint32_t)s) * tick_frames;
       for (int w = -1; w <= 1; w++) {
         double a = at + w * size;
-        if (a >= play - 0.5 && a < end - 0.5 && nhits < 16384)
-          hits[nhits++] = (Hit){block_f + (a - play) / rate, s, retrig_vol};
+        if (a >= play - 0.5 && a < play + rate * 441 - 0.5 && nhits < 16384)
+          hits[nhits++] = (Hit){block_f + AHEAD + (a - play) / rate, s, retrig_vol};
       }
     }
   play = end;

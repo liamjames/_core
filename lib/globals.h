@@ -27,6 +27,10 @@ volatile int32_t phase_new;
 uint16_t mem_index[2];
 bool mem_use;
 volatile bool phase_change;
+#ifdef FORK_JUMP_REPORT  // debug builds only (lib/jump_report.h)
+volatile uint32_t jump_asked = 0;     // when the timer last asked for a jump
+volatile bool jump_report_old = true;  // time jumps as 0.33.1 did
+#endif
 unsigned int fil_bytes_read;
 unsigned int fil_bytes_read2;
 // uint16_t sf->bpm_tempo = 185;
@@ -832,6 +836,9 @@ bool do_update_phase_from_beat_current() {
   // before phase_change, so the audio side sees both together
   TripletRepeat_published(tripletrepeat);
 #endif
+#ifdef FORK_JUMP_REPORT
+  jump_asked = time_us_32();
+#endif
   phase_change = true;
   Gate_reset(audio_gate);
 #ifdef INCLUDE_ECTOCORE
@@ -902,6 +909,9 @@ void phase_publish_at(uint16_t slice, int32_t phase) {
   CL_CALL(cl_phase(beat_current, phase_new));
   AR_CALL(audio_restart_publish_phase(phase_new));
   TripletRepeat_published(tripletrepeat);
+#ifdef FORK_JUMP_REPORT
+  jump_asked = time_us_32();
+#endif
   phase_change = true;
   Gate_reset(audio_gate);
 }

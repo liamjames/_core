@@ -5,6 +5,22 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.33.2
+
+On the same test branch. The owner heard clipped slices with 0.33.1 wherever a slice
+jumps (BS-31).
+
+- **Jumps begin before their hit, not inside it:** the module reads the file 28 ms
+  ahead of the play position, and a jump was not timed for that, so about 11 ms of
+  the attack was missing at 140 BPM and a scrap of another hit came before it. Hits
+  stay on the clock as they were.
+- **`_jmp` debug build** (workflow input `jump_report`, `lib/jump_report.h`): prints
+  over USB serial where each jump really starts, and switches between the timing of
+  0.33.1 (key `o`, how it starts) and 0.33.2 (key `n`) while it plays. No MIDI, as in
+  the other debug builds.
+- The host test of the phrase player now reads ahead as the module does, and
+  `dev/fork-sim/jumps.py` renders and measures the jumps on real loops.
+
 ## 0.33.1
 
 0.33.0 was not sent to the owner: three effects did nothing, or next to nothing,

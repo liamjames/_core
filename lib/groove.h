@@ -107,12 +107,17 @@ static bool groove_now(int32_t *t) {
   return true;
 }
 
-// pre-roll: 1.25 audio blocks and a tick, as BreakRhythm_begin
-static inline int32_t groove_lead(void) {
+// How long before its hit a jump is published: 1.25 audio blocks and a tick, as
+// BreakRhythm_begin, so it is applied in time, and as long as the audio core
+// reads the file ahead of the play position (0.33.2, BS-31: 2.8 blocks,
+// latency_factor). Without that the piece begins that far into its hit.
+static volatile int32_t groove_ahead_q8 = 717;  // blocks; Groove_ready keeps it
+static inline int32_t groove_blocks(int32_t q8) {  // in ticks, and one more
   int64_t block_q8 = (int64_t)sf->bpm_tempo * 192 * 256 * SAMPLES_PER_BUFFER /
                      (60 * 44100);
-  return (int32_t)((block_q8 * 5 / 4 + 255) >> 8) + 1;
+  return (int32_t)((block_q8 * q8 / 256 + 255) >> 8) + 1;
 }
+static inline int32_t groove_lead(void) { return groove_blocks(320 + groove_ahead_q8); }
 
 static GroovePlan *groove_plan(int32_t bar) {
   for (uint8_t i = 0; i < 3; i++)
@@ -265,9 +270,9 @@ void Groove_tick(void) {
     return;
   }
   int32_t lead = groove_lead();
-  // a held note lets go two blocks before its end, so playback is back when
-  // the next hit is published
-  if (groove.stretch_to >= 0 && t >= groove.stretch_to - 2 * lead) {
+  // a held note lets go a block before the next hit is published, so playback
+  // is back by then
+  if (groove.stretch_to >= 0 && t >= groove.stretch_to - lead - groove_blocks(320)) {
     groove.stretch_to = -1;
     sf->fx_active[FX_TIMESTRETCH] = false;
     break_stretch_done = true;
@@ -275,9 +280,9 @@ void Groove_tick(void) {
   // a tape stop lets go a block before the hit it runs into, even when the
   // main loop is busy
   if (groove.stop_to >= 0 && t >= groove.stop_to - lead) groove_tape_off();
+  // (on a clock too, past the next pulse: a hit just after it needs its whole
+  // lead. `t` waits for the pulse, so it goes no further than that, 0.33.2)
   int32_t x = t + lead;
-  // never past the next pulse
-  if (clock_in_do && x > (groove.pulse + 1) * 96) x = (groove.pulse + 1) * 96;
   if (x < groove.done) {
     if (x > groove.done - 96) return;
     groove.done = x - 1;  // the bars were counted again
@@ -345,6 +350,12 @@ void Groove_tick(void) {
 // Reads the sample and the meter if they changed. False: not by the phrase.
 static bool Groove_ready(void) {
   if (!Groove_fits()) return false;
+  // (a file negativelatency-N on the card changes it)
+  int32_t ahead = latency_factor > 0 ? (int32_t)(latency_factor * 128.0f + 0.5f) : 0;
+#ifdef FORK_JUMP_REPORT
+  if (jump_report_old) ahead = 0;
+#endif
+  groove_ahead_q8 = ahead;
   if (!groove_same_sample()) {
     if (groove_away() && groove.mapped) return true;  // back in a moment
     uint32_t irq = save_and_disable_interrupts();

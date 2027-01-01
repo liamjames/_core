@@ -226,6 +226,9 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 #endif
   if (buffer == NULL) {
     ZD_CALL(zd_audio_counter(ZD_NO_BUFFER));
+#ifdef FORK_JUMP_REPORT
+    jump_no_buffer++;
+#endif
     return;
   }
 
@@ -677,6 +680,9 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
     // switching sample in this block: the jump lands in the new file
     if (switch_phase >= 0) phases[0] = switch_phase;
 #endif
+#ifdef FORK_JUMP_REPORT
+    jump_report_applied();
+#endif
     CL_CALL(cl_applied(phases[0]));
     phase_change = false;
 #ifdef INCLUDE_ECTOCORE
@@ -825,6 +831,9 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
       if (head == 0 && negative_latency != 0) {
         CLOCK_DEBUG(CLK_SEEK, phases[head], negative_latency, 0);
       }
+#ifdef FORK_JUMP_REPORT
+      if (head == 0) jump_report_seek(phases[0] + negative_latency, phases[1] + negative_latency);
+#endif
 #endif
       CL_CALL(if(head == 0) cl_seek(negative_latency, samples_to_read,
           values_to_read_minus_peek / samples_to_read,
@@ -1476,6 +1485,9 @@ AUDIO_SOURCE_RENDERED:
 
   clock_t endTime = time_us_64();
   CPU_REPORT_END(endTime - startTime);
+#ifdef FORK_JUMP_REPORT
+  jump_report_block((uint32_t)(endTime - startTime));
+#endif
   cpu_utilizations[cpu_utilizations_i] =
       100 * (endTime - startTime) / (US_PER_BLOCK);
   cpu_utilizations_i++;
