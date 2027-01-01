@@ -21,7 +21,8 @@ specific to the owner's v0.3 BETA module. For status and next steps, read
 
 | Branch | What it is |
 |---|---|
-| `ectocore-fx-triplet-tunnel` | **The working branch.** All fork work since 0.7.0. Commit here. |
+| `ectocore-fx-triplet-tunnel` | **The working branch, and the current firmware:** 0.34.0 since 1 January 2027 ("Tests pass, we can merge"). All fork work since 0.7.0. Commit here. |
+| `test-fills-and-groups`, `test-musical-amen-break`, `test-amen-phrases`, `test-long-break-compose` | Merged: the steps from 0.30.0 to 0.34.0, each in the one after it. `test-fills-and-groups` is 0.30.0, the build to go back to. Nothing new goes here; only the owner deletes them. |
 | `main` | Since `fx-v0.17.1` (12 December 2026): the fork's tested releases, merged from the working branch, on top of upstream's commits after v8.1.0 (VCV Rack toolchain, sample manager fixes; none touch the firmware sources). Merge the working branch in after each approved release. To take later upstream work, merge `upstream/main` into the working branch first. |
 
 Older branches were deleted on 12 December 2026. Their history is still reachable:
@@ -36,9 +37,10 @@ Older branches were deleted on 12 December 2026. Their history is still reachabl
 
 ## Building
 
-There is no local pico-sdk or cmake setup in use. Firmware is built in
-GitHub Actions by `.github/workflows/build-ectocore-beta.yml`, which runs
-`make ectocore_beta_hardware`:
+Firmware for the module is built in GitHub Actions by
+`.github/workflows/build-ectocore-beta.yml`, which runs
+`make ectocore_beta_hardware` (a local build with the same toolchain also
+works, for compile checks and memory figures: `docs/fork/BUDGETS.md`):
 
 ```
 gh workflow run build-ectocore-beta.yml --repo liamjames/_core --ref ectocore-fx-triplet-tunnel
@@ -56,6 +58,8 @@ gh workflow run build-ectocore-beta.yml --repo liamjames/_core --ref ectocore-fx
   after testing on the module (see `docs/fork/VERSIONING.md`).
 - Single headers can be compile-checked with `arm-none-eabi-gcc` against
   stubs where it is installed.
+- `dev/fork-budget/budget.py` reports flash, RAM sections, heap objects,
+  flash code on the audio core and stack depths from a local build.
 
 ## Hardware: Ectocore v0.3 BETA
 
@@ -69,12 +73,15 @@ the production Ectocore builds:
 - I2S audio on core 1 (`CORE1_PROCESS_I2S_CALLBACK`), overclocked,
   `SAMPLES_PER_BUFFER=441` (10 ms blocks at 44.1 kHz).
 - SD card on SDIO (CMD 25, D0 26), no card detect.
-- Knobs and CV through an ADS7830 ADC (Amen, BREAK, Sample knobs, the two
-  attenuverters and their CV inputs).
+- Knobs and CV through an MCP3208 SPI ADC on SPI 1 (Amen, BREAK, Sample
+  knobs, the two attenuverters and their CV inputs; `MCP_*` channels in the
+  cmake file). `ADS7830_ADDR` is defined there but that driver is not used.
 - MIDI is on since 0.15.0 (`INCLUDE_MIDI`): USB MIDI and the MIDI input on
-  GPIO 15. Fork CCs (channel 1, USB or the jack): 85 beats per bar, 87 the
-  beat's note value (0.17.0; 7/8 = 7 and 8), 86 bars per protected
-  downbeat; 18 and 24 drive the Amen knob and attenuverter. The bar
+  GPIO 15. Fork CCs (channel 1, USB or the jack): the time signature as
+  WITCHLETS sends it (0.29.0): 86 bottom number, 87 grouping (bit k set =
+  group k + 1 is a three), then 85 top number, which applies the three; 102 =
+  1-4 the bar of the phrase, just after each downbeat's clock
+  (`lib/midi_bar.h`); 88 bars per protected downbeat (86 before); 18 and 24 drive the Amen knob and attenuverter. The bar
   (`break_bar_ticks()` in `lib/break_bar.h`) sets the clean downbeats, the
   Amen loop length (whole bars) and the MIDI-clock realign (every 4 bars).
   Since 0.15.1, CC 0 no longer reboots into the loader, and USB writes
@@ -82,7 +89,14 @@ the production Ectocore builds:
   Since 0.18.0 the MIDI clock rate can be half or double time: SD card file
   `midi_clock-half` / `-double` for the default, MODE + MULT to halve it.
   Since 0.19.0, CC 89/90 pick bank and sample (bank x 16 + sample; 90 for
-  banks 9-16) on the next beat 1. CC 21 does nothing on the Ectocore.
+  banks 9-16) on the next beat 1. Since 0.27.0 a change to another bank
+  is gap-free: the new sample is read ahead and swapped in on beat 1
+  (`lib/fork_set_swap.h`, `FSJ_KIND_BANK`). CC 21 does nothing on the Ectocore.
+  Since 0.22.0, with a `sets/` folder on the card, CC 90 picks the sample
+  set instead (`lib/fork_sets.h`); since 0.23.0 the set is read in the
+  background and swaps in on beat 1 with no gap (`lib/fork_set_swap.h`).
+  Since 0.28.0, CC 102 mutes the slices (64-127) from the next step while
+  the loop runs on underneath (`lib/slice_mute.h`); 1-4 is the bar instead.
 - WS2812 ring LEDs on GPIO 7 (the 16 slice LEDs).
 - Clock in GPIO 14, clock out 19, trigger out 18.
 - `INCLUDE_CUEDSOUNDS` is commented out: the voice clips stay off in this
@@ -113,14 +127,26 @@ files; fork headers say "Ectocore fork" at the top.
 | `lib/retrig_extreme.h` | Extreme retrigger bursts on tight slices (BREAK 13, 14) |
 | `lib/comb.h` | Comb (BREAK 6), kept as it is |
 | `lib/amen_turing.h` | The Amen knob: full-length Turing-style slice loops, kick insertion, shuffles, mutation rate on the attenuverter; in odd meters every bar starts on a kick (0.21.0) |
+| `lib/groove_compose.h`, `lib/groove_plan.h`, `lib/groove.h`, `lib/groove_fx.h` | AMEN and BREAK by the phrase. 0.33.0: the composer (ideas, courses, fills, effect phrases, chapters, all from a seed: `GrooveForm_step`, `GrooveForm_bar`); the sample's hits and meter and the bar's plan (`GroovePlan_bar`); the timer that plays it; the main loop's part. Where a loop does not fit, `amen_turing.h` and `break_knob.h` play as before. Host test `test/groove/`, model `dev/fork-sim/groove.py` |
+| `lib/fork_sets.h` | Sample sets (0.22.0): `sets/NNN` entered as the current directory, CC 90 set changes through the bank transition (the slow path since 0.23.0); every set indexed at power-on (`fork_sets_prepare`, 0.24.0); the per-set `index.bin` is in `lib/bank_metadata.c` |
+| `lib/fork_set_swap.h` | Gap-free set changes (0.23.0) and bank changes (0.27.0, `FSJ_KIND_BANK`): the next set read in the audio core's spare time (`metadata_next_*`), the beat-1 swap handshake between the cores, the background bank load (`metadata_bg_*`); host tests in `test/set_index/` |
 | `lib/slice_fade.h` | 0.7–1.5 ms fades on slice jumps, so attacks survive |
+| `lib/trig_out.h` | Trigger output on drum hits (0.28.0): the audio core counts the kick, snare or other markers in each block it renders, the timer makes the pulses (`ecto_trig_step` in `main.c`); since 0.28.1 a hit goes through the repeats, level and fades first, so a new effect that hides or repeats hits needs a step there; host test `test/trigger_out/` |
+| `lib/break_bar.h` | The bar: time signature, groups of two and three, the slice a clock pulse falls in, clean downbeats and group starts for BREAK; host test `test/meter/` |
+| `lib/midi_bar.h` | The sequencer's bar and phrase under MIDI clock (0.29.0): the loop's steps, CC 85 and CC 102 |
+| `lib/slice_mute.h` | Slice mute over MIDI (CC 102, 0.28.0): a gain on the finished output, changed on the loop's steps; host test `test/slice_mute/` |
 | `lib/ott.h` | Two-band upward compressor (on since 0.11.1) |
 | `lib/output_limiter.h` | Analog-style limiter at the end of the chain |
 | `lib/cpu_report.h` | CPU headroom report for the `_cpu` build |
 | `lib/audio_callback.h` | The audio callback; where the effects are wired in and profiled (`AP_*`) |
 | `lib/globals.h` | Fork state shared between the control and audio paths |
 | `dev/fork-sim/` | Python models of the fork's DSP and pattern logic (see its README) |
-| `docs/fork/` | Design, effects review, release checklist, versioning, changelog; `SETS.md` scopes the planned sample sets |
+| `dev/fork-budget/budget.py` | Memory, flash and stack report from a local build (`docs/fork/BUDGETS.md`) |
+| `dev/fork-slices/slices.py` | Copies a bank with even, clean 1/8 slices: strikes just before a 1/8 line are taken away or moved onto it (its docstring); host test `test/slices/` |
+| `dev/fork-oneshot/oneshot.py` | Puts a sound on the SD card as a one-shot for the slice tunnel, tagged as the sample manager does (its README); checked against the firmware parser by `test/oneshot/` |
+| `test/build_scenarios/` | Checks every build against the recorded build bugs (`docs/fork/BUILD_SCENARIOS.md`); CI runs it after each firmware build |
+| `test/module/` | The module's own firmware (renderer, timer, control loop) on the desktop, on a clock: `run.py` checks where every slice jump really begins to read, on made-up loops or a bank folder (`--bank`), for this or another checkout (`--root`) (0.34.0) |
+| `docs/fork/` | Design, effects review, release checklist, versioning, changelog; `SETS.md` sample sets; `ARCHITECTURE.md` how the firmware runs; `BUDGETS.md` RAM/flash/CPU/SD figures; `OPTIMISATIONS.md` candidates; `BUILD_SCENARIOS.md` past build bugs every build is checked against |
 
 BREAK effect slots are numbered 0–15; the slot number is also the grimoire
 rune bit, so runes can switch single effects on and off for testing.
@@ -133,6 +159,10 @@ rune bit, so runes can switch single effects on and off for testing.
   per-release checklist) and update the status in `ROADMAP.md`.
 - A changed effect: update its row in `docs/fork/REVIEW.md`, and its Python
   model in `dev/fork-sim/`.
+- A change that adds memory, RAM code or SD work: update its row in
+  `docs/fork/BUDGETS.md` (and `docs/fork/ARCHITECTURE.md` if the flow changes).
+- A bug found in a build: a scenario in `docs/fork/BUILD_SCENARIOS.md` and
+  its check in `test/build_scenarios/run.py`, with the fix.
 - A changed control, combo, CC or LED: update the player's manual and quick
   reference, `docs/fork/manual.html` (one self-contained page; its status
   badges mark what is tested on the module).

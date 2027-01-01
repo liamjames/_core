@@ -60,6 +60,11 @@ with tempfile.TemporaryDirectory() as directory:
     source = (root / "lib/ectocore.h").read_text()
     service = source.split("  while (1) {\n", 1)[1].split("    int16_t val;", 1)[0]
     (Path(directory) / "ectocore_service.h").write_text(service)
+    # the MIDI poll the loop calls (a function since 0.23.0)
+    poll = source.split("#ifdef INCLUDE_MIDI\nstatic Onewiremidi *ecto_onewiremidi;", 1)[1]
+    poll = "#ifdef INCLUDE_MIDI\nstatic Onewiremidi *ecto_onewiremidi;" + \
+        poll.split("void __not_in_flash_func(input_handling)() {", 1)[0]
+    (Path(directory) / "ectocore_midi_poll.h").write_text(poll)
     for enabled in (0, 1):
         exe = str(Path(directory) / f"ectocore-service-{enabled}")
         subprocess.run([

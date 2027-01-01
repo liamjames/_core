@@ -20,6 +20,11 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
     # utilize core1 for audio to avoid dropouts
     CORE1_PROCESS_I2S_CALLBACK=1 
     PICO_CORE1_STACK_SIZE=0x1000
+    # Ectocore fork (0.25.2): core 0's stack fills scratch Y (was the 2 KB
+    # default). Its worst paths (save files, settings) reach about 3.3 KB
+    # plus IRQ frames; the other 2 KB of scratch Y was unused, so no RAM
+    # cost (docs/fork/BUDGETS.md, Stacks).
+    PICO_STACK_SIZE=0x1000
     DO_OVERCLOCK=1
     
     # pin definitions

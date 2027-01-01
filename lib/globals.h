@@ -27,6 +27,10 @@ volatile int32_t phase_new;
 uint16_t mem_index[2];
 bool mem_use;
 volatile bool phase_change;
+#ifdef FORK_JUMP_REPORT  // debug builds only (lib/jump_report.h)
+volatile uint32_t jump_asked = 0;     // when the timer last asked for a jump
+volatile bool jump_report_old = true;  // time jumps as 0.33.1 did
+#endif
 unsigned int fil_bytes_read;
 unsigned int fil_bytes_read2;
 // uint16_t sf->bpm_tempo = 185;
@@ -152,6 +156,23 @@ int16_t slice_tunnel_resume_beat = -1;
 // fork 0.8.1: the original sample's slice to land on when the tunnel
 // returns (-1: map the jump proportionally); see slice_switch_phase
 volatile int16_t slice_tunnel_switch_slice = -1;
+// 0.34.0: where the switch lands in the new file, in its own bytes, for a jump
+// made ahead of its step (lib/groove.h; PHASE_NONE: none)
+#define PHASE_NONE INT32_MIN
+volatile int32_t slice_switch_at = PHASE_NONE;
+bool slice_tunnel_timed = false;  // lib/groove.h starts and ends this tunnel
+int16_t slice_tunnel_pick_oneshot(uint8_t bank, uint8_t cur);  // main.c
+// 0.26.0: one-shots in the tunnel (owner decision, 21 December 2026). When
+// the bank holds samples marked one-shot, the tunnel plays the start of one
+// for 1-2 slices of the loop, timed on the loop's grid, then rejoins.
+bool slice_tunnel_oneshot = false;     // the PLAYING target is a one-shot
+uint8_t slice_tunnel_left = 0;         // slices of the window still to go
+uint8_t slice_tunnel_answer = 0;       // steps to answer for (0.31.0), 0: one slice
+bool slice_tunnel_hold = false;        // this step is inside the window
+bool slice_tunnel_returning = false;   // this step rejoins the loop
+// the loop's step to land on, set by the audio core on the return switch
+// in place of its proportional rescale (-1: none)
+volatile int16_t slice_tunnel_return_beat = -1;
 uint8_t random_sequence_length = 0;
 uint8_t random_sequence_arr[64];
 void regenerate_random_sequence_arr() {
@@ -227,16 +248,23 @@ const uint8_t cc_randjump = 24;
 const uint8_t cc_randfx = 25;
 const uint8_t cc_randfxbank = 26;
 #ifdef INCLUDE_ECTOCORE
-// Ectocore fork (0.15.0): clean-downbeat bar settings (lib/break_bar.h)
+// Ectocore fork: the time signature, numbered as WITCHLETS sends it since
+// 0.29.0 (lib/break_bar.h): top number, bottom number, grouping. CC 85 comes
+// last and applies the three.
 const uint8_t cc_fork_bar_beats = 85;
-const uint8_t cc_fork_bar_phrase = 86;
-// Ectocore fork (0.17.0): the beat's note value (4 = 1/4, 8 = 1/8)
-const uint8_t cc_fork_bar_unit = 87;
+const uint8_t cc_fork_bar_unit = 86;
+const uint8_t cc_fork_bar_groups = 87;
+// bars per protected downbeat (0.15.0; CC 86 before 0.29.0)
+const uint8_t cc_fork_bar_phrase = 88;
 // Ectocore fork (0.19.0): bank and sample in one message. Value = bank x 16
 // + sample: CC 89 for banks 1-8, CC 90 for banks 9-16 (a CC value is 7
 // bits, 0-127, so one CC reaches 8 banks of 16).
 const uint8_t cc_fork_select_lo = 89;
 const uint8_t cc_fork_select_hi = 90;
+// Ectocore fork (0.28.0): mute the slices, the loop runs on underneath
+// (lib/slice_mute.h). At 1-4 it is the bar of the phrase instead (0.29.0,
+// lib/midi_bar.h)
+const uint8_t cc_fork_slice_mute = 102;
 #endif
 
 bool toggle_chain_play = false;
@@ -267,9 +295,9 @@ bool grimoire_rune_effect[7][16];
 uint8_t grimoire_rune = 0;
 bool clock_out_do = false;
 bool clock_out_ready = false;
-uint32_t ecto_trig_out_last = 0;
+volatile uint32_t ecto_trig_out_last = 0;
 #ifdef INCLUDE_ECTOCORE
-volatile uint32_t ecto_loopstart_transport_start_generation = 0;
+bool ecto_trig_rearm = false;  // the trigger output rises on the next tick
 #endif
 volatile bool clock_in_do = false;
 bool clock_input_absent_zeptocore = false;
@@ -284,6 +312,12 @@ volatile int32_t clock_in_bar_pulses = 0;
 // Set by a MIDI stop: the timer skips the flash save of bank/sample on this
 // stop (a flash erase while core 1 renders audio can crash the module).
 volatile bool ecto_stop_skip_state_save = false;
+// Ectocore fork (0.25.2): the timer only asks for the save on a stop; the
+// main loop writes it with the audio core parked (fork_state_save_service,
+// lib/fork_set_swap.h).
+volatile bool ecto_state_save_pending = false;
+volatile uint8_t ecto_state_save_bank = 0;
+volatile uint8_t ecto_state_save_sample = 0;
 // Ectocore fork (0.18.0): MIDI clocks per loop step (a 2 PPQN pulse).
 // 12 = normal, 24 = half time, 6 = double time. The default comes from the
 // SD card (midi_clock-half, -double or -normal, lib/sdcard_startup.h);
@@ -293,6 +327,23 @@ volatile bool ecto_stop_skip_state_save = false;
 // or -1. The timer switches to it on the next beat 1 (main.c); while
 // stopped the CC switches at once. The panel always switches at once.
 volatile int16_t ecto_select_pending = -1;
+// 0.22.0, sample sets (docs/fork/SETS.md, lib/fork_sets.h): a card with
+// sets/001/ ... sets/128/ plays one set (its bank folders) at a time, and
+// CC 90 picks the set. The set asked for waits for beat 1 (pending), then
+// the bank transition switches to it (request).
+volatile bool fork_sets_on = false;
+volatile uint8_t fork_set_cur = 0;  // 0-based: set 1 is 0
+volatile int16_t fork_set_pending = -1;
+volatile int16_t fork_set_request = -1;
+// reload the playing set the slow way (a background bank load failed, 0.23.0)
+volatile bool fork_set_reload = false;
+// reload the playing bank the slow way (a gap-free bank change's background
+// load failed, 0.27.0, lib/fork_set_swap.h)
+volatile bool fork_bank_reload = false;
+uint32_t fork_set_switch_us = 0, fork_set_prepare_us = 0, fork_set_switches = 0;
+// power-on indexing of every set (0.24.0, lib/fork_sets.h)
+uint16_t fork_sets_found = 0, fork_sets_built = 0, fork_sets_failed = 0;
+uint32_t fork_sets_prepare_ms = 0;
 volatile uint8_t ecto_midi_clock_div = 12;
 volatile bool ecto_midi_half = false;
 static inline uint8_t ecto_midi_clock_target(void) {
@@ -335,6 +386,33 @@ bool playback_stopped = true;
 bool playback_restarted = false;
 volatile bool audio_callback_in_mute = false;
 float latency_factor = 5.6f;
+#ifdef INCLUDE_ECTOCORE
+// The audio core reads the file latency_factor / 2 blocks (28 ms) ahead of the
+// play position, always. A jump made on the moment therefore lands that far
+// into its hit (0.33.2, BS-31). 0.34.0, two ways round it:
+//   - a jump known in time is published that much early, so that the file is
+//     read on from there (PHASE_AHEAD: lib/groove.h, lib/break_rhythm.h);
+//   - or the sound begins right at `phase_new` (PHASE_WHOLE). Stutters do, and
+//     are published `seek_ahead_ticks()` early instead;
+//   - a jump known only on its step (PHASE_ON_STEP: the older AMEN and BREAK, CV
+//     into AMEN, a slice button) begins right at its hit as well. It and the
+//     steps after it then sound 28 ms after the clock, but whole, until a jump
+//     made ahead catches up (`seek_late`, kept by the audio core), or 16 steps
+//     in a row go straight on (PHASE_STRAIGHT: the slice after the last one).
+// (PHASE_KEEP: the audio core's own, such as the end of a loop.)
+enum {
+  PHASE_AHEAD = 0,
+  PHASE_WHOLE = 1,
+  PHASE_ON_STEP = 2,
+  PHASE_KEEP = 3,
+  PHASE_STRAIGHT = 4
+};
+int16_t phase_slice_last = -1;  // the timer: the slice of the last step
+uint8_t phase_straight = 0;     // and how many steps went straight on
+volatile uint8_t phase_how = PHASE_KEEP;
+volatile bool seek_late = false;
+bool phase_whole_ask = false;  // the timer: PHASE_WHOLE for the next jump
+#endif
 bool do_calibration_mode = false;
 bool mode_amiga = false;
 bool mode_toggle_momentary = false;
@@ -670,6 +748,13 @@ uint8_t ectocore_clock_selected_division = 2;
 WS2812 *ws2812;
 #endif
 
+#ifdef INCLUDE_ECTOCORE
+// 0.31.0: AMEN and BREAK by the phrase play the loop (lib/groove.h), and the
+// slice of the last step, for a stutter on it
+volatile bool groove_on = false;
+uint8_t groove_step_slice = 0;
+#endif
+
 uint8_t key_jump_debounce = 0;
 bool do_random_jump = false;
 bool jump_precedence = false;
@@ -690,10 +775,10 @@ static int64_t variable_splice_ticks(const SampleInfo *sample_info) {
 #ifdef INCLUDE_ECTOCORE
 // Steps in the loop the timer counts for this sample (0.17.0): with the
 // Amen knob on, the most whole bars that fit (lib/amen_turing.h), so loops
-// follow CC 85/87; otherwise the sample's slices. Timer.
+// follow the time signature; otherwise the sample's slices. Timer.
 static uint16_t ecto_loop_steps(SampleInfo *si) {
   if (si == NULL || si->slice_num == 0) return 1;
-  AmenTuring_meter(si->splice_variable ? 0 : si->splice_trigger);
+  AmenTuring_meter(si->splice_variable ? 0 : si->splice_trigger, clock_in_do);
   if (amen_turing_level == 0 || random_sequence_length > 0) {
     return si->slice_num;
   }
@@ -701,7 +786,23 @@ static uint16_t ecto_loop_steps(SampleInfo *si) {
 }
 #endif
 
+#ifdef INCLUDE_ECTOCORE
+// The read-ahead at this tempo, in ticks (192 a beat): how much early a jump
+// has to be published. None while the steps sound late anyway.
+__attribute__((noinline)) int32_t seek_ahead_ticks(void) {
+  return latency_factor > 0 && !seek_late
+             ? (int32_t)(latency_factor * (0.5f * SAMPLES_PER_BUFFER * 192 /
+                                           (60 * 44100)) *
+                             sf->bpm_tempo + 0.5f)
+             : 0;
+}
+#endif
+
 bool do_update_phase_from_beat_current() {
+#ifdef INCLUDE_ECTOCORE
+  const bool whole = phase_whole_ask;
+  phase_whole_ask = false;
+#endif
   if (!metadata_ready(sel_bank_cur) || !audio_media_timer_allowed()) return false;
   // printf("[do_update_phase_from_beat_current] beat_current: %d\n",
   //        beat_current);
@@ -716,6 +817,11 @@ bool do_update_phase_from_beat_current() {
     if (random_sequence_length > 0) {
       slice = random_sequence_arr[beat_current % random_sequence_length];
 #ifdef INCLUDE_ECTOCORE
+    } else if (groove_on) {
+      // by the phrase (0.31.0): a stutter repeats the slice it plays; in the
+      // slice tunnel and on the way back, the loop's own slices
+      if (retrig_beat_num > 0 || planned_retrig_beat_num > 0)
+        slice = groove_step_slice;
     } else if (amen_turing_level > 0) {
       // Amen knob: Turing loop of whole bars over the sample's slices. Each
       // pass may mutate it first, at the attenuverter's rate.
@@ -725,7 +831,8 @@ bool do_update_phase_from_beat_current() {
                            : banks[sel_bank_cur]
                                  ->sample[sel_sample_cur]
                                  .snd[FILEZERO]
-                                 ->splice_trigger);
+                                 ->splice_trigger,
+                       clock_in_do);
       AmenTuring_step(
           beat_current,
           banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_num,
@@ -777,6 +884,20 @@ bool do_update_phase_from_beat_current() {
 #ifdef INCLUDE_ECTOCORE
   // before phase_change, so the audio side sees both together
   TripletRepeat_published(tripletrepeat);
+  {
+    const uint16_t n =
+        banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_num;
+    const bool on = phase_slice_last >= 0 &&
+                    slice == (phase_slice_last + (phase_forward ? 1 : n - 1)) % n;
+    phase_straight = !on || whole ? 0 : phase_straight < 16 ? phase_straight + 1 : 16;
+    phase_slice_last = slice;
+    phase_how = whole                                   ? PHASE_WHOLE
+                : on && (!seek_late || phase_straight > 15) ? PHASE_STRAIGHT
+                                                        : PHASE_ON_STEP;
+  }
+#endif
+#ifdef FORK_JUMP_REPORT
+  jump_asked = time_us_32();
 #endif
   phase_change = true;
   Gate_reset(audio_gate);
@@ -818,7 +939,7 @@ uint16_t slice_at_step(int32_t step) {
   int32_t slice = step;
   if (random_sequence_length > 0) {
     slice = random_sequence_arr[AmenTuring_wrap(step, random_sequence_length)];
-  } else if (amen_turing_level > 0) {
+  } else if (amen_turing_level > 0 && !groove_on) {
     slice = AmenTuring_slice(step, si->slice_num, si->slice_type);
   }
   return AmenTuring_wrap(slice, si->slice_num);
@@ -833,7 +954,7 @@ uint8_t slice_type_at_step(int32_t step) {
 // Publish a jump to `phase` (PCM bytes) inside slice `slice`, as
 // do_update_phase_from_beat_current publishes a slice start. For the BREAK
 // rhythmic edits (lib/break_rhythm.h), which jump inside slices. Timer.
-void phase_publish_at(uint16_t slice, int32_t phase) {
+void phase_publish_at(uint16_t slice, int32_t phase, uint8_t how) {
   if (!metadata_ready(sel_bank_cur) || !audio_media_timer_allowed()) return;
   SampleInfo *si = banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
   if (si == NULL || si->slice_num == 0) return;
@@ -848,6 +969,11 @@ void phase_publish_at(uint16_t slice, int32_t phase) {
   CL_CALL(cl_phase(beat_current, phase_new));
   AR_CALL(audio_restart_publish_phase(phase_new));
   TripletRepeat_published(tripletrepeat);
+#ifdef FORK_JUMP_REPORT
+  jump_asked = time_us_32();
+#endif
+  phase_how = how;
+  phase_slice_last = -1;
   phase_change = true;
   Gate_reset(audio_gate);
 }

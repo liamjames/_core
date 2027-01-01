@@ -17,7 +17,12 @@
 // is over the blocks in which that effect was running, so comparing it with
 // "no BREAK effect" gives its cost. Muted blocks are not counted.
 //
-// RAM: about 0.7 KB. Off (the default), it compiles to nothing.
+// Since 0.21.1 it also prints two [sd] lines for the sample sets plan
+// (docs/fork/SETS.md step 0): the boot scan time, a 4 KB read, bank load
+// times, the detail arena and free heap.
+//
+// RAM: about 0.7 KB (plus 0.5 KB of read buffer at boot). Off (the
+// default), it compiles to nothing.
 
 #ifndef CPU_REPORT_H
 #define CPU_REPORT_H
@@ -169,6 +174,54 @@ void cpu_report_poll(void) {
       if (r->worst_fx & (1u << i)) printf(" %u", i);
     }
     printf("\n");
+    // sample sets step 0 (docs/fork/SETS.md): SD card and bank-load costs
+    printf("[sd] boot scan %lu ms for %u samples (%lu files rejected); one "
+           "open + %lu B read %lu us\n",
+           (unsigned long)(sd_report_scan_us / 1000),
+           (unsigned)total_number_samples, (unsigned long)sd_report_rejected,
+           (unsigned long)sd_report_probe_bytes,
+           (unsigned long)sd_report_probe_us);
+    printf("[sd] bank %lu resident, %lu loads; last load %lu ms, max %lu ms; "
+           "arena %lu/%lu B; free heap %lu B, min %lu B\n",
+           (unsigned long)(metadata_status.resident_bank + 1),
+           (unsigned long)metadata_status.generation,
+           (unsigned long)(metadata_status.transition_us / 1000),
+           (unsigned long)(metadata_status.maximum_transition_us / 1000),
+           (unsigned long)metadata_status.arena_used,
+           (unsigned long)metadata_status.arena_capacity,
+           (unsigned long)getFreeHeap(),
+           (unsigned long)metadata_status.minimum_free_heap);
+#ifdef INCLUDE_ECTOCORE
+    // sample sets (0.22.0): the set, its catalogue index and set changes
+    printf("[sd] sets %s, set %u; index: listing %lu ms, read %lu ms, "
+           "file scan %lu ms, %lu loaded, %lu written; %lu set changes, last "
+           "%lu ms + seek maps %lu ms\n",
+           fork_sets_on ? "on" : "off", (unsigned)fork_set_cur + 1,
+           (unsigned long)(metadata_index_stats.listing_us / 1000),
+           (unsigned long)(metadata_index_stats.read_us / 1000),
+           (unsigned long)(metadata_index_stats.scan_us / 1000),
+           (unsigned long)metadata_index_stats.loaded,
+           (unsigned long)metadata_index_stats.written,
+           (unsigned long)fork_set_switches,
+           (unsigned long)(fork_set_switch_us / 1000),
+           (unsigned long)(fork_set_prepare_us / 1000));
+    printf("[sd] sets at power-on: %u found, %u indexes built, %u failed, "
+           "%lu ms\n",
+           (unsigned)fork_sets_found, (unsigned)fork_sets_built,
+           (unsigned)fork_sets_failed, (unsigned long)fork_sets_prepare_ms);
+    // gap-free set changes (0.23.0, lib/fork_set_swap.h)
+    printf("[sd] background sets: %lu swaps (%lu late, %lu slow path); last "
+           "read %lu ms, swap %lu us, bank %lu ms\n",
+           (unsigned long)fork_set_swaps, (unsigned long)fork_set_late,
+           (unsigned long)fork_set_slow, (unsigned long)fork_set_ready_ms,
+           (unsigned long)fork_set_swap_us, (unsigned long)fork_set_bank_ms);
+    // gap-free bank changes (0.27.0, lib/fork_set_swap.h)
+    printf("[sd] background banks: %lu swaps (%lu slow path); last read "
+           "%lu ms, swap %lu us, bank %lu ms\n",
+           (unsigned long)fork_bank_swaps, (unsigned long)fork_bank_slow,
+           (unsigned long)fork_bank_ready_ms, (unsigned long)fork_bank_swap_us,
+           (unsigned long)fork_bank_load_ms);
+#endif
     cpu_report_ready = false;
   }
   uint32_t now = time_us_32();

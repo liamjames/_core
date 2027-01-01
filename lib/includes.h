@@ -108,7 +108,8 @@ bool usb_midi_present = false;
 #include "beatrepeat.h"
 #include "tripletrepeat.h"
 #include "ott.h"
-#include "break_bar.h"  // before amen_turing.h: the bar length (0.17.0)
+#include "break_bar.h"  // before slice_mute.h, amen_turing.h: the bar
+#include "slice_mute.h"  // after ott.h: the output delay (0.28.0)
 #include "amen_turing.h"
 #include "button_change.h"
 #include "buttonmatrix3.h"
@@ -162,24 +163,29 @@ bool usb_midi_present = false;
 //
 #include "clock_debug.h"
 #include "globals.h"
+#include "fork_sets.h"  // Ectocore fork: sample sets (0.22.0)
 #include "break_intensity.h"
 #include "retrig_extreme.h"
+#include "trig_out.h"
 #include "audio_media.h"
 #include "sdcard.h"
 //
 #include "realtime_stretch.h"
 #include "break_tone.h"
 #include "break_rhythm.h"
+#include "groove.h"  // Ectocore fork: AMEN and BREAK by the phrase (0.31.0)
 #include "audio_media_control.h"
 //
 #include "transfer.h"
 //
 #include "seek_audio_fixture.h"
 #include "sdcard_startup.h"
+#include "fork_set_swap.h"  // Ectocore fork: gap-free set changes (0.23.0)
 //
 #include "keyboard.h"
 //
 #include "cpu_report.h"
+#include "jump_report.h"  // Ectocore fork: debug builds only (0.33.2)
 #include "audio_callback.h"
 #include "bank_transition_impl.h"
 //

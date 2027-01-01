@@ -2,6 +2,8 @@ import math
 
 print(
     """
+#include "fork_ram.h"
+
 const int16_t transfer_doublesine_raw[] = {
 """
 )
@@ -21,7 +23,8 @@ print("\n};")
 
 print(
     """
-int16_t transfer_doublesine(int32_t v) {
+// in RAM on the Ectocore: saturation calls it per sample on the audio core
+int16_t FORK_RAM(transfer_doublesine)(int32_t v) {
     v = (v + 32768);
     if (v < 8192) {
         return transfer_doublesine_raw[v];

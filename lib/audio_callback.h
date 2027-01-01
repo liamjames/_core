@@ -156,16 +156,72 @@ uint32_t sine_wave_counter = 0;
 #endif
 
 #ifdef INCLUDE_ECTOCORE
+// How far ahead of the play position the file is read, in bytes. 0.34.0: it is
+// set where the sound jumps anyway, and kept until the next jump. It was worked
+// out again in every block, so each change of speed (the clock's tempo, a bent
+// hit, a tape stop) moved the read position, with a click (BS-32).
+static int32_t seek_ahead = 0;
+static bool seek_ahead_forward = true;
+static uint8_t seek_ahead_wait = 0;  // blocks until it is made up after Start
+
+// `block`: bytes read in this block. `how`: how the jump in it was made
+// (lib/globals.h), 255: no jump. `free`: nothing else joins two sounds here.
+// True: a crossfade is needed for it. In flash: it runs at jumps only.
+static __attribute__((noinline)) bool seek_ahead_set(uint32_t block, uint8_t how,
+                                                     bool switched, bool restart,
+                                                     bool free) {
+  const int32_t old = seek_ahead;
+  bool joins = false;
+  seek_ahead_wait = 0;
+  seek_ahead = latency_factor > 0 ? (int32_t)roundf((float)block * latency_factor) *
+                                        (phase_forward * 2 - 1)
+                                  : 0;
+  seek_ahead -= seek_ahead % PHASE_DIVISOR;
+  // the first beat of a clock sounds at once; the read-ahead is made up 40 ms
+  // on, behind the attack, under a short crossfade (as is a change of direction)
+  if (free) {
+    joins = true;
+    phases[1] = phases[0];
+  }
+  if (restart || (clock_input_present_first && how != PHASE_AHEAD)) {
+    seek_ahead = 0;
+    seek_ahead_wait = 4;
+  }
+  clock_input_present_first = false;
+  seek_ahead_forward = phase_forward;
+  if (how != 255 && how != PHASE_WHOLE) {
+    // a jump made on its step is whole too, unless the sound just goes
+    // straight on (within half the read-ahead: the clock has some play)
+    bool late = how == PHASE_KEEP && (seek_late || switched);
+    if (how == PHASE_ON_STEP && seek_ahead != 0) {
+      int32_t d = phases[1] + old - phases[0] - seek_ahead;
+      const int32_t size =
+          banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->size;
+      if (d > size / 2) d -= size;
+      if (d < -size / 2) d += size;
+      late = switched || abs(d) > abs(seek_ahead) / 2;
+    }
+    seek_late = late;
+    if (late) how = PHASE_WHOLE;
+  }
+  if (how == PHASE_WHOLE) phases[0] -= seek_ahead;
+  return joins;
+}
+
 // Fork 0.8.1: where a slice jump lands when the sample switches in the same
 // block (sample `sample` of bank `bank` is about to open). The tunnel's
 // return names the original's slice; otherwise the published slice of the
 // old sample (found from phase_new) maps to the same relative slice of the
-// new one. -1 if the jump is not a slice start (switch the old way).
-static int32_t slice_switch_phase(uint8_t bank, uint8_t sample) {
+// new one. PHASE_NONE if the jump is not a slice start (switch the old way).
+// A jump made ahead of its step says where it lands itself (0.34.0).
+static __attribute__((noinline)) int32_t slice_switch_phase(uint8_t bank, uint8_t sample) {
   SampleInfo *o = banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
   SampleInfo *nw = banks[bank]->sample[sample].snd[FILEZERO];
+  int32_t at = slice_switch_at;
+  slice_switch_at = PHASE_NONE;
+  if (at != PHASE_NONE) return at;
   if (o == NULL || nw == NULL || o->slice_num == 0 || nw->slice_num == 0) {
-    return -1;
+    return PHASE_NONE;
   }
   int32_t s = slice_tunnel_switch_slice;
   if (s < 0 || s >= nw->slice_num) {
@@ -177,7 +233,7 @@ static int32_t slice_switch_phase(uint8_t bank, uint8_t sample) {
         break;
       }
     }
-    if (s < 0) return -1;
+    if (s < 0) return PHASE_NONE;
   }
   return phase_forward ? nw->slice_start[s] : nw->slice_stop[s];
 }
@@ -186,8 +242,16 @@ static int32_t slice_switch_phase(uint8_t bank, uint8_t sample) {
 static void __not_in_flash_func(zeptocore_render_audio)() {
   // A foreground control can update the pending selection during a render.
   // Use one bounded snapshot for every lookup/open in this block.
+#ifdef INCLUDE_ECTOCORE
+  // While a new sample set's first bank loads (0.23.0, lib/fork_set_swap.h)
+  // only its first sample can play; another request waits in sel_*_next.
+  // The same after a gap-free bank change (0.27.0), with its sample.
+  const uint8_t audio_next_bank=fork_set_partial?fsj_b0:sel_bank_next;
+  uint8_t audio_next_sample=fork_set_partial?fsj_s0:sel_sample_next;
+#else
   const uint8_t audio_next_bank=sel_bank_next;
   uint8_t audio_next_sample=sel_sample_next;
+#endif
   if(audio_next_bank<16 && banks[audio_next_bank] && banks[audio_next_bank]->num_samples)
     audio_next_sample%=banks[audio_next_bank]->num_samples;
 
@@ -206,8 +270,9 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 #ifdef INCLUDE_ECTOCORE
   // a phase change was applied in this block (lib/slice_fade.h)
   bool phase_jumped = false;
-  // >= 0: the sample switches in this block and lands here (0.8.1)
-  int32_t switch_phase = -1;
+  uint8_t jump_how = PHASE_KEEP;  // and how (lib/globals.h, 0.34.0)
+  // the sample switches in this block and lands here (0.8.1), or PHASE_NONE
+  int32_t switch_phase = PHASE_NONE;
 #endif
   bool clock_restart_block = false;
   clock_t startTime = time_us_64();
@@ -218,6 +283,9 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 #endif
   if (buffer == NULL) {
     ZD_CALL(zd_audio_counter(ZD_NO_BUFFER));
+#ifdef FORK_JUMP_REPORT
+    jump_no_buffer++;
+#endif
     return;
   }
 
@@ -357,6 +425,9 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
         samples16[2*i+1]=crossfade3_out(samples16[2*i+1],i,CROSSFADE3_COS);
       }
     }
+#ifdef INCLUDE_ECTOCORE
+    slice_mute_process(samples16, buffer->sample_count);
+#endif
     ZD_CALL(zd_audio_output(buffer->sample_count, 0));
 #if AUDIO_RESTART_WAKE_ENABLED
     if (audio_restart_pcm_silent(samples16, buffer->sample_count))
@@ -373,6 +444,9 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
   }
 
   audio_callback_in_mute = false;
+#ifdef INCLUDE_ECTOCORE
+  TrigOut_begin(&trig_out);
+#endif
 
   if (playback_restarted) {
     // printf("[audio_callback] playback_restarted\n");
@@ -436,6 +510,10 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
     // printf("[audio_callback] do_fade_in from do_open_file_ready\n");
   }
   bool allow_file_change=!bank_transition_busy() && metadata_ready(audio_next_bank);
+#ifdef INCLUDE_ECTOCORE
+  // (the timer is just asking for both: wait for the jump that goes with it)
+  if (slice_switch_at != PHASE_NONE && !phase_change) allow_file_change = false;
+#endif
 #if AUDIO_PREPARE_NEXT
   if(fil_current_change||fil_current_change_force) {
     char next_path[32];
@@ -455,13 +533,13 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
       // block, on a slice start of the new sample, with the short jump
       // fades (lib/slice_fade.h). Otherwise the old sample fades out for a
       // block and the new one fades in for another, part way into a slice.
-      switch_phase = -1;
+      switch_phase = PHASE_NONE;
       if (!do_open_file && phase_change && !realtime_stretch_is_active()) {
         switch_phase = slice_switch_phase(
             audio_next_bank,
             audio_next_sample % banks[audio_next_bank]->num_samples);
       }
-      if (switch_phase >= 0) {
+      if (switch_phase != PHASE_NONE) {
         uint16_t n_old =
             banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_num;
         uint16_t n_new =
@@ -469,12 +547,21 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
                 ->sample[audio_next_sample % banks[audio_next_bank]->num_samples]
                 .snd[FILEZERO]
                 ->slice_num;
-        if (n_old > 0) beat_current = beat_current * n_new / n_old;
+        if (slice_tunnel_return_beat >= 0) {
+          // back from a one-shot in the tunnel (0.26.0): the loop's own step
+          beat_current = slice_tunnel_return_beat;
+        } else if (n_old > 0) {
+          beat_current = beat_current * n_new / n_old;
+        }
         do_open_file = true;
         slice_tunnel_switch_slice = -1;  // used
+        slice_tunnel_return_beat = -1;
       } else
 #endif
       {
+#ifdef INCLUDE_ECTOCORE
+        slice_tunnel_return_beat = -1;
+#endif
         do_open_file_ready = true;
         do_fade_out = true;
       }
@@ -584,6 +671,21 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
     switch (
         banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->play_mode) {
       case PLAY_NORMAL:
+#ifdef INCLUDE_ECTOCORE
+        // a one-shot in the slice tunnel (0.26.0) shorter than its window
+        // ends in silence rather than looping; the loop rejoins on time
+        if (banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]
+                ->one_shot &&
+            ((slice_tunnel_state == SLICE_TUNNEL_PLAYING &&
+              slice_tunnel_oneshot) ||
+             sel_sample_next != sel_sample_cur) &&
+            ((phase_forward && next_phase > sample_stop) ||
+             (!phase_forward && next_phase < 0))) {
+          do_fade_out = true;
+          mute_because_of_playback_type = true;
+          break;
+        }
+#endif
         if (phase_forward && phases[0] > sample_stop) {
           phase_change = true;
           phase_new = phases[0] - sample_stop;
@@ -634,10 +736,27 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 #endif
     phases[1] = phases[0];  // old phase
     phases[0] = phase_new;
+#ifdef INCLUDE_ECTOCORE
+    jump_how = phase_how;
+    phase_how = PHASE_KEEP;
+#endif
     CLOCK_DEBUG(CLK_APPLIED, phase_new, 0, 0);
 #ifdef INCLUDE_ECTOCORE
     // switching sample in this block: the jump lands in the new file
-    if (switch_phase >= 0) phases[0] = switch_phase;
+    if (switch_phase != PHASE_NONE) {
+      phases[0] = switch_phase;
+      // (a one-shot from its very start)
+      if (banks[audio_next_bank]
+              ->sample[audio_next_sample % banks[audio_next_bank]->num_samples]
+              .snd[FILEZERO]
+              ->one_shot) {
+        jump_how = PHASE_WHOLE;
+      }
+    }
+    slice_switch_at = PHASE_NONE;  // (used, or the switch did not come)
+#endif
+#ifdef FORK_JUMP_REPORT
+    jump_report_applied();
 #endif
     CL_CALL(cl_applied(phases[0]));
     phase_change = false;
@@ -708,6 +827,7 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 #ifdef INCLUDE_ECTOCORE
       // stretch output is stereo, one block, no peek frame
       beatrepeat->channels = 2;
+      TrigOut_repeat(&trig_out, beatrepeat, buffer->max_sample_count * 2, 1);
       AP_MEASURE(AP_BEAT, BeatRepeat_process(beatrepeat, stretch_values,
                                              buffer->max_sample_count * 2));
 #endif
@@ -731,6 +851,20 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 
   {
     int16_t *values = realtime_stretch_readbuf;
+#ifdef INCLUDE_ECTOCORE
+  const int32_t seek_ahead_old = seek_ahead;
+  bool seek_ahead_joins = false;
+  const bool seek_ahead_due =
+      (seek_ahead_wait > 0 && --seek_ahead_wait == 0) ||
+      seek_ahead_forward != phase_forward;
+  if (phase_jumped || do_open_file || do_fade_in || seek_ahead_due) {
+    seek_ahead_joins = seek_ahead_set(
+        values_len_minus_peek, phase_jumped ? jump_how : 255,
+        switch_phase != PHASE_NONE, clock_restart_block,
+        !phase_jumped && !do_open_file && !do_fade_in && !do_crossfade);
+    if (seek_ahead_joins) do_crossfade = true;
+  }
+#endif
   for (int8_t head = 1; head >= 0; head--) {
     if (head == 1 && (!do_crossfade || do_fade_in)) {
       continue;
@@ -748,25 +882,41 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
       sd_card_total_time += (t1 - t0);
     }
 
+#ifdef INCLUDE_ECTOCORE
+    // drum hits in this block fire the trigger output (0.28.0)
+    if (head == 0) {
+      TrigOut_block(&trig_out,
+                    banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO],
+                    phases[0], samples_to_read, phase_jumped,
+                    banks[sel_bank_cur]
+                        ->sample[sel_sample_cur]
+                        .snd[FILEZERO]
+                        ->slice_current,
+                    phase_forward,
+                    // (negative_latency below, in frames)
+                    (phase_forward ? seek_ahead : -seek_ahead) /
+                        (2 * (banks[sel_bank_cur]
+                                  ->sample[sel_sample_cur]
+                                  .snd[FILEZERO]
+                                  ->num_channels +
+                              1)),
+                    ectocore_trigger_mode);
+    }
+#endif
+
     // optimization here, only seek if the current position is not at the
     // phases[head]
     if (phases[head] != last_seeked || do_open_file) {
       t0 = time_us_32();
       int negative_latency = 0;
 #ifdef INCLUDE_ECTOCORE
-      if (latency_factor > 0) {
-        negative_latency =
-            roundf((float)values_len_minus_peek * latency_factor) *
-            (phase_forward * 2 - 1);
-        if ((!AUDIO_CLOCK_RESTART_FIX || head == 0) && clock_input_present_first) {
-          clock_input_present_first = false;
-          negative_latency = 0;
-        }
-        if (clock_restart_block) negative_latency = 0;
-      }
+      negative_latency = head ? seek_ahead_old : seek_ahead;
       if (head == 0 && negative_latency != 0) {
         CLOCK_DEBUG(CLK_SEEK, phases[head], negative_latency, 0);
       }
+#ifdef FORK_JUMP_REPORT
+      if (head == 0) jump_report_seek(phases[0] + seek_ahead, phases[1] + seek_ahead_old);
+#endif
 #endif
       CL_CALL(if(head == 0) cl_seek(negative_latency, samples_to_read,
           values_to_read_minus_peek / samples_to_read,
@@ -848,6 +998,12 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
                         ->num_channels +
                     1;
       beatrepeat->channels = (uint8_t)ch;
+      TrigOut_repeat(&trig_out, beatrepeat, (int32_t)(values_len - ch),
+                     banks[sel_bank_cur]
+                             ->sample[sel_sample_cur]
+                             .snd[FILEZERO]
+                             ->oversampling +
+                         1);
       AP_MEASURE(AP_BEAT, BeatRepeat_process(beatrepeat, values,
                                              (int16_t)(values_len - ch)));
       BeatRepeat_peek(beatrepeat, values + values_len - ch, (int16_t)ch);
@@ -866,7 +1022,8 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 #ifdef INCLUDE_ECTOCORE
         // short fades on slice jumps keep retriggered attacks
         newArray[i] = slice_fade(newArray[i], i, head, do_crossfade,
-                                 do_fade_in, do_fade_out, phase_jumped);
+                                 do_fade_in, do_fade_out,
+                                 phase_jumped || seek_ahead_joins);
 #else
         if (do_crossfade && !do_fade_in) {
           if (head == 0) {
@@ -916,7 +1073,8 @@ static void __not_in_flash_func(zeptocore_render_audio)() {
 #ifdef INCLUDE_ECTOCORE
           // short fades on slice jumps keep retriggered attacks
           newArray[i] = slice_fade(newArray[i], i, head, do_crossfade,
-                                   do_fade_in, do_fade_out, phase_jumped);
+                                   do_fade_in, do_fade_out,
+                                   phase_jumped || seek_ahead_joins);
 #else
           if (do_crossfade && !do_fade_in) {
             if (head == 0) {
@@ -1028,7 +1186,15 @@ AUDIO_SOURCE_RENDERED:
   // Ectocore fork: the delay slot is a clock-synced triplet beat repeat and
   // the reverb slot is a slice tunnel (handled in the timer), so there is no
   // reverb or delay processing here.
+  const uint8_t triplet_state = tripletrepeat->state;
+  const uint32_t triplet_write = tripletrepeat->write;
+  const uint32_t triplet_read = tripletrepeat->read;
   AP_MEASURE(AP_DELAY,TripletRepeat_process(tripletrepeat, samples, buffer->max_sample_count));
+  // the trigger output follows the hits that are left to hear (0.28.1)
+  TrigOut_level(&trig_out, do_fade_out, retrig_vol * envelope_volume_val,
+                envelope_pitch_val);
+  TrigOut_finish(&trig_out, tripletrepeat, buffer->max_sample_count,
+                 triplet_state, triplet_write, triplet_read);
 #else
   // apply reverb
   if (sf->fx_active[FX_EXPAND] || reverb_fade > 0 || reverb_activated) {
@@ -1383,6 +1549,10 @@ AUDIO_SOURCE_RENDERED:
       samples16[2*i+1]=crossfade3_out(samples16[2*i+1],i,CROSSFADE3_COS);
     }
   }
+#ifdef INCLUDE_ECTOCORE
+  // slice mute (0.28.0): last, so everything before it runs on as if playing
+  slice_mute_process(samples16, buffer->sample_count);
+#endif
   CL_CALL(cl_submit(buffer->user_data, samples16, buffer->sample_count));
   audio_submit_buffer(buffer, clock_restart_block);
   if(bank_fading) atomic_store_explicit(&bank_fade_done,true,memory_order_release);
@@ -1400,6 +1570,9 @@ AUDIO_SOURCE_RENDERED:
 
   clock_t endTime = time_us_64();
   CPU_REPORT_END(endTime - startTime);
+#ifdef FORK_JUMP_REPORT
+  jump_report_block((uint32_t)(endTime - startTime));
+#endif
   cpu_utilizations[cpu_utilizations_i] =
       100 * (endTime - startTime) / (US_PER_BLOCK);
   cpu_utilizations_i++;
@@ -1487,7 +1660,14 @@ static unsigned audio_queued_blocks(void) {
 #endif
 void __not_in_flash_func(i2s_callback_func)() {
   ZD_CALL(zd_audio_begin());
+#ifdef INCLUDE_ECTOCORE
+  uint32_t fork_block_start=time_us_32();
+#endif
   bool owns_media=audio_media_begin();
+#ifdef INCLUDE_ECTOCORE
+  // a sample set swap waits here, before anything renders (0.23.0)
+  if(owns_media)fork_swap_park();
+#endif
   AP_CALL(audio_profile_begin(owns_media&&zeptocore_diag.header[21]>=3,
       audio_profile_source(owns_media),audio_profile_effects(),
       sf?sf->pitch_val_index:0,realtime_stretch_applied_q8));
@@ -1577,6 +1757,10 @@ void __not_in_flash_func(i2s_callback_func)() {
       for(unsigned osc=0;osc<WAVETABLESYN_MAX;++osc)
         if(wavebass->osc[voice]->active[osc])quiescent=false;
   }
+#endif
+#ifdef INCLUDE_ECTOCORE
+  // the next sample set, read in the time this block left over (0.23.0)
+  if(owns_media)fork_set_background(fork_block_start);
 #endif
   audio_media_end(quiescent);
 }

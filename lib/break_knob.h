@@ -196,7 +196,13 @@ uint8_t break_skew(int32_t lo, int32_t hi) {
   return (uint8_t)(lo + (((uint32_t)(hi - lo + 1) * u * u) >> 16));
 }
 
+// set for one start by lib/groove.h's fills (0.31.0): the effect's length in
+// steps (0: its own), and its variation (255: its own)
+uint8_t break_fx_len = 0;
+uint8_t break_mod_force = 255;
+
 uint8_t break_mod_pick(uint8_t allowed) {
+  if (break_mod_force != 255) return break_mod_force;
   int32_t w[5] = {break_lerp(96, 32), 48, 48, break_lerp(24, 72),
                   break_lerp(16, 64)};
   int32_t total = 0;
@@ -480,7 +486,8 @@ static uint8_t break_rhythm_pick_kind(bool ghost_ok) {
       ghost_ok ? break_lerp(48, 24) : 0,  // ghost
       break_lerp(16, 40),                 // half
       break_lerp(4, 40),                  // fast
-      break_lerp(4, 40),                  // regroup
+      // regroup; more of them in the bar's own groups (0.30.0)
+      break_bar_grouped ? break_lerp(16, 80) : break_lerp(4, 40),
   };
   int32_t total = 0;
   for (uint8_t i = 0; i < BREAK_RHYTHM_KINDS; i++) total += w[i];
@@ -590,8 +597,17 @@ uint8_t break_rhythm_arm(void) {
       break;
     }
     default:
-      // regroup in threes: 3+1 at 10 o'clock, 3+3+2 and 3+3+3+3+4 further
-      // right
+      // regroup in the bar's own groups if it holds a three (0.30.0): once,
+      // or twice further right. The groups are what it plays, so it may run
+      // over their starts, up to the barline.
+      if (break_bar_grouped) {
+        break_rhythm_max_slices = break_bar_clip_timed(16, 1, false);
+        n16q8 = break_rhythm_groups(break_rhythm_max_slices * break_rhythm.st,
+                                    break_skew(1, break_lerp(1, 2)));
+        if (n16q8 > 0) break;
+        n16q8 = -1;
+      }
+      // else in threes: 3+1 at 10 o'clock, 3+3+2 and 3+3+3+3+4 further right
       n16 = 4 << break_skew(0, break_lerp(1, 2));
       for (int32_t t = 3; t < n16 && t <= 12; t += 3) {
         break_rhythm_add(t << 8, 0, 1, 100, -1);
@@ -608,12 +624,13 @@ void do_do_retrigger(uint8_t effect, bool on, bool pitch_changes) {
   // on a slice whose hit is right at its start, an extreme burst: about one
   // in three at 10 o'clock, nearly always fully right
   if (on && retrig_beat_num == 0 && break_slice_tight_now &&
+      !break_bar_short(0) &&
       break_chance(RETRIG_X_CHANCE_JUNGLE, RETRIG_X_CHANCE_FULL)) {
     // mostly one slice, two one time in five (0.13.0), never over a kick
     uint8_t slices = (break_slice_type_next & BREAK_SLICE_KICK)
                          ? 1
                          : (break_repeat_slices() > 1 ? 2 : 1);
-    slices = break_bar_clip(slices, 0);  // clean downbeats (0.14.0)
+    slices = break_bar_clip_timed(slices, 0, true);  // clean downbeats (0.14.0)
     if (RetrigExtreme_start(pitch_changes, slices)) return;
   }
   // pitched retriggers bend further per step further right
@@ -661,6 +678,16 @@ void do_do_retrigger(uint8_t effect, bool on, bool pitch_changes) {
   }
 }
 
+#ifdef INCLUDE_ECTOCORE
+// Effects that hide or move the drum hits under them (stretch, repeats,
+// tunnel, edits, reverse, retriggers, tape stop); tone and pitch do not.
+// They keep off the starts of groups too (lib/break_bar.h, 0.29.0).
+static inline bool break_fx_hides_hits(uint8_t effect) {
+  return effect == 4 || effect == 5 || (effect >= 7 && effect <= 9) ||
+         effect >= 12;
+}
+#endif
+
 void break_fx_toggle(uint8_t effect, bool on) {
   // if (effect != 4) {
   //   return;
@@ -687,9 +714,12 @@ void break_fx_toggle(uint8_t effect, bool on) {
     // clean downbeats (0.14.0): most effects end at the barline. The time
     // stretch, triplet repeat, slice tunnel and rhythmic edits time
     // themselves and are clipped where they start.
-    if (effect != 4 && effect != 5 && effect != 8 && effect != 9) {
+    if (break_fx_len > 0) {
+      break_fx_beat_activated[effect] = break_fx_len;
+    } else if (effect != 4 && effect != 5 && effect != 8 && effect != 9) {
       break_fx_beat_activated[effect] =
-          break_bar_clip(break_fx_beat_activated[effect], 0);
+          break_bar_clip_at(break_fx_beat_activated[effect], 0,
+                            break_fx_hides_hits(effect));
     }
 #endif
     // char fx_string[16];
@@ -833,7 +863,8 @@ void break_fx_toggle(uint8_t effect, bool on) {
                                      ? 1
                                      : random_integer_in_range(1, 2);
           // and not over a barline, most of the time (0.14.0)
-          break_stretch_slices = break_bar_clip(break_stretch_slices, 0);
+          break_stretch_slices =
+              break_bar_clip_timed(break_stretch_slices, 0, true);
           // 2-4x slower at 10 o'clock, 8-16x fully right (0.9.0)
           realtime_stretch_effect_q8 =
               REALTIME_STRETCH_Q8_ONE *
@@ -932,7 +963,7 @@ void break_fx_toggle(uint8_t effect, bool on) {
       if (on) {
         // clean downbeats (0.14.0): the edit starts on the next slice and
         // mostly ends at the barline
-        break_rhythm_max_slices = break_bar_clip(16, 1);
+        break_rhythm_max_slices = break_bar_clip_timed(16, 1, true);
         uint8_t slices = break_rhythm_arm();
         break_fx_beat_activated[effect] = slices + 1;
       } else {
@@ -1098,6 +1129,8 @@ void break_fx_force_timestretch_off() {
 }
 #endif
 
+#include "groove_fx.h"  // AMEN and BREAK by the phrase (0.31.0)
+
 void break_fx_update() {
 #ifdef INCLUDE_ECTOCORE
   bool timestretch_only = grimoire_rune_is_timestretch_only();
@@ -1107,6 +1140,7 @@ void break_fx_update() {
     }
     break_fx_force_timestretch_off();
     grimoire_rune_timestretch_only_was_active = true;
+    groove_service(-1);  // AMEN goes on by the phrase (0.31.0)
     return;
   }
   if (grimoire_rune_timestretch_only_was_active) {
@@ -1124,6 +1158,18 @@ void break_fx_update() {
     } else {
       update_fx(FX_TIMESTRETCH);
     }
+  }
+#endif
+#ifdef INCLUDE_ECTOCORE
+  // by the phrase, if the loop and the meter fit (0.31.0). BREAK is off below
+  // about 9:30, as below.
+  if (groove_service(break_knob_set_point * break_knob_set_point / 1024 *
+                                     break_knob_set_point / 1024 < 15 ||
+                             debounce_file_change > 0
+                         ? -1
+                         : break_intensity())) {
+    beat_did_activate = false;
+    return;
   }
 #endif
   if (!beat_did_activate) {
@@ -1162,6 +1208,12 @@ void break_fx_update() {
        break_knob_set_point) /
       1024;
   // printf("[break_fx_update] %d\n", break_knob_set_point_scaled);
+#ifdef INCLUDE_ECTOCORE
+  // fills by phrase (0.30.0, lib/break_bar.h), for effects that start on this
+  // step and on the next. Model: dev/fork-sim/phrase.py.
+  const bool fill[2] = {break_bar_fill(0), break_bar_fill(1)};
+  const bool opening[2] = {break_bar_opening(0), break_bar_opening(1)};
+#endif
   for (uint8_t effect = 0; effect < 16; effect++) {
 #ifdef INCLUDE_ECTOCORE
     // if break_knob is below 15 then turn off all effects.
@@ -1208,11 +1260,18 @@ void break_fx_update() {
       chance = break_fx_drum_weight(effect, chance);
       // clean downbeats (0.14.0): rarely start on the bar's first slice.
       // The triplet repeat, tunnel and rhythmic edits start on the next one.
-      chance = break_bar_start_chance(
-          chance, (effect == 5 || effect == 8 || effect == 9) ? 1 : 0);
+      const uint8_t first = (effect == 5 || effect == 8 || effect == 9) ? 1 : 0;
+      chance =
+          break_bar_start_chance(chance, first, break_fx_hides_hits(effect));
+      // a stretch or rhythmic edit on a slice cut short by the bar would run
+      // over the downbeat (0.29.1)
+      if ((effect == 4 || effect == 9) && break_bar_short(first)) chance = 0;
       // pitch up mostly in the breakcore zone: a quarter as likely at
       // 10 o'clock, as before at 2 o'clock, half as likely again fully right
       if (effect == 11) chance = chance * break_lerp(64, 384) / 256;
+      // more in the last group of the phrase, less in its first bar
+      if (fill[first]) chance = chance * break_lerp(768, 512) / 256;
+      if (opening[first] && random_integer_in_range(0, 1)) chance = 0;
 #endif
       if ((int32_t)random_integer_in_range(0, 200) < chance) {
         // activate the effect

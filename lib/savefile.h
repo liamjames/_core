@@ -35,6 +35,16 @@ void SaveFile_sanitize(SaveFile *sf) {
     sf->feature_magic = SAVEFILE_FEATURE_MAGIC;
   }
 }
+#ifdef INCLUDE_ECTOCORE
+// Ectocore fork (0.25.2): the Ectocore cannot record or play sequences
+// (nothing on it calls Sequencer_add or sets sequencerhandler[].playing), so
+// all 48 sequencer slots point at this one empty record instead of 48
+// allocations (10.75 KB of heap). Every sf->sequencers[i][j] stays a valid
+// pointer. Save files keep their layout: SaveFile_save writes this record 48
+// times and SaveFile_load skips the records in the file.
+static Sequencer savefile_no_sequencer;
+#endif
+
 SaveFile *SaveFile_malloc() {
   SaveFile *sf;
   // Each Sequencer owns a separate allocation below. The previous parent
@@ -44,11 +54,23 @@ SaveFile *SaveFile_malloc() {
   sf->sample = 0;
   sf->vol = 120;
   sf->bpm_tempo = 170;
+#ifdef INCLUDE_ECTOCORE
+  savefile_no_sequencer.quantization = 1;
+  savefile_no_sequencer.sequence_emit = NULL;
+  savefile_no_sequencer.sequence_finished = NULL;
+  Sequencer_clear(&savefile_no_sequencer);
+  for (int i = 0; i < 3; i++) {
+    for (int j = 0; j < 16; j++) {
+      sf->sequencers[i][j] = &savefile_no_sequencer;
+    }
+  }
+#else
   for (int i = 0; i < 3; i++) {
     for (int j = 0; j < 16; j++) {
       sf->sequencers[i][j] = Sequencer_malloc();
     }
   }
+#endif
   sf->sequence_sel[0] = 0;
   sf->sequence_sel[1] = 0;
   sf->sequence_sel[2] = 0;
@@ -100,11 +122,13 @@ SaveFile *SaveFile_malloc() {
 }
 
 void SaveFile_free(SaveFile *sf) {
+#ifndef INCLUDE_ECTOCORE
   for (int i = 0; i < 3; i++) {
     for (int j = 0; j < 16; j++) {
       Sequencer_free(sf->sequencers[i][j]);
     }
   }
+#endif
   free(sf);
 }
 
@@ -144,6 +168,8 @@ bool SaveFile_load(SaveFile *sf, uint8_t savefile_index) {
   bool loaded = f_size(&fil) >= sizeof(SaveFile) + 48 * sizeof(Sequencer) &&
       f_read(&fil, &saved, sizeof saved, &bytes_read) == FR_OK &&
       bytes_read == sizeof saved;
+#ifndef INCLUDE_ECTOCORE
+  // (the Ectocore skips the sequencer records: savefile_no_sequencer)
   for (unsigned i = 0; loaded && i < 3; i++) {
     for (unsigned j = 0; loaded && j < 16; j++) {
       FSIZE_t next = f_tell(&fil) + sizeof(Sequencer);
@@ -152,6 +178,7 @@ bool SaveFile_load(SaveFile *sf, uint8_t savefile_index) {
           bytes_read == data_bytes && f_lseek(&fil, next) == FR_OK;
     }
   }
+#endif
   loaded = f_close(&fil) == FR_OK && loaded;
   if (loaded) {
     memcpy(sf, &saved, offsetof(SaveFile, sequencers));

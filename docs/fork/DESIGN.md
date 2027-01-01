@@ -40,6 +40,9 @@ document. [ROADMAP.md](ROADMAP.md) lists the planned work, and
 8. **Clean downbeats.** The bar's first slice mostly plays dry: BREAK
    effects rarely start on it and mostly end at the barline (0.14.0,
    `lib/break_bar.h`). Edits are fills into the downbeat, not over it.
+   When the bar's grouping holds a three (7/8, 6/8, 3+3+2), the start of
+   every group is kept too, more loosely (0.29.0). Over a 4-bar phrase the
+   fill goes in the last group of bar 4, and bar 1 has fewer edits (0.30.0).
 
 ## Knob positions
 
@@ -120,7 +123,8 @@ transients or breaks the pulse at high settings is a bug, not character.
     start ("tight" slices, from the transient data).
 - **Rhythmic edits** (0.10.0, `lib/break_rhythm.h`, slot 9) replay or move
   whole 1/16s: swing, doubles, skips, ghost snares, half time, double speed
-  and regrouping in threes. They own playback while they run (as an extreme
+  and regrouping in threes (in the bar's own groups when it holds a three,
+  0.30.0). They own playback while they run (as an extreme
   retrigger does) and publish each jump a block early with a pre-roll, so
   hits land on time without flams. A new edit must keep every hit whole and
   rejoin the pattern.
@@ -170,7 +174,70 @@ rerolls the variations. Turning right evolves it cleanly towards three things:
   move at the start of each pass, up to two per pass. The loop drifts like
   a Turing machine just off "locked", and every pass between mutations
   repeats exactly.
+- **Whole slices only.** AMEN never cuts inside a slice: that doubles and
+  clips hits (0.31.0 and 0.31.2, BS-28). Finer moves need a loop with finer
+  slices on the card, cut where no hit starts just before the line
+  (`dev/fork-slices/`).
 - **Not its job:** tone, momentary effects, anything that does not repeat.
+
+## AMEN and BREAK by the phrase (0.31.0)
+
+On loops it can read, both knobs work by musical places in the phrase
+(`lib/groove_compose.h`, `lib/groove_plan.h`, `lib/groove.h`,
+`lib/groove_fx.h`). The zones and
+principles above still hold; this is another way to reach them.
+
+- **The map.** The kick, snare and other markers of the sample, on a 1/16
+  grid, with how far each hit is from the grid. The bar comes from the time
+  signature and grouping: kick on the one, snare on the backbeat group.
+- **The plan.** The main loop plans each bar before it starts: a list of jumps
+  and effects with their ticks. The timer plays the list, each jump early
+  enough for the next audio block, so hits land without flams. The sequencer
+  counts on underneath, so when anything takes over (stutter, tunnel, sample
+  change, both knobs off) the loop is where it would have been.
+- **One composer, two knobs** (0.33.0, `lib/groove_compose.h`, after the owner's
+  Long Break). It writes with single hits over the loop's own bar. Its one and
+  backbeat hold, the loop's hats go on underneath, and the rest may change.
+  0.31.0 to 0.32.0 had two systems side by side, AMEN moving pieces of the loop and
+  BREAK filling gaps, and neither could answer the other.
+- **AMEN is invention:** how far from the loop the writing goes. Left: an idea in
+  the second half of a bar now and then. 12 o'clock: as Long Break comes. Right:
+  nearly every bar, with the loop's bars as the place it returns to.
+- **BREAK is energy:** density, syncopation, the size of the fills, and how often
+  a phrase is said in effects. Jungle at 10 o'clock and breakcore from 2 o'clock
+  hold as before; the extreme versions begin at 2.
+- **An idea** is a rhythm of 5 to 12 1/16s, a piece of the loop's own with one to
+  three changes. It is developed one change at a time, so it stays known. Four bars
+  take one of seven courses (idea, echo, answer, a figure across the beat, the
+  loop), and a judge keeps the best of 12 versions.
+- **An effect is a hit** with a length, a speed and a pitch, and effects make
+  phrases as drums do. They are said, then answered with the pitches turned round.
+  A roll begins with the kick or snare it is on and never covers the next one.
+- **The grimoire chooses the means, not the music.** A rune with one effect still
+  has that effect in every kind of phrase, from 10 o'clock on. Beat repeat and the
+  rhythmic edits work on the bar's own pattern, so the backbeat holds. No swing
+  (owner, 1 January 2027).
+- **The form has no end.** Chapters of 64 bars with an energy line of their own hold
+  two themes, and the second goes on into the next chapter, so there is always
+  something known beside something new. Old themes come back. The attenuverter says
+  how soon; fully left, never.
+- **Everything comes from a seed,** so a bar can be planned again just the same
+  when a knob moves, and a phrase needs only the number of its best version.
+- **Where to cut.** A cut lands on a marked hit (and just before it, where it is
+  early or has a grace note), goes back to the loop's own bar, or lands in a tail:
+  never through a hit, whatever the slices are. Every attack in the file needs its
+  mark, grace notes among the "other" hits, or it can double or clip. Above 150 BPM
+  the writing prefers hits that follow each other in the loop, so there are fewer
+  cuts.
+- **Mixed slice lengths are even slices, some of them tied** (0.32.0). Slices
+  that differ in length drift on an external clock. A 1/8 slice is one clock
+  pulse, so a loop keeps even 1/8s and a tag says where not to cut. In each
+  4/4 bar of the file these must stay free: beats 1 and 3, beat 2 or 4, and two
+  of the off-beat 1/8s (a bar of 5/8 or 7/8 ends on one).
+- **Repeats are for fills and effect phrases.** Never two in a row; pitched ones
+  and 1/64s only from 2 o'clock, a pitched one at most once a bar.
+- **When it does not fit** (no kick or snare markers, mixed slices, slices off
+  the grid, a CV in AMEN) the two knobs work as in the sections above.
 
 ## Changing or adding an effect: checklist
 

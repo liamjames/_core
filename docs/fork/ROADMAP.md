@@ -295,6 +295,230 @@ start odds on the downbeat, and effects end at the barline.
       first step to a kick (model `amen7.py`, C checked against it).
 - [x] On the module: tested and passed (owner, 16 December 2026).
 
+## 0.21.1: sample sets step 0, measurements
+
+- [x] `[sd]` lines in the `_cpu` build: boot scan, 4 KB read, bank change
+      times, arena, free heap.
+- [x] On the module: the owner captured the `[sd]` lines (16 December
+      2026): boot scan 1.44 s for 128 samples, 4 KB read 5.7 ms, bank change
+      96–117 ms, arena 10.9 KB, free heap 22.8 KB. Recorded in
+      `docs/fork/SETS.md`.
+
+## 0.22.0: sample sets, step 1
+
+- [x] `sets/NNN/` folders entered as the current directory; CC 90 picks
+      the set on beat 1; bank 1 sample 1 of the new set.
+- [x] `index.bin` per set, rebuilt when the bank folders change (host test
+      `test/set_index`).
+- [x] On the module: a card with `sets/001` and `sets/002`; boot, CC 90 = 1
+      and 0 on the Performer; each change lands after beat 1 with a short
+      gap. Owner, 18 December 2026: "It works well", but the gap is a
+      problem for live play (0.23.0).
+- [ ] On the module: a card without `sets/` plays as in 0.21.0.
+
+## 0.23.0: sample sets, step 2 (gap-free set changes)
+
+- [x] The next set read in the audio core's spare time (bank listing,
+      `index.bin`, first sample's details), with the new folder made current
+      only around each read.
+- [x] Swap at the start of the beat-1 block, no fade; old sample fades out
+      over 1.5 ms, new one starts on its first slice; rest of bank 1 loads
+      in the background; seek maps at the next bank change or stop.
+- [x] Host tests `test/set_index/test_next.c` and `test_swap.c`.
+- [ ] On the module: CC 90 between them while playing, sent a beat
+      or more before the bar line: the new set starts on beat 1 with no gap,
+      no flam and no click.
+- [ ] On the module: right after a set change, turn SAMPLE or send CC 89:
+      the change follows within about a second and plays normally.
+- [ ] On the module: CC 90 sent right on the bar line lands a bar later.
+
+## 0.24.0: every set indexed at power-on
+
+- [x] At power-on, any set in `sets/` without a sound `index.bin` gets one;
+      the mode LEDs flash in turn while it works; ends in set 1.
+- [x] Host tests: `test/set_index/test_index.c` (missing, damaged, sound
+      index) and `test_swap.c` (the power-on pass over two sets).
+- [ ] On the module: with new sets on the card (or their `index.bin`
+      files deleted), power on: the mode LEDs flash for a while, then the
+      module starts in set 1; the first CC 90 to each set is gap-free.
+- [ ] On the module: a second power-on starts as quickly as before.
+
+## 0.25.2: stability and memory (audit, 19 December 2026)
+
+- [x] S1: the stop save written from the main loop with the audio core
+      parked; host test in `test/set_index/test_swap.c`.
+- [x] S2: core 0 stack 4 KB. ~~S3: no WS2812 driver on GPIO 23~~ (undone
+      in 0.25.3).
+- [x] Failed on the module (21 December 2026): ring stuck on red, no
+      samples, no USB device. Cause: S3 left the global `ws2812` NULL.
+- [x] R1: one shared empty sequencer record (10.75 KB of heap).
+- [x] C1: OTT, beat repeat and saturation curve in RAM.
+- [ ] On the module: boot print about 79 % memory; plays the 256-sample
+      card; 20 or more stops from TAP and from the clock with no freeze,
+      and a power-cycle comes back on the last bank and sample.
+- [ ] Optional `_cpu` run: max load no higher than 0.25.1 (75 % with no
+      BREAK effect).
+
+## 0.25.3: 0.25.2 boot fix
+
+- [x] S3 undone: the GPIO 23 WS2812 block in `main()` is back, so the
+      global `ws2812` the BREAK and start/stop wheels draw through is set.
+- [x] On the module: boots and plays the card (owner, 21 December 2026).
+- [ ] On the module: the 0.25.2 checks above (stops, power-cycle).
+
+## 0.26.0: one-shots in the slice tunnel
+
+- [x] With one-shots in the bank (sample manager flag), the tunnel plays
+      the start of one for one or two of the loop's slices, on the loop's
+      grid, then the loop rejoins where it would be.
+- [x] Model `dev/fork-sim/tunnel.py`, host test `test/slice_tunnel/`.
+- [ ] On the module: mark one or two short hits in a bank as one-shot in
+      the sample manager, rune with the slice tunnel on, BREAK at 10 and 2
+      o'clock: the hits drop in for a slice or two and the loop comes back
+      in time, on the internal clock and on the Performer's clock.
+- [ ] On the module: a one-shot shorter than a slice: no click when the
+      loop comes back.
+- [ ] On the module: a bank without one-shots tunnels as in 0.25.
+
+## 0.27.0: gap-free CC bank changes (owner, 19 and 21 December 2026)
+
+- [x] CC 89/90 bank changes felt "a little jarring": the old path fades
+      everything out on beat 1, is silent about 0.1 s while the bank loads
+      and comes back off the grid (model `dev/fork-sim/bankchange.py`).
+      Owner's choice: gap-free bank changes.
+- [x] The new sample's details read in the background when the CC
+      arrives, swapped in on beat 1 like a step change, the rest of the
+      bank loaded after (`lib/fork_set_swap.h`, `FSJ_KIND_BANK`).
+- [x] Host test `test/set_index/test_bank.c`: no block without the playing
+      bank ready, the switch in the first block after beat 1, late CC waits
+      a bar, cancel and retarget, failed reads take the old path.
+- [ ] On the module (default build, Performer into the MIDI jack): CC 89/90
+      to another bank a beat or more before the bar line: the new sample
+      starts exactly on beat 1 with no gap, BREAK effects keep going
+      through the change.
+- [ ] On the module: right after such a change, CC to another sample of
+      the new bank and another bank change on the next bar: both work.
+- [ ] On the module: a CC sent right on the bar line lands a bar later.
+- [ ] On the module: CC changes within one bank, and the SAMPLE knob, as
+      before.
+
+## 0.28.0: slice mute over MIDI (owner, 22 December 2026)
+
+- [x] CC 102 mutes the slices from the next step, the loop runs on
+      underneath and comes back in sync (`lib/slice_mute.h`).
+- [x] Host test `test/slice_mute`.
+- [ ] On the module (default build, Performer into the MIDI jack): CC 102
+      at 127 a 1/16 before a bar line and 0 a 1/16 before a later one: that
+      stretch is silent, no click, and the loop comes back on its beat 1
+      with the full hit.
+- [ ] On the module: the same with both CCs on the bar line itself: how
+      much of the first hit is heard or lost.
+- [ ] On the module: trig out is quiet while muted, clock out keeps going.
+- [ ] On the module: muted, then stop and TAP + MULT to start: it plays.
+- [x] Trig out misses no hits after slice jumps and in retriggers (owner's
+      report, 22 December 2026; `lib/trig_out.h`, BS-23, host test
+      `test/trigger_out`).
+- [ ] On the module: H6, triggers stay with the kicks you hear. (Owner, 24
+      December 2026: much better, but false triggers during effects.)
+
+## 0.28.1: no triggers without a kick (owner, 24 December 2026)
+
+- [x] Trig out follows the beat repeat, triplet repeat, retrigger level,
+      fades and tape stop (`lib/trig_out.h`, BS-24, host test
+      `test/trigger_out/test_effects.c`).
+- [ ] On the module: H6 with BREAK up: no triggers without a kick, and the
+      kicks inside a repeat trigger each time.
+
+## 0.29.0: time signature and grouping from WITCHLETS (owner, 30 December 2026)
+
+- [x] CC 86 bottom number, CC 87 grouping, CC 85 applies them, CC 102 = 1-4
+      the bar of the phrase (`lib/break_bar.h`, `lib/midi_bar.h`, BS-25).
+- [x] Every bar on a clock starts a slice (BS-26).
+- [x] BREAK and AMEN keep the starts of groups when the grouping has a three.
+- [x] Host test `test/meter`, model `dev/fork-sim/witchlets.py`.
+- [ ] On the module: H7, with WITCHLETS 0.9 RC2.
+- [ ] Owner's choice of what to use the grouping for next (kicks and snares by
+      group, whole source bars per bar, fills by phrase).
+
+## 0.30.0: fills by phrase, edits in the bar's own groups
+
+- [x] Owner's pick (30 December 2026): ideas 3 and 5, on
+      `test-fills-and-groups`, from 0.29.0.
+- [x] 0.29.1: self-timed effects end before a slice the bar cuts short
+      (BS-27). Take this into the working branch even if the ideas are not kept.
+- [x] Fills by phrase (`break_bar_fill`, `break_bar_opening`), model
+      `dev/fork-sim/phrase.py`.
+- [x] Regroup in the bar's own groups (`break_rhythm_groups`).
+- [ ] On the module: 4/4 with BREAK at 12 and 2 o'clock, a fill on beat 4 of
+      every 4th bar and a lighter bar 1; 7/8 as 2+2+3, a rune with only
+      slot 9, regroups in 2+2+3.
+- [ ] Owner's verdict on each: merge, retune or drop.
+
+## 0.31.0: AMEN and BREAK by the phrase
+
+- [x] Owner's pick (31 December 2026): both knobs in one test build, on
+      `test-musical-amen-break`, from 0.30.0.
+- [x] AMEN: an idea from the loop's own hits, stated, answered and developed
+      over 4 bars (`lib/groove_plan.h`).
+- [x] BREAK: effects as notes in the gaps, by rune, with the owner's limits on
+      pitched and fast repeats.
+- [x] Model `dev/fork-sim/groove.py`, host test `test/groove`: every kick and
+      snare struck once, on time and whole, through restarts, stutters, tunnels,
+      sample changes and a drifting clock.
+- [x] 0.31.1: AMEN moves whole slices only (owner: 0.31.0 was too messy at
+      200 BPM; BS-28).
+- [x] 0.31.2: AMEN's pieces follow the tempo: no 1/8s above 150 BPM (the
+  owner's rule).
+- [x] 0.31.3: AMEN never cuts finer than the loop's slices (BS-28), and a tool
+      that makes banks with clean 1/8 slices (`dev/fork-slices/`).
+- [ ] On the module: AMEN at 10, 12, 2 o'clock and right with BREAK off; then
+      BREAK alone; then both, in 4/4 and 7/8.
+- [x] (Superseded by 0.34.0.) Owner's verdict: is it more musical than 0.30.0, is AMEN too repetitive
+      (as 0.20.0 was), is BREAK sparse enough at 10 and wild enough at 5
+      o'clock?
+
+## 0.32.0: AMEN without end
+
+- [x] Themes A and B, call and answer, mixed piece lengths on the bar's groups,
+      chapters of 32 bars, new themes in the background.
+- [x] Tied slices: 4 added to a slice's tag, no cut before it.
+- [x] Compared with 0.30.0 in the model on loops 4 to 8 of the owner's bank 1
+      (docs/fork/REVIEW.md).
+- [x] Host tests: 600 bars on a clock 1 % off, chapters that repeat or go on,
+      no cut at a tied slice.
+- [ ] On the module, BREAK off: AMEN at 10, 12, 2 o'clock and right, two minutes
+      each, in 4/4 at 200 BPM, then in 7/8 and 5/8; the attenuverter at 12, then
+      fully left and fully right.
+- [x] (Superseded by 0.34.0.) Owner's verdict: more musical than 0.30.0? New themes too often or too
+      seldom? Merge, retune or drop.
+
+## 0.33.0 and 0.34.0: one composer, two knobs (merged 1 January 2027)
+
+- [x] Long Break's way of composing in integers, model first: ideas from single
+      hits, seven courses, five fills, effect phrases, chapters of 64 bars.
+- [x] Knobs: AMEN is invention, BREAK is energy.
+- [x] Examples with both knobs up beside Long Break with its edits on.
+- [x] Host tests: every kick and snare written is struck on time, 600 bars on a
+      clock 1 % off, no hit doubled or clipped (BS-28), 36 minutes of power-on
+      time (BS-29).
+- [x] 0.33.1: every effect alone on a rune is heard (BS-30); beat repeat and
+      rhythmic edits work on the bar's own pattern; no swing.
+- [x] 0.33.2: jumps timed for the 28 ms the file is read ahead (BS-31), and the
+      `_jmp` debug build to check it.
+- [x] 0.34.0: the module's own firmware on the desktop (`test/module`), and the other
+      places where hits were cut: the slice tunnel, stutters, MIDI samples, Start, jumps
+      on the step, and skips at each change of tempo (BS-32).
+- [x] On the module (owner, 1 January 2027, by ear): "much better, to my ears the
+      joins between slices sound seamless" (H10). The `_jmp` build's COM port did not
+      show on the owner's PC, so there are no `[sum]` lines. USB serial is linked into
+      that build and its start-up code is as in 0.27.0; the cause is not known.
+- [ ] On the module, both knobs at 12 o'clock for two minutes, then BREAK at 10, 2
+      and right, then AMEN at 9, 2 and right; 4/4 at 170 and 200 BPM, then 7/8.
+- [x] Stutters on whole hits, and the first hit whole after stops and starts (H11),
+      with BREAK at 12 o'clock (owner, 1 January 2027: "Tests pass, we can merge").
+- [x] Owner's verdict: 0.34.0 takes the place of 0.30.0 and is merged.
+- [ ] Decide whether the OTT, the old AMEN and BREAK or anything else can go.
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock
@@ -323,16 +547,16 @@ start odds on the downbeat, and effects end at the barline.
       and fill the gaps with other slices. Towards the left: closer to the
       original pattern and less change from loop to loop; towards the right:
       freer. Model it in `dev/fork-sim/` first (amen4.py is the base).
-- [ ] **Sample sets: up to 128 sets of 8 banks.** CC 90 picks the set,
+- [ ] **Sample sets: up to 128 sets of 8 banks** (step 1 in 0.22.0, step 2 gap-free in 0.23.0). CC 90 picks the set,
       CC 89 the bank and sample in it; the new set loads in the background
       and swaps on a downbeat. One index file per set (built and kept by
       the firmware) instead of reading 128 `.info` files. Scope and steps:
       [SETS.md](SETS.md). Step 0 is measuring scan and bank-load times on
       the module.
-- [ ] **One-shot samples from an effect** (decision pending): one-shots in
-      the same bank played in place of a slice, then the loop rejoins in
-      time. The slice tunnel (BREAK 8) already does this with a random slice
-      of another sample in the bank.
+- [x] **One-shot samples from an effect**: one-shots in the same bank
+      played in place of a slice, then the loop rejoins in time. Owner
+      decision (21 December 2026): the slice tunnel plays them. Built in
+      0.26.0.
 
 ## Later
 

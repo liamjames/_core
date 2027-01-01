@@ -1,6 +1,6 @@
 # Ectocore fork: status and roadmap
 
-Status as of 15 December 2026, fork **0.21.0** on upstream core **8.1.0**,
+Status as of 24 December 2026, fork **0.28.1** on upstream core **8.1.0**,
 branch `ectocore-fx-triplet-tunnel`.
 
 This page is the overview. The detailed per-release checklist is
@@ -15,7 +15,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
   repeat-type effects ran far too long at high BREAK settings, which 0.13.0
   changes. 0.9.0, 0.10.0 and the 0.11.0 OTT were also listened to with no
   bugs heard.
-- **Tags:** `fx-v0.13.3` (10 December 2026). **0.17.1 is tested on the
+- **Tags:** `fx-v0.13.3` (10 December 2026), `fx-v0.17.1`, `fx-v0.21.0` (16 December 2026). **0.17.1 is tested on the
   module and approved** (12 December 2026): everything from 0.14.0 to
   0.17.1 (clean downbeats, MIDI over the jack, the crash fixes, time
   signatures, whole-bar Amen loops, MODE effects before the limiter). It
@@ -67,6 +67,25 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.20.0 | Panel sample and bank changes on the next beat 1; AMEN odd-meter rebuild in groups of 2 and 3. **Rejected on the module** (knob too slow, loops too repetitive). |
 | 0.20.1 | 0.20.0 withdrawn; boot version slower (2 s per number, played twice). **Passed with 0.21.0.** |
 | 0.21.0 | AMEN in odd meters: every bar starts on a kick (the nearest kick slice), otherwise as 0.17.0. **Tested and passed on the module** (16 December 2026). |
+| 0.21.1 | Sample sets step 0: the `_cpu` debug build prints SD scan, read and bank-change times and free heap. Default build unchanged. Measured on the module. |
+| 0.22.0 | Sample sets step 1: `sets/001` … `sets/128` on the card, CC 90 picks the set on beat 1, `index.bin` per set. **Works on the module** (owner, 18 December 2026), with a short gap on each change. |
+| 0.23.0 | Sample sets step 2: the next set is read while the current one plays and swaps in on beat 1 with no gap (first sample preloaded; rest of the bank loads after). A set's first visit still has the gap. **Untested.** |
+| 0.24.0 | Every set without an `index.bin` gets one at power-on (mode LEDs flash while it works), so first visits are gap-free too. **Plays on the module** (owner, 19 December 2026; set indexing not reported). |
+| 0.25.0 | Up to 31 kick, snare and other markers a lane (was 16), for the ReeseGen v2.14 banks. **Broken on the module:** no sound at power-on with a full card of 32-slice banks (the bank details no longer fitted the startup memory hold). |
+| 0.25.1 | 0.25.0 fix: the startup memory hold is 8 KB on the Ectocore (was 16 KB), so the 31-marker banks load. **Passed on the module** (19 December 2026). |
+| 0.25.2 | Audit release: the stop save waits for the audio core to park, core 0 stack 4 KB, no stray LED driver on the audio pin, 10.75 KB of unused sequencers gone, hot audio code in RAM. **Broken on the module:** crashed at boot (ring stuck on red, no sound, no USB), the LED driver change left a pointer NULL. |
+| 0.25.3 | 0.25.2 fix: the LED driver block is back as in 0.25.1; everything else from 0.25.2 stays. **Boots and plays on the module** (21 December 2026); the 0.25.2 stop checks are still open. |
+| 0.26.0 | One-shots in the slice tunnel (BREAK 8): with one-shots in the bank, the tunnel drops in the start of one for one or two slices, then the loop rejoins in time. **Untested.** |
+| 0.27.0 | Gap-free CC 89/90 changes to another bank: the new sample is read before beat 1 and takes over on it like a step change, effects keep running, the rest of the bank loads just after. **Untested.** |
+| 0.34.0 | One composer after Long Break: AMEN is invention, BREAK is energy, and every slice jump plays whole hits (BS-31, BS-32). **The current firmware: passed on the module** (owner, 1 January 2027: joins between slices, stutters, stops and starts) and merged. |
+| 0.32.0 | In 0.34.0. AMEN writes themes A and B with calls and answers from pieces of mixed length, and goes on without end. Needs banks with even 1/8 slices; a tag says where not to cut. |
+| 0.31.3 | In 0.34.0, for banks of clean 1/8 slices. AMEN never cuts finer than a loop's slices. |
+| 0.31.0-0.31.2 | The same branch: AMEN and BREAK by the phrase. AMEN's cuts inside the half-bar slices doubled and clipped hits (BS-28), so the module went back to 0.30.0. |
+| 0.30.0 | BREAK fills in the last group of every 4th bar and thins out in bar 1; its regroup edit plays the bar's own groups (2+2+3 in 7/8). Played on the module; the current firmware until 0.34.0, and the build to go back to (branch `test-fills-and-groups`). |
+| 0.29.1 | Time stretch, rhythmic edits and extreme retriggers no longer run over beat 1 after a slice the bar cuts short (7/8 with 1/4 slices, BS-27). **Untested.** |
+| 0.29.0 | Time signature, grouping and bar from WITCHLETS (CC 85, 86, 87, 102): downbeats follow it through signature changes, sections and lost clocks; BREAK and AMEN keep the groups in 7/8, 6/8 and 3+3+2. Bars per clean downbeat moved to CC 88. **Untested.** |
+| 0.28.1 | Trig out follows the effects: no triggers from slices hidden under a repeat, from near-silent retriggers or fades, and a kick inside a repeat triggers each time (BS-24). **Untested.** |
+| 0.28.0 | Slice mute over MIDI: CC 102 at 64-127 mutes the slices from the next step, 0-63 brings them back, with the loop running on underneath so it returns in sync. Trig out no longer misses hits after slice jumps and in retriggers (BS-23). **Untested.** |
 | 0.19.0 | Bank and sample over MIDI in one CC: CC 89 (banks 1-8) and CC 90 (banks 9-16), value = bank x 16 + sample, on the next beat 1. **Untested.** |
 | 0.18.1 | MIDI jack fixes: audio no longer silent with MIDI connected at power-on (clock stop now works under MIDI clock), the clock counts as stopped once the cable is out, and line noise while plugging is ignored. Fixed on the module (owner, 15 December 2026). |
 | 0.18.0 | Half and double time against the MIDI clock: SD card file `midi_clock-half` or `midi_clock-double` sets the default, MODE + MULT halves it and back on the next bar line. **Half time passed on the module** (16 December 2026); double time not reported. |
@@ -85,7 +104,8 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 
 From [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
 
-0. **Still to try:** CC 89/90 changes landing on beat 1; half and double time (the SD card file and MODE +
+0. **Still to try:** gap-free sample set changes (0.23.0, 0.24.0);
+   CC 89/90 changes landing on beat 1; half and double time (the SD card file and MODE +
    MULT).
 0. **Listen to 0.14.0** (clean downbeats) under the external clock: downbeats
    mostly dry, nothing cut harshly at the barline.
@@ -116,12 +136,19 @@ In order:
    `docs/fork/REVIEW.md`. Fix in PATCH releases.
 4. **Planned (owner requests, 15 December 2026)**, details in
    [docs/fork/ROADMAP.md](docs/fork/ROADMAP.md):
-   - one-shot samples an effect can play in place of a slice (decision
-     pending);
-   - sample sets: CC 90 picks one of up to 128 sets of 8 banks, loaded in
-     the background with one index file per set and swapped on a downbeat
+   - one-shot samples an effect can play in place of a slice: built in
+     0.26.0 (the slice tunnel plays them);
+   - sample sets: steps 1 and 2 are built (0.22.0, 0.23.0; 0.24.0 indexes every set at power-on); CC 89
+     changes to another bank are gap-free since 0.27.0 (one sample read
+     ahead, not a second arena); next is sample manager export
      (scope: [docs/fork/SETS.md](docs/fork/SETS.md)).
-5. **Later, from the roadmap:**
+5. **Optimisations from the 19 December audit**:
+   [docs/fork/OPTIMISATIONS.md](docs/fork/OPTIMISATIONS.md). S1, S2, R1 and
+   C1 are in 0.25.2 (S3 crashed the module at boot and is undone in
+   0.25.3); the rest wait for the owner's choice. Smoother CC bank changes
+   followed in 0.27.0. Budgets:
+   [docs/fork/BUDGETS.md](docs/fork/BUDGETS.md).
+6. **Later, from the roadmap:**
    - grimoire rune presets for the zones ("jungle", "breakcore") in the web
      tool;
    - a written rebase procedure for the next upstream core version;

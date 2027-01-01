@@ -62,7 +62,8 @@ static inline SampleInfo *retrig_x_sample(void) {
 }
 
 // Is the hit of slice `slice` right at its start? Uses the sample's transient
-// data (16 per lane: kick, snare, other); false if there is none.
+// data (up to SAMPLEINFO_TRANSIENTS_MAX per lane: kick, snare, other); false if
+// there is none.
 bool slice_is_tight(int32_t slice) {
   SampleInfo *si = retrig_x_sample();
   if (si == NULL || si->transients == NULL) return false;
@@ -79,7 +80,7 @@ bool slice_is_tight(int32_t slice) {
   for (uint8_t lane = 0; lane < 3; lane++) {
     const uint16_t *t = si->transients[lane];
     if (t == NULL) continue;
-    for (uint8_t j = 0; j < nums[lane] && j < 16; j++) {
+    for (uint8_t j = 0; j < nums[lane] && j < SAMPLEINFO_TRANSIENTS_MAX; j++) {
       if (t[j] == 0) continue;
       int32_t d = (int32_t)t[j] * 16 - start;
       if (d >= lo && d <= hi) return true;
@@ -164,7 +165,9 @@ bool RetrigExtreme_start(bool pitched, uint8_t slices) {
   if (x.pitch_to < 0) x.pitch_to = 0;
   if (x.pitch_to > PITCH_VAL_MAX - 1) x.pitch_to = PITCH_VAL_MAX - 1;
   // first retrigger one interval after the slice began
-  x.countdown_q8 = x.from_q8 - (int32_t)((now - start) * 256);
+  // (published the read-ahead early, 0.34.0, to begin right at the hit)
+  x.countdown_q8 =
+      x.from_q8 - (int32_t)((now - start + seek_ahead_ticks()) * 256);
   x.on = true;
   retrig_vol = x.vol_from / 100.0f;
   retrig_pitch = PITCH_VAL_MID;
@@ -222,6 +225,7 @@ bool RetrigExtreme_tick(void) {
                 (int32_t)((retrig_x.vol_to - retrig_x.vol_from) * t / span);
   retrig_vol = vol / 100.0f;
   if (fil_is_open && debounce_quantize == 0) {
+    phase_whole_ask = true;
     do_update_phase_from_beat_current();
   }
   return true;

@@ -3,7 +3,6 @@
 #include "clockhandling.h"
 //
 #include "break_knob.h"
-#include "ectocore_loopstart_trig.h"
 #include "mcp3208.h"
 #include "cv_input_detect.h"
 #include "midicallback.h"
@@ -204,48 +203,6 @@ void update_gpios_for_mode() {
 #endif
       break;
   }
-}
-
-int8_t ecto_trigger_mode_to_transient_lane(uint8_t trigger_mode) {
-  switch (trigger_mode) {
-    case TRIGGER_MODE_KICK:
-      return 0;
-    case TRIGGER_MODE_SNARE:
-      return 1;
-    case TRIGGER_MODE_HH:
-      return 2;
-    default:
-      return -1;
-  }
-}
-
-bool ecto_selected_mode_has_loop_start_transient(uint8_t trigger_mode,
-                                                  SampleInfo *sample_info) {
-  int8_t lane = ecto_trigger_mode_to_transient_lane(trigger_mode);
-  if (lane < 0 || sample_info == NULL || sample_info->transients == NULL) {
-    return false;
-  }
-
-  uint16_t transient_num = 0;
-  if (lane == 0) {
-    transient_num = sample_info->transient_num_1;
-  } else if (lane == 1) {
-    transient_num = sample_info->transient_num_2;
-  } else if (lane == 2) {
-    transient_num = sample_info->transient_num_3;
-  }
-  if (transient_num == 0 || transient_num > 16 ||
-      sample_info->transients[lane] == NULL) {
-    return false;
-  }
-
-  for (uint16_t i = 0; i < transient_num; i++) {
-    uint16_t transient_pos = sample_info->transients[lane][i];
-    if (ecto_loopstart_trig_transient_pos_is_start(transient_pos)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 void ws2812_wheel_clear(WS2812 *ws2812) {
@@ -709,6 +666,34 @@ static __attribute__((noinline)) void cl_test_service(void) {
   cl_next = now + (cl_pulse ? 250000 : 1200000 + (cl_trial * 997) % 17000);
 }
 #endif
+#ifdef INCLUDE_MIDI
+static Onewiremidi *ecto_onewiremidi;
+#endif
+// USB and DIN MIDI, every main loop pass (and while it waits for beat 1
+// with a sample set ready to swap in, lib/fork_set_swap.h).
+static void ectocore_midi_poll(void) {
+#ifdef INCLUDE_MIDI
+  tud_task();
+  ZV_CALL(zv_realtime_service(tud_mounted(), tud_midi_packet_write));
+#if !ZV_ENABLED
+  midi_rt_flush();  // clock/start/stop queued by the interrupts (0.15.1)
+#endif
+#if ZV_ENABLED
+  // Defer USB commands that can emit SysEx until this frame is complete.
+  // Hardware MIDI and the physical controls still run under backpressure.
+  if (!zv_tx_pending()) {
+#endif
+    midi_comm_task(midi_comm_callback_fn, midi_note_on, midi_note_off,
+                   midi_start, midi_continue, midi_stop, midi_timing,
+                   midi_control_change);
+#if ZV_ENABLED
+  }
+#endif
+  ZV_CALL(zv_service(time_us_32(), tud_mounted(), tud_midi_packet_write));
+  Onewiremidi_receive(ecto_onewiremidi);
+#endif
+}
+
 void __not_in_flash_func(input_handling)() {
   // flash bad signs
 
@@ -815,6 +800,7 @@ void __not_in_flash_func(input_handling)() {
   Onewiremidi *onewiremidi = Onewiremidi_new(
       pio0, 3, GPIO_MIDI_IN, midi_note_on, midi_note_off, midi_start,
       midi_continue, midi_stop, midi_timing, midi_control_change);
+  ecto_onewiremidi = onewiremidi;
 #endif
   clockinput = ClockInput_create(GPIO_CLOCK_IN, clock_handling_up,
                                  clock_handling_down, clock_handling_start);
@@ -865,39 +851,35 @@ void __not_in_flash_func(input_handling)() {
   int cv_amen_last_value = 0;
   SampleCVState sample_cv_state = {0};
   uint8_t knob_selector = 0;
-  EctoLoopstartTrigState loopstart_trig_state;
-  ecto_loopstart_trig_state_init(&loopstart_trig_state);
-  uint32_t loopstart_trig_seen_transport_start_generation =
-      ecto_loopstart_transport_start_generation;
-
   ZD_CALL(zd_control.context[2] = getFreeHeap());
   metadata_optional_reverb();
   while (1) {
     audio_media_poll();
     metadata_deferred_presets();
     ZD_CALL(zd_service(ZD_CONTROL));
-#ifdef INCLUDE_MIDI
-    tud_task();
-    ZV_CALL(zv_realtime_service(tud_mounted(), tud_midi_packet_write));
-#if !ZV_ENABLED
-    midi_rt_flush();  // clock/start/stop queued by the interrupts (0.15.1)
-#endif
-#if ZV_ENABLED
-    // Defer USB commands that can emit SysEx until this frame is complete.
-    // Hardware MIDI and the physical controls still run under backpressure.
-    if (!zv_tx_pending()) {
-#endif
-    midi_comm_task(midi_comm_callback_fn, midi_note_on, midi_note_off,
-                   midi_start, midi_continue, midi_stop, midi_timing,
-                   midi_control_change);
-#if ZV_ENABLED
+    ectocore_midi_poll();
+    // sample sets read in the background and swapped on beat 1 (0.23.0)
+    fork_set_service();
+    // the bank/sample save asked for by a stop (0.25.2)
+    fork_state_save_service();
+    if (fork_set_wait_beat1()) {
+      // the next step is beat 1 and the new set is ready: wait for it here,
+      // still reading MIDI (its clock may be what brings the step), so the
+      // swap lands on the block that plays beat 1. At most one step.
+      uint32_t t0 = time_us_32();
+      int32_t tick0 = break_bar_tick;
+      while (!fork_swap_go && !playback_stopped &&
+             break_bar_tick == tick0 &&
+             (uint32_t)(time_us_32() - t0) < 600000) {
+        ectocore_midi_poll();
+      }
+      fork_set_service();
     }
-#endif
-    ZV_CALL(zv_service(time_us_32(), tud_mounted(), tud_midi_packet_write));
-    Onewiremidi_receive(onewiremidi);
-#endif
     if(!total_number_samples) {sleep_ms(1);continue;}
     CPU_REPORT_POLL();  // debug builds only (lib/cpu_report.h)
+#ifdef FORK_JUMP_REPORT
+    jump_report_poll();  // debug builds only (lib/jump_report.h)
+#endif
     CLOCK_DEBUG_POLL();  // debug builds only (lib/clock_debug.h)
     int16_t val;
     if (debounce_startup > 0) {
@@ -988,6 +970,12 @@ void __not_in_flash_func(input_handling)() {
           sleep_us(SIGNAL_SETTLE_TIME_US);
           response[i] = MCP3208_read(mcp3208, cv_signals[j], false);
         }
+#ifdef INCLUDE_MIDI
+        // 48 reads take longer than the jack's 8-byte buffer lasts under a
+        // run of MIDI (a phrase start: clock, four CCs, drums); a full
+        // buffer reads as line noise and drops 300 ms of clocks (0.29.0)
+        Onewiremidi_receive(ecto_onewiremidi);
+#endif
         is_signal[j] = cv_input_follows_pattern(response, magic_signal[j],
             length_signal, SIGNAL_THRESHOLD_MARGIN, SIGNAL_ERROR_TOLERANCE,
             &signal_strength[j]);
@@ -1195,12 +1183,7 @@ void __not_in_flash_func(input_handling)() {
     }
 
     // turn off trigout after 50 ms
-    if (ecto_trig_out_last > 0) {
-      if (current_time - ecto_trig_out_last > 50) {
-        gpio_put(GPIO_TRIG_OUT, 0);
-        ecto_trig_out_last = 0;
-      }
-    }
+    ecto_trig_release();
 
     // check the clock output if trig mode is active
     if (clock_output_trig && clock_output_trig_time > 0) {
@@ -1256,6 +1239,9 @@ void __not_in_flash_func(input_handling)() {
     }
 #endif
     CL_CALL(cl_test_service());
+#ifdef FORK_JUMP_REPORT
+    jump_report_key(char_input);
+#endif
     if (char_input >= 0) {
       if (char_input == 118) {
         puts("version=v8.0.2");
@@ -1298,6 +1284,7 @@ void __not_in_flash_func(input_handling)() {
         clock_in_ready = false;
         clock_in_activator = 0;
         clock_in_do = false;
+        slice_mute_clear();
         timer_reset();
       } else if (!clock_input_absent) {
         // do nothing (this is handled in TAP+MODE now)
@@ -1516,8 +1503,14 @@ void __not_in_flash_func(input_handling)() {
                   metadata_ready(sel_bank_cur)
                       ? banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]
                       : NULL;
+              // by the phrase (0.31.0): the last bar's first 16 1/16s
+              int8_t by_phrase = 0;
               for (uint8_t i = 0; i < 16; i++) {
-                switch (amen_si == NULL
+                if (by_phrase >= 0) by_phrase = Groove_show(i);
+                switch (by_phrase == 0   ? AMEN_TURING_SAME
+                        : by_phrase == 1 ? AMEN_TURING_NEAR
+                        : by_phrase == 2 ? AMEN_TURING_KICK
+                        : amen_si == NULL
                             ? AmenTuring_kind(i, 0)
                             : AmenTuring_show(i, amen_si->slice_num,
                                               amen_si->slice_type)) {
@@ -1616,6 +1609,7 @@ void __not_in_flash_func(input_handling)() {
         } else {
           probability_of_random_jump = 0;
           amen_turing_mutation = 0;
+          amen_turing_turn = 0;
           set_cv_start_stop(knob_val[KNOB_AMEN], knob_val[KNOB_AMEN_ATTEN]);
         }
       }
@@ -1801,6 +1795,7 @@ void __not_in_flash_func(input_handling)() {
               do_stop_playback = true;
             } else if (playback_stopped && !do_restart_playback) {
               // printf("[ectocore] ectocore start\n");
+              slice_mute_clear();  // a panel start is always heard (0.28.0)
               timer_reset();
             }
             TapTempo_reset(taptempo);
@@ -1863,6 +1858,7 @@ void __not_in_flash_func(input_handling)() {
         // printf("[ectocore] btn_taptempo %d\n", val);
         if (val == 1) {
           if (playback_stopped && !do_restart_playback) {
+            slice_mute_clear();
             cancel_repeating_timer(&timer);
             do_restart_playback = true;
             timer_step();
@@ -1899,38 +1895,6 @@ void __not_in_flash_func(input_handling)() {
     // updating the random fx
     if (debounce_startup == 0) {
       break_fx_update();
-    }
-
-    // Fallback trig at playback start or strict loop wrap when a selected
-    // mode has a transient at the beginning of the file.
-    if(metadata_ready(sel_bank_cur) && !bank_transition_busy()) {
-      SampleInfo *sample_info =
-          banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
-      uint8_t current_slice =
-          sample_info != NULL ? sample_info->slice_current : 0;
-      uint8_t slice_num = sample_info != NULL ? sample_info->slice_num : 0;
-      uint32_t transport_start_generation =
-          ecto_loopstart_transport_start_generation;
-      bool transport_started = transport_start_generation !=
-          loopstart_trig_seen_transport_start_generation;
-      loopstart_trig_seen_transport_start_generation =
-          transport_start_generation;
-      EctoLoopstartTrigEvent loopstart_event = ecto_loopstart_trig_step(
-          &loopstart_trig_state, (uintptr_t)sample_info, playback_stopped,
-          current_slice, slice_num,
-          ecto_selected_mode_has_loop_start_transient(ectocore_trigger_mode,
-                                                      sample_info),
-          transport_started);
-
-      if (loopstart_event != ECTO_LOOPSTART_TRIG_NONE) {
-        if (ecto_trig_out_last == 0 ||
-            current_time - ecto_trig_out_last >
-                ECTO_LOOP_START_TRIG_DUP_SUPPRESS_MS) {
-          ecto_emit_trigger();
-          ecto_loopstart_trig_mark_emitted(&loopstart_trig_state,
-                                           loopstart_event);
-        }
-      }
     }
 
     // Check for planned retrig activation on slice change
@@ -2259,6 +2223,9 @@ void __not_in_flash_func(input_handling)() {
                           CYAN);
         WS2812_show(ws2812);
       }
+#ifdef INCLUDE_MIDI
+      Onewiremidi_receive(ecto_onewiremidi);  // before the sleep (0.29.0)
+#endif
       sleep_ms(1);
     }
   }

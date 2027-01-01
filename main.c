@@ -28,9 +28,44 @@ void startup_playback_apply(void) {
   ecto_trig_out_last = 0;
 }
 
+// Start a trigger pulse (the main loop ends it after TRIG_OUT_PULSE_MS).
+// Timer only. A hit while the last pulse is still high drops the output for
+// one tick, so it is a new edge and not just a longer pulse (0.28.0).
 static void ecto_emit_trigger(void) {
+  if (slice_mute_on) return;  // quiet with the slices (0.28.0)
+  bool high = ecto_trig_out_last > 0;
   ecto_trig_out_last = to_ms_since_boot(get_absolute_time());
-  gpio_put(GPIO_TRIG_OUT, 1);
+  gpio_put(GPIO_TRIG_OUT, high ? 0 : 1);
+  ecto_trig_rearm = high;
+}
+
+// Every timer tick: hits the audio core has rendered become pulses
+// (lib/trig_out.h).
+static __attribute__((noinline)) void ecto_trig_step(void) {
+  static uint32_t seen = 0;
+  if (ecto_trig_rearm) {
+    ecto_trig_rearm = false;
+    if (ecto_trig_out_last > 0) gpio_put(GPIO_TRIG_OUT, 1);
+  }
+  uint32_t hits = trig_out.hits;
+  if (hits != seen) {
+    seen = hits;
+    ecto_emit_trigger();
+  }
+}
+
+// Main loop: end the pulse. The timer may start one meanwhile, so the check
+// and the release are one step.
+static void ecto_trig_release(void) {
+  uint32_t irq = save_and_disable_interrupts();
+  if (ecto_trig_out_last > 0 &&
+      to_ms_since_boot(get_absolute_time()) - ecto_trig_out_last >
+          TRIG_OUT_PULSE_MS) {
+    gpio_put(GPIO_TRIG_OUT, 0);
+    ecto_trig_out_last = 0;
+    ecto_trig_rearm = false;
+  }
+  restore_interrupts(irq);
 }
 #endif
 
@@ -39,10 +74,42 @@ static void ecto_emit_trigger(void) {
 // boundary. ARMED: jump to a random slice of a random other sample in the
 // current bank. PLAYING: one slice later, go back to the original sample at
 // the slice it would have reached. Returns true while it owns the selection.
-static bool slice_tunnel_step(bool stretching) {
+//
+// One-shots (0.26.0, owner decision of 21 December 2026): when the bank
+// holds samples marked one-shot in the sample manager, the tunnel plays the
+// start of one of them instead, for one slice of the loop or two (as often
+// as the beat repeat plays two, and not over a barline most of the time).
+// The timer keeps the loop's grid meanwhile (sample_info is the loop's),
+// nothing jumps inside the one-shot, and the loop comes back on the slice
+// it would be playing. A one-shot shorter than the window ends in silence.
+// Model: dev/fork-sim/tunnel.py.
+static uint8_t slice_tunnel_window = 1;
+
+// one other sample of `bank` marked one-shot, at random; -1 if none
+int16_t slice_tunnel_pick_oneshot(uint8_t bank, uint8_t cur) {
+  uint8_t n = banks[bank]->num_samples;
+  uint8_t found[16];
+  uint8_t count = 0;
+  for (uint8_t i = 0; i < n && i < 16; i++) {
+    SampleInfo *s = banks[bank]->sample[i].snd[FILEZERO];
+    if (i != cur && s != NULL && s->one_shot) found[count++] = i;
+  }
+  if (count == 0) return -1;
+  return found[random_integer_in_range(0, count - 1)];
+}
+
+static __attribute__((noinline)) bool slice_tunnel_step(bool stretching) {
   slice_tunnel_resume_beat = -1;
   slice_tunnel_switch_slice = -1;
+  slice_tunnel_hold = false;
+  if (slice_tunnel_timed) {
+    // between the steps, by lib/groove.h (0.34.0): this step changes nothing
+    slice_tunnel_hold = true;
+    return true;
+  }
   if (slice_tunnel_state == SLICE_TUNNEL_ARMED) {
+    const uint8_t answer = slice_tunnel_answer;
+    slice_tunnel_answer = 0;
     uint8_t bank = sel_bank_cur;
     if (stretching || fil_current_change || fil_current_change_force ||
         sel_bank_next != bank || bank_transition_busy() ||
@@ -58,6 +125,21 @@ static bool slice_tunnel_step(bool stretching) {
     slice_tunnel_original = cur;
     slice_tunnel_saved_beat = beat_current;
     slice_tunnel_original_slices = slices > 0 ? slices : 1;
+    int16_t shot = slice_tunnel_pick_oneshot(bank, cur);
+    if (shot >= 0) {
+      // the one-shot from its start, for one or two of the loop's slices
+      slice_tunnel_target = (uint8_t)shot;
+      slice_tunnel_oneshot = true;
+      slice_tunnel_window = break_bar_clip(break_repeat_slices() > 1 ? 2 : 1, 1);
+      slice_tunnel_left = slice_tunnel_window;
+      slice_tunnel_switch_slice = 0;
+      slice_tunnel_return_beat = -1;
+      sel_sample_next = (uint8_t)shot;
+      fil_current_change = true;
+      slice_tunnel_state = SLICE_TUNNEL_PLAYING;
+      return true;
+    }
+    slice_tunnel_oneshot = false;
     uint8_t target = cur;
     if (n > 1) {
       target = random_integer_in_range(0, n - 2);
@@ -68,11 +150,54 @@ static bool slice_tunnel_step(bool stretching) {
       sel_sample_next = target;
       fil_current_change = true;
     }
-    do_random_jump = true;  // land on a random slice
+    slice_tunnel_window = 1;
+    if (answer > 0) {
+      // the other loop answers for a few slices, in the same place (0.31.0,
+      // lib/groove.h): kick for kick when both loops are cut alike
+      slice_tunnel_window = answer;
+    } else {
+      do_random_jump = true;  // land on a random slice
+    }
+    slice_tunnel_left = slice_tunnel_window;
     slice_tunnel_state = SLICE_TUNNEL_PLAYING;
     return true;
   }
+  if (slice_tunnel_state == SLICE_TUNNEL_PLAYING && slice_tunnel_oneshot) {
+    bool ours = sel_bank_next == slice_tunnel_bank &&
+                sel_sample_next == slice_tunnel_target;
+    if (ours && slice_tunnel_left > 1) {
+      // inside the window: the one-shot plays on, unbroken
+      slice_tunnel_left--;
+      slice_tunnel_hold = true;
+      return true;
+    }
+    slice_tunnel_state = SLICE_TUNNEL_IDLE;
+    slice_tunnel_oneshot = false;
+    // a bank/sample change made meanwhile wins
+    if (!ours) return false;
+    sel_sample_next = slice_tunnel_original;
+    fil_current_change = true;
+    // On the timer's grid: the slice after the window, counted from the
+    // one before it. On the external clock the pulse count already says
+    // where the loop is (the caller drops this). The landing slice is set
+    // from the final step just before the phase is published
+    // (slice_tunnel_returning, below).
+    SampleInfo *orig =
+        banks[slice_tunnel_bank]->sample[slice_tunnel_original].snd[FILEZERO];
+    int32_t total = orig != NULL ? ecto_loop_steps(orig) : 1;
+    if (total < 1) total = 1;
+    int32_t resume = slice_tunnel_saved_beat +
+                     (phase_forward ? 1 : -1) * (slice_tunnel_window + 1);
+    slice_tunnel_resume_beat = (int16_t)(((resume % total) + total) % total);
+    slice_tunnel_returning = true;
+    return true;
+  }
   if (slice_tunnel_state == SLICE_TUNNEL_PLAYING) {
+    if (slice_tunnel_left > 1 && sel_bank_next == slice_tunnel_bank &&
+        sel_sample_next == slice_tunnel_target) {
+      slice_tunnel_left--;  // plays on, slice by slice (0.31.0)
+      return true;
+    }
     slice_tunnel_state = SLICE_TUNNEL_IDLE;
     // Only undo our own selection: a bank/sample change made meanwhile wins.
     if (sel_bank_next != slice_tunnel_bank ||
@@ -87,7 +212,8 @@ static bool slice_tunnel_step(bool stretching) {
     // the one before the tunnel), in units of the sample still playing; the
     // audio worker rescales it when the original reopens.
     int32_t total = slice_tunnel_original_slices;
-    int32_t resume = slice_tunnel_saved_beat + (phase_forward ? 2 : -2);
+    int32_t resume = slice_tunnel_saved_beat +
+                     (phase_forward ? 1 : -1) * (slice_tunnel_window + 1);
     resume = ((resume % total) + total) % total;
     // The audio worker lands the switch back on this slice of the original
     // (its Amen loop step, if the Amen knob is on), so the hit is exact.
@@ -95,7 +221,7 @@ static bool slice_tunnel_step(bool stretching) {
       SampleInfo *orig =
           banks[slice_tunnel_bank]->sample[slice_tunnel_original].snd[FILEZERO];
       int32_t s = resume;
-      if (orig != NULL && random_sequence_length == 0 &&
+      if (orig != NULL && random_sequence_length == 0 && !groove_on &&
           amen_turing_level > 0 && orig->slice_num > 0) {
         s = AmenTuring_slice(resume, orig->slice_num, orig->slice_type);
       }
@@ -111,6 +237,23 @@ static bool slice_tunnel_step(bool stretching) {
   }
   return false;
 }
+
+// The step that rejoins the loop after a one-shot (0.26.0), just before its
+// phase is published: the loop's slice for this step (its Amen loop step,
+// if the Amen knob is on) and the step itself for the audio core.
+static __attribute__((noinline)) void slice_tunnel_land(void) {
+  if (!slice_tunnel_returning) return;
+  slice_tunnel_returning = false;
+  SampleInfo *o =
+      banks[slice_tunnel_bank]->sample[slice_tunnel_original].snd[FILEZERO];
+  if (o == NULL || o->slice_num == 0 || beat_current < 0) return;
+  int32_t s = beat_current % o->slice_num;
+  if (random_sequence_length == 0 && amen_turing_level > 0 && !groove_on) {
+    s = AmenTuring_slice(beat_current, o->slice_num, o->slice_type);
+  }
+  slice_tunnel_switch_slice = (int16_t)s;
+  slice_tunnel_return_beat = (int16_t)beat_current;
+}
 #endif
 
 #ifdef INCLUDE_ECTOCORE
@@ -124,7 +267,7 @@ static int64_t fx_clock_pos = -1;
 static int32_t fx_clock_pulse_seen = INT32_MIN;
 static int32_t fx_clock_offset = 0;
 
-static bool fx_clock_advance(void) {
+static __attribute__((noinline)) bool fx_clock_advance(void) {
   if (!clock_in_do) {
     fx_clock_pulse_seen = INT32_MIN;
     if (fx_clock_pos == bpm_timer_counter) return false;
@@ -149,7 +292,7 @@ static bool fx_clock_advance(void) {
 // there is one). It is switched off a little (~25 ms) before that slice
 // boundary, so the audio has left stretching when the timer publishes the
 // boundary's slice and playback rejoins the pattern on time.
-static void break_stretch_tick(SampleInfo *si, bool variable_splicing) {
+static __attribute__((noinline)) void break_stretch_tick(SampleInfo *si, bool variable_splicing) {
   if (break_stretch_slices == 0 || fx_clock_pos < 0) return;
   int64_t slice = variable_splicing ? variable_splice_ticks(si)
                                     : (int64_t)si->splice_trigger;
@@ -171,6 +314,7 @@ static void break_stretch_tick(SampleInfo *si, bool variable_splicing) {
 bool __not_in_flash_func(timer_step)() {
   const bool clock_input_stopped = clock_input_should_stop(time_us_32());
 #ifdef INCLUDE_ECTOCORE
+  ecto_trig_step();
   const bool clock_output_stopped = clock_input_stopped;
   if (clock_output_stopped) {
     // Release a high clock even when media/transport checks return early.
@@ -196,6 +340,16 @@ bool __not_in_flash_func(timer_step)() {
   }
   SampleInfo *sample_info =
       banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
+#ifdef INCLUDE_ECTOCORE
+  // a one-shot in the slice tunnel (0.26.0) plays on the loop's grid: its
+  // slices, steps and loop length are the original's until it rejoins
+  if (slice_tunnel_state == SLICE_TUNNEL_PLAYING && slice_tunnel_oneshot &&
+      sel_bank_cur == slice_tunnel_bank) {
+    SampleInfo *loop =
+        banks[slice_tunnel_bank]->sample[slice_tunnel_original].snd[FILEZERO];
+    if (loop != NULL && loop->splice_trigger > 0) sample_info = loop;
+  }
+#endif
   const bool variable_splicing = sample_info->splice_variable != 0;
   static unsigned splice_timing_generation;
   static uint8_t splice_timing_bank = 255, splice_timing_sample = 255;
@@ -220,9 +374,6 @@ bool __not_in_flash_func(timer_step)() {
   bool transport_restarted_this_step = false;
   if (do_restart_playback) {
     do_restart_playback = false;
-#ifdef INCLUDE_ECTOCORE
-    ecto_loopstart_transport_start_generation++;
-#endif
     transport_restarted_this_step = true;
     CLOCK_DEBUG(CLK_RESTART, beat_current, clock_in_do, 0);
     playback_restarted = true;
@@ -268,16 +419,21 @@ bool __not_in_flash_func(timer_step)() {
 #endif
 #ifdef INCLUDE_ECTOCORE
       // Save current bank and sample to flash when playback stops; not on
-      // a MIDI stop (0.15.1): sequencers stop often, and erasing flash
-      // while core 1 renders audio can crash the module
+      // a MIDI stop (0.15.1): sequencers stop often. Since 0.25.2 the timer
+      // only asks: the erase runs from the main loop with the audio core
+      // parked in RAM (fork_state_save_service in lib/fork_set_swap.h), not
+      // in this interrupt while core 1 may be running code from flash.
       if (ecto_stop_skip_state_save) {
         ecto_stop_skip_state_save = false;
       } else {
-        PersistentState_save(sel_bank_cur,
-                             slice_tunnel_state == SLICE_TUNNEL_PLAYING &&
-                                     sel_bank_cur == slice_tunnel_bank
-                                 ? slice_tunnel_original
-                                 : sel_sample_cur);
+        ecto_state_save_bank = sel_bank_cur;
+        ecto_state_save_sample =
+            slice_tunnel_state == SLICE_TUNNEL_PLAYING &&
+                    sel_bank_cur == slice_tunnel_bank
+                ? slice_tunnel_original
+                : sel_sample_cur;
+        __dmb();
+        ecto_state_save_pending = true;
       }
 #endif
     }
@@ -296,18 +452,31 @@ bool __not_in_flash_func(timer_step)() {
     TripletRepeat_clock(tripletrepeat, (int32_t)fx_clock_pos, sf->bpm_tempo);
     break_stretch_tick(sample_info, variable_splicing);
   }
+  // a hit played backwards by BREAK leaves the pattern going forwards (0.31.0)
+  const bool step_forward = phase_forward || groove.back;
   // Under an external clock, slices change on the clock pulses (below), so
   // the slice tunnel steps there rather than on the timer's own slice grid.
   const bool tunnel_on_clock = clock_in_do && !variable_splicing;
 #endif
 
+#ifdef INCLUDE_ECTOCORE
+  // the same sample as banks[sel_bank_cur]->sample[sel_sample_cur], except
+  // under a one-shot in the slice tunnel (the loop's grid, 0.26.0)
+  bool do_splice_trigger =
+      (bpm_timer_counter % sample_info->splice_trigger) == 0;
+#else
   bool do_splice_trigger = (bpm_timer_counter % (banks[sel_bank_cur]
                                                      ->sample[sel_sample_cur]
                                                      .snd[FILEZERO]
                                                      ->splice_trigger)) == 0;
+#endif
 
 // ectocore clocking
 #ifdef INCLUDE_ECTOCORE
+  // a slice mute asked for over MIDI starts or ends with this step (0.28.0)
+  slice_mute_tick(transport_restarted_this_step, clock_in_do,
+                  clock_in_bar_pulses, sample_info->splice_trigger,
+                  do_splice_trigger, time_us_32());
   if (!clock_output_stopped && clock_behavior_sync_slice) {
     if (bpm_timer_counter %
             (banks[sel_bank_cur]
@@ -455,6 +624,11 @@ bool __not_in_flash_func(timer_step)() {
     }
   }
 #ifdef INCLUDE_ECTOCORE
+  // (how early a stutter's repeats are published; the same for all of them)
+  static int32_t retrig_ahead = 0;
+  if (retrig_beat_num <= 0 && planned_retrig_beat_num <= 0) {
+    retrig_ahead = seek_ahead_ticks();
+  }
   if (RetrigExtreme_tick()) {
     // an extreme retrigger burst (lib/retrig_extreme.h) owns this tick
   } else if (BreakRhythm_tick()) {
@@ -462,7 +636,13 @@ bool __not_in_flash_func(timer_step)() {
   } else
 #endif
   if (retrig_beat_num > 0) {
+#ifdef INCLUDE_ECTOCORE
+    // 0.34.0: each repeat is published the read-ahead early and begins right
+    // at its hit, so it is whole and on time
+    if ((bpm_timer_counter + retrig_ahead) % retrig_timer_reset == 0) {
+#else
     if (bpm_timer_counter % retrig_timer_reset == 0) {
+#endif
       if (retrig_ready) {
         if (retrig_first) {
           // generate random value between 0 and 1
@@ -545,6 +725,9 @@ bool __not_in_flash_func(timer_step)() {
           }
         }
         if (fil_is_open && debounce_quantize == 0) {
+#ifdef INCLUDE_ECTOCORE
+          phase_whole_ask = true;
+#endif
           do_update_phase_from_beat_current();
           // mem_use = true;
         }
@@ -555,7 +738,11 @@ bool __not_in_flash_func(timer_step)() {
 
   // Planned retrig - controllable stutter effect
   if (planned_retrig_beat_num > 0) {
+#ifdef INCLUDE_ECTOCORE
+    if ((bpm_timer_counter + retrig_ahead) % planned_retrig_timer_reset == 0) {
+#else
     if (bpm_timer_counter % planned_retrig_timer_reset == 0) {
+#endif
       if (planned_retrig_ready) {
         planned_retrig_beat_num--;
 
@@ -621,6 +808,9 @@ bool __not_in_flash_func(timer_step)() {
 
         // Restart slice playback
         if (fil_is_open && debounce_quantize == 0 && retrig_beat_num == 0) {
+#ifdef INCLUDE_ECTOCORE
+          phase_whole_ask = true;
+#endif
           do_update_phase_from_beat_current();
         }
         planned_retrig_first = false;
@@ -644,8 +834,14 @@ bool __not_in_flash_func(timer_step)() {
 
              // Let granular stretching advance without beat retriggering.
              && !realtime_stretch_is_active()) {
-    retrig_vol = 1.0;
-    retrig_pitch = PITCH_VAL_MID;
+#ifdef INCLUDE_ECTOCORE
+    // (a BREAK note has its own level and pitch, lib/groove.h)
+    if (!groove_on)
+#endif
+    {
+      retrig_vol = 1.0;
+      retrig_pitch = PITCH_VAL_MID;
+    }
     retrig_pitch_change = 0;
     // reset filter
     if (retrig_filter_original > 0) {
@@ -691,6 +887,9 @@ bool __not_in_flash_func(timer_step)() {
                                             ->sample[sel_sample_cur]
                                             .snd[FILEZERO]
                                             ->splice_trigger;
+#ifdef INCLUDE_ECTOCORE
+          splice_trigger_val = sample_info->splice_trigger;  // 0.26.0
+#endif
           uint8_t slice_num_val = banks[sel_bank_cur]
                                       ->sample[sel_sample_cur]
                                       .snd[FILEZERO]
@@ -708,14 +907,13 @@ bool __not_in_flash_func(timer_step)() {
           // splice_trigger a few ticks long. dev/fork-sim/clockslice.py
           int64_t clk_ticks =
               (int64_t)(clock_in_beat_total > 0 ? clock_in_beat_total : 0) * 96;
-          int64_t clk_slice = splice_trigger_val > 0 ? splice_trigger_val : 1;
-          int64_t clk_tol = (clk_slice < 96 ? clk_slice : 96) / 2 - 1;
-          if (clk_tol < 0) clk_tol = 0;
+          // 0.29.0: in a bar that is not whole slices, every bar starts a new
+          // slice (break_bar_step in lib/break_bar.h)
           // counted in the loop's own length: whole bars with the Amen knob
           // on (0.17.0), else the sample's slices
           (void)slice_num_val;
           int new_beat_current =
-              (int)(((clk_ticks + clk_tol) / clk_slice) %
+              (int)(break_bar_step(clk_ticks, splice_trigger_val) %
                     ecto_loop_steps(sample_info));
 #else
           float raw_calc =
@@ -771,7 +969,7 @@ bool __not_in_flash_func(timer_step)() {
 #ifdef INCLUDE_ECTOCORE
           // in the loop's own length (whole bars with the Amen knob, 0.17.0)
           beat_current = beat_total % ecto_loop_steps(sample_info);
-          if (!phase_forward) {
+          if (!step_forward) {
             beat_current = ecto_loop_steps(sample_info) - beat_current;
           }
 #else
@@ -790,12 +988,12 @@ bool __not_in_flash_func(timer_step)() {
         } else {
 #ifdef INCLUDE_ECTOCORE
           // in the loop's own length (whole bars with the Amen knob, 0.17.0)
-          if (beat_current == 0 && !phase_forward) {
+          if (beat_current == 0 && !step_forward) {
             beat_current =
                 ecto_loop_steps(sample_info) - (variable_splicing ? 1 : 0);
           } else {
-            beat_current += (phase_forward * 2 - 1);
-            if (phase_forward && beat_current >= ecto_loop_steps(sample_info))
+            beat_current += (step_forward * 2 - 1);
+            if (step_forward && beat_current >= ecto_loop_steps(sample_info))
               beat_current = 0;
           }
           if (beat_current < 0) {
@@ -823,7 +1021,7 @@ bool __not_in_flash_func(timer_step)() {
             // would be had it kept going
             int32_t n = ecto_loop_steps(sample_info);
             if (n > 0) {
-              int32_t b = beat_current + (phase_forward ? 1 : -1) *
+              int32_t b = beat_current + (step_forward ? 1 : -1) *
                                              (int32_t)break_stretch_skipped;
               beat_current = ((b % n) + n) % n;
             }
@@ -886,11 +1084,29 @@ bool __not_in_flash_func(timer_step)() {
         }
 #endif
         // printf("beat_current: %d\n", beat_current);
+#ifdef INCLUDE_ECTOCORE
+        // a one-shot in the slice tunnel (0.26.0): nothing is published
+        // inside its window; on the way back the loop lands on the slice of
+        // this step, which the audio core also takes as beat_current (its
+        // proportional rescale would lose it: the one-shot has 1 slice)
+        if (slice_tunnel_hold) {
+          should_update_phase = false;
+          slice_tunnel_hold = false;
+        }
+        slice_tunnel_land();
+#endif
         if (should_update_phase && key_jump_debounce == 0 &&
             !sf->fx_active[FX_SCRATCH]) {
           // printf("[main] beat_current: %d, beat_total: %d\n", beat_current,
           //        beat_total);
+#ifdef INCLUDE_ECTOCORE
+          // AMEN and BREAK by the phrase have already played what starts
+          // here (0.31.0, lib/groove.h), or leave the slice to the sequencer
+          bool stepped = Groove_step(sample_info, transport_restarted_this_step) ||
+                         do_update_phase_from_beat_current();
+#else
           bool stepped = do_update_phase_from_beat_current();
+#endif
           if (stepped && variable_reset)
             variable_splice_reset = VARIABLE_SPLICE_RESET_NONE;
 #ifdef INCLUDE_ECTOCORE
@@ -901,12 +1117,13 @@ bool __not_in_flash_func(timer_step)() {
           if (stepped) {
             if (clock_in_do && !variable_splicing) {
               break_bar_note((int64_t)clock_in_bar_pulses * 96,
-                             (int32_t)sample_info->splice_trigger);
+                             (int32_t)sample_info->splice_trigger, true);
             } else {
               break_bar_note(bpm_timer_counter,
                              variable_splicing
                                  ? (int32_t)variable_splice_ticks(sample_info)
-                                 : (int32_t)sample_info->splice_trigger);
+                                 : (int32_t)sample_info->splice_trigger,
+                             false);
             }
           }
           // a bank/sample asked for over MIDI (CC 89/90, 0.19.0) switches
@@ -914,8 +1131,19 @@ bool __not_in_flash_func(timer_step)() {
           // sample in this bank starts exactly on beat 1 (lib/audio_callback.h
           // lands a switch that arrives with a slice jump on a slice start).
           // Another bank fades out and loads from here.
-          if (stepped && ecto_select_pending >= 0 &&
+          // a sample set asked for by CC 90 changes here too: read in the
+          // background, it swaps in at the start of the next block (0.23.0,
+          // lib/fork_set_swap.h); otherwise the bank transition fades out,
+          // enters it and starts its first sample (0.22.0)
+          if (stepped && fork_set_pending >= 0 &&
               (break_bar_tick < 0 || break_bar_line(0))) {
+            fork_set_beat1();
+          }
+          // 0.27.0: to another bank, with its sample read in the
+          // background, the swap is armed here instead (fork_bank_beat1)
+          if (stepped && ecto_select_pending >= 0 &&
+              (break_bar_tick < 0 || break_bar_line(0)) &&
+              !fork_bank_beat1()) {
             int16_t sel = ecto_select_pending;
             ecto_select_pending = -1;
             uint8_t bank = (uint8_t)(sel >> 8), sample = (uint8_t)(sel & 255);
@@ -939,6 +1167,10 @@ bool __not_in_flash_func(timer_step)() {
       }
     }
   }
+#ifdef INCLUDE_ECTOCORE
+  // the jumps between and on the steps (0.31.0)
+  Groove_tick();
+#endif
   // update lfos
   lfo_pan_val += lfo_pan_step;
   if (lfo_pan_val > Q16_16_2PI) {
@@ -956,6 +1188,7 @@ bool __not_in_flash_func(timer_step)() {
   // check to see if a phase crossed a boundary of a transient
   // only check if not timestretching
   if (!realtime_stretch_is_active()) {
+#ifndef INCLUDE_ECTOCORE  // the Ectocore: lib/trig_out.h (0.28.0)
     int32_t phase_sample = phases[0] / 2 /
                                (banks[sel_bank_cur]
                                     ->sample[sel_sample_cur]
@@ -1005,18 +1238,13 @@ bool __not_in_flash_func(timer_step)() {
             }
 #endif
 #endif
-            // transient activated
-#ifdef INCLUDE_ECTOCORE
-            if (ectocore_trigger_mode == i) {
-              ecto_emit_trigger();
-            }
-#endif
           }
         }
       }
 
       phase_sample_old = phase_sample;
     }
+#endif
 #ifdef INCLUDE_ECTOCORE
     // random transients
     if (ectocore_trigger_mode == TRIGGER_MODE_RANDOM &&
@@ -1247,6 +1475,9 @@ int main() {
   resFilter[1] = ResonantFilter_create(0);
 #endif
 #ifdef INCLUDE_RGBLED
+  // (Ectocore fork, 0.25.3: keep this on the Ectocore too. The global
+  // ws2812 it makes is drawn on by set_cv_start_stop() and break_set();
+  // 0.25.2 left it NULL and the module crashed at boot.)
   ws2812 = WS2812_new(23, pio0, 2);
   sleep_ms(1);
   WS2812_fill(ws2812, 0, 0, 0, 0);

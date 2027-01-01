@@ -1,4 +1,11 @@
 #include "start_tempo_settings.h"
+#ifdef FORK_CPU_REPORT
+// Ectocore fork, sample sets step 0 (docs/fork/SETS.md): what the boot scan
+// costs on this card, and a 4 KB read as a stand-in for one set's index
+// file. Printed by lib/cpu_report.h. Debug builds only.
+uint32_t sd_report_scan_us = 0, sd_report_probe_us = 0;
+uint32_t sd_report_rejected = 0, sd_report_probe_bytes = 0;
+#endif
 #ifdef INCLUDE_ECTOCORE
 #include "startup_playback_settings.h"
 #endif
@@ -735,7 +742,18 @@ void sdcard_startup() {
   // sleep_ms(3000);
 
 
+#ifdef FORK_CPU_REPORT
+  uint32_t sd_scan_t0 = time_us_32();
+#endif
+#ifdef INCLUDE_ECTOCORE
+  fork_sets_detect();  // a sets/ folder: enter set 1 (lib/fork_sets.h)
+  fork_sets_prepare();  // index every set that has none (0.24.0)
+#endif
   metadata_catalogue_scan();
+#ifdef FORK_CPU_REPORT
+  sd_report_scan_us = time_us_32() - sd_scan_t0;
+  sd_report_rejected = metadata_status.rejected_files;
+#endif
   banks_with_samples_num=0;total_number_samples=0;
   for (unsigned bi=0;bi<16;++bi) {
     if(banks[bi]->num_samples) {
@@ -746,6 +764,30 @@ void sdcard_startup() {
     }
   }
   if(banks_with_samples_num)sel_bank_cur=sel_bank_next=banks_with_samples[0];
+#ifdef FORK_CPU_REPORT
+  if (banks_with_samples_num) {
+    // one open and 4 KB read in 512-byte steps, as an index file would be
+    static FIL sd_probe;
+    static uint8_t sd_probe_buf[512];
+    unsigned pb = banks_with_samples[0];
+    char pname[32];
+    snprintf(pname, sizeof pname, "bank%u/%u.0.wav", pb + 1,
+             metadata_filename_index(pb, 0));
+    uint32_t t0 = time_us_32();
+    if (f_open(&sd_probe, pname, FA_READ) == FR_OK) {
+      for (int k = 0; k < 8; k++) {
+        UINT got = 0;
+        if (f_read(&sd_probe, sd_probe_buf, sizeof sd_probe_buf, &got) !=
+                FR_OK ||
+            got == 0)
+          break;
+        sd_report_probe_bytes += got;
+      }
+      f_close(&sd_probe);
+    }
+    sd_report_probe_us = time_us_32() - t0;
+  }
+#endif
 
 #ifdef INCLUDE_ECTOCORE
   // Try to restore last used bank and sample from flash
@@ -839,9 +881,22 @@ void sdcard_startup() {
   // Keep room for remaining control/filter startup allocations. Optional
   // reverb is constructed only once those allocations have completed.
   bool details_loaded=false;
-  void *startup_reserve=malloc(16384);
+#ifdef INCLUDE_ECTOCORE
+  // Ectocore fork (0.25.1): the fork never builds the reverb (see
+  // metadata_optional_reverb), so the rest of startup needs only the seek-map
+  // state (about 3.7 KB), the filters and the controls. Holding upstream's
+  // 16 KB on top of the arena left a full card of 32-slice banks with 31
+  // markers a lane (0.25.0) unable to load any bank: silence at power-on.
+  const size_t startup_hold=8192;
+#else
+  const size_t startup_hold=16384;
+#endif
+  void *startup_reserve=malloc(startup_hold);
   bool reserved=startup_reserve && metadata_reserve();
   free(startup_reserve);
+  if(!reserved)
+    printf("[sdcard_startup] no room for the metadata arena (%u B free)\n",
+           (unsigned)getFreeHeap());
   if(reserved && metadata_load_begin(sel_bank_cur,time_us_32())) {
     int result;
     do {
