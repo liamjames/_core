@@ -783,6 +783,35 @@ def _(root, a):
 listed("BS-27", "hw", "H7: 7/8 with a break in 1/4 slices: beat 1 has its attack with BREAK up")
 
 
+# BS-28 -----------------------------------------------------------------
+@check("BS-28", "src", "AMEN picks slices and plays them from their start")
+def _(root, a):
+    body = func_body(active(root, "lib/globals.h"), "do_update_phase_from_beat_current")
+    need(re.search(r"slice = AmenTuring_slice\(", body) and
+         re.search(r"->slice_start\[slice\]", body),
+         "AMEN no longer jumps to the start of a slice it picks")
+
+
+@check("BS-28", "host", "a planned AMEN cuts only where the slices do")
+def _(root, a):
+    plan = root / "lib/groove_plan.h"
+    if not plan.exists():
+        return  # no planner: AMEN has nothing but slices to pick (src)
+    if a.quick:
+        raise Skip("--quick")
+    d = Path(tempfile.mkdtemp(prefix="bs-28-"))
+    r = run([host_cc(), "-std=gnu11", "-O1", f"-I{root / 'lib'}",
+             *(["-DTEMPO"] if "GroovePlan_tempo" in plan.read_text() else []),
+             str(HERE / "amen_whole_slices.c"), "-o", str(d / "t")])
+    need(r.returncode == 0, "amen_whole_slices.c does not build:\n" + r.stderr[-800:])
+    r = run([str(d / "t")])
+    need(r.returncode == 0, "AMEN cuts inside a slice: doubled and clipped hits "
+         "(0.31.0, 0.31.2)\n" + r.stdout[-400:])
+
+
+listed("BS-28", "hw", "H8: AMEN at 12, 2 o'clock and right at 200 BPM: no doubled, clipped or chopped hits")
+
+
 # ------------------------------------------------------------- catalogue
 def catalogue_ids(root):
     doc = root / "docs/fork/BUILD_SCENARIOS.md"

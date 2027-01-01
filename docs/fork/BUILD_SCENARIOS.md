@@ -50,6 +50,7 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 | H5 | Send CC 18 (Amen) and CC 85 = 5 from the Performer: both act. | BS-07 |
 | H6 | Trig out into a drum or envelope, MODE on kick. With AMEN and BREAK fully left every kick triggers; then turn AMEN up, then BREAK: the triggers stay with the kicks you hear, also in repeats: none while a repeat has no kick in it. | BS-23, BS-24 |
 | H7 | WITCHLETS 0.9 RC2 with `timesig_cc`, `timesig_note_cc`, `timesig_group_cc` and `bar_cc` in `CONFIG.INI`, into the MIDI jack. Play 7/8 (2+2+3), BREAK and then AMEN at 2 o'clock, against its kick or metronome: beat 1 stays on beat 1. Change to 4/4 and back while playing: the loop starts over on the new beat 1. In 4/4 it sounds as before. | BS-25, BS-26, BS-27 |
+| H8 | A loop of half-bar slices at 200 BPM and again at 140, BREAK off: turn AMEN to 12, 2 o'clock and right. Every hit is whole: none doubled, clipped or chopped. | BS-28 |
 
 ## Scenarios
 
@@ -330,6 +331,31 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
   (`break_bar_short()`, `break_bar_clip_timed()`).
 - **Checks:** src, all three use them; host, `test/meter`; hw H7.
 
+### BS-28 0.31.0 and 0.31.2: AMEN cut inside the slices
+
+- **Found:** the owner on the module. 0.31.0, 31 December 2026: "AMEN is too
+  messy at 200bpm; loop slices have been kept deliberately large to avoid this".
+  0.31.2, 1 January 2027: "not clean enough because the banks are only sliced
+  into half bars, and slicing into quarters or eighths results in double
+  transients or clipped transients".
+- **Cause:** both made their own cuts on a grid, 0.31.0 at any 1/16 and 0.31.2
+  at quarter bars and 1/8s. A loop is only known to be clean where its maker cut
+  it. In the eight loops of the owner's bank 1, 1 of the 96 kicks and snares at
+  a slice start has sound at a third of the hit's level in the 30 ms before the
+  cut; at the quarter bars between slices it is 5 of 109, at the 1/8s 28 of 102.
+  Such a cut leaves the start of one hit behind, or plays it just before
+  another.
+- **Why the tests passed:** they followed the hit markers, which say where a hit
+  is, not the sound round the cut.
+- **Fix:** rolled back to 0.30.0, where AMEN only picks slices. 0.31.1 kept to
+  whole slices too, but the owner gave no verdict on it. The code stays on
+  branch `test-musical-amen-break`, which does not pass this check.
+- **Lesson:** never cut a loop finer than it was sliced. Finer pieces need
+  finer slices on the card.
+- **Checks:** src, AMEN jumps to the start of a slice it picked; host,
+  `test/build_scenarios/amen_whole_slices.c`, for a build that plans AMEN
+  itself; hw H8.
+
 ## Proof
 
 Each check was run on a checkout of the build it was written for
@@ -359,6 +385,7 @@ and passes on 0.26.0 (`570388c`):
 | BS-25 | 0.28.1 `9626883` | src and host fail (no `test/meter` there) |
 | BS-26 | 0.28.1 `9626883` | src fails |
 | BS-27 | 0.29.0 `e535799` | src fails |
+| BS-28 | 0.31.0 `89e9966`, 0.31.2 `c265ae1` | host fails |
 
 BS-11 and BS-13 are process checks (a fresh build, the PR checks into
 `main`); the CI run itself is their test.

@@ -175,6 +175,9 @@ rerolls the variations. Turning right evolves it cleanly towards three things:
   move at the start of each pass, up to two per pass. The loop drifts like
   a Turing machine just off "locked", and every pass between mutations
   repeats exactly.
+- **Whole slices only.** AMEN never cuts inside a slice: that doubles and
+  clips hits (0.31.0 to 0.31.2, BS-28). Finer moves need a loop with finer
+  slices on the card.
 - **Not its job:** tone, momentary effects, anything that does not repeat.
 
 ## Changing or adding an effect: checklist

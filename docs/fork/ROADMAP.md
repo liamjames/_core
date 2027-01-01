@@ -454,6 +454,12 @@ start odds on the downbeat, and effects end at the barline.
       slot 9, regroups in 2+2+3.
 - [ ] Owner's verdict on each: merge, retune or drop.
 
+## 0.31.0 to 0.31.2: AMEN and BREAK by the phrase (stopped)
+
+- [x] Tried on `test-musical-amen-break` and stopped by the owner on 1 January
+      2027: cuts inside the half-bar slices doubled and clipped hits (BS-28).
+      0.30.0 is the current firmware again. The branch is kept for reference.
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock
