@@ -34,7 +34,7 @@ def build(root, out):
     subprocess.run([sys.executable, str(HERE / "engine.py"), str(root), str(out)], check=True, stdout=subprocess.DEVNULL)
     lib = ROOT / "lib/core_engine"
     subprocess.run([clang, "-std=gnu11", "-O1", "-fwrapv", "-ffp-contract=off", "-w", f"-I{lib}", f"-I{ROOT / 'lib'}",
-                    f'-DENGINE="{out / 'engine.c'}"', str(HERE / "drive.c"), str(lib / "card_format.c"),
+                    '-DENGINE="%s"' % (out / "engine.c"), str(HERE / "drive.c"), str(lib / "card_format.c"),
                     str(ROOT / PCG), "-lm", "-o", str(out / "drive")], check=True)
     return out / "drive"
 
@@ -194,8 +194,8 @@ def main():
                 changes = sum(r["changes"] for r in rs)
                 fail = jumps == 0 or len(late) * 100 > jumps or skips > 0 or changes < need
                 bad += fail
-                print(f"{'FAIL' if fail else 'ok  '} {what}: {jumps} jumps, {len(late)} late"
-                      f"{f' (median {late[len(late) // 2]:.0f}, most {late[-1]:.0f} ms)' if late else ''}, {skips} skips"
+                how = f" (median {late[len(late) // 2]:.0f}, most {late[-1]:.0f} ms)" if late else ""
+                print(f"{'FAIL' if fail else 'ok  '} {what}: {jumps} jumps, {len(late)} late{how}, {skips} skips"
                       f", {changes} changes of loop")
                 if a.show:
                     print("\n".join(x for r in rs for x in r["show"]))

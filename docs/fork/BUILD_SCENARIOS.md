@@ -458,6 +458,15 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
   host, `test/module`: 11 ways to jump, fewer than 1 in 100 later than 3 ms into a hit
   and no skip; hw H10 and H11.
 
+### BS-33 0.34.0, first CI build: a test that only ran on a newer Python
+
+- **Found:** CI, 1 January 2027 (`a56283d`); nothing was uploaded.
+- **Cause:** `test/module/run.py` used the same quotes inside an f-string, which Python
+  3.12 allows and CI's 3.11 does not. It had only been run on 3.13. The firmware was fine.
+- **Fix:** plain formatting there.
+- **Lesson:** run the scenarios with CI's Python (`.venv/bin/python`) before pushing.
+- **Checks:** src, every script in `test/` and `dev/fork-*` compiles on Python 3.11.
+
 ## Proof
 
 Each check was run on a checkout of the build it was written for
@@ -492,6 +501,7 @@ and passes on 0.26.0 (`570388c`):
 | BS-30 | 0.33.0 `76f39f5` | host fails (its model has no `--runes`; counted by hand 0.3, 0 and 0 % of bars) |
 | BS-31 | 0.33.1 `9cb7acd` | src and host fail |
 | BS-32 | 0.33.2 `cbea6e5`, 0.33.1 `9cb7acd` | src and host fail |
+| BS-33 | 0.34.0 `a56283d` | src fails |
 | BS-29 | 0.32.0 `e0d31d0` | src fails; host fails with 0.33.0's test on 0.32.0's code |
 
 BS-11 and BS-13 are process checks (a fresh build, the PR checks into

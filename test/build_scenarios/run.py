@@ -926,6 +926,20 @@ def _(root, a):
 listed("BS-32", "hw", "H11: stutters, the slice tunnel and Start: whole hits")
 
 
+# BS-33 -----------------------------------------------------------------
+@check("BS-33", "src", "the fork's scripts run on Python 3.11, as in CI")
+def _(root, a):
+    found = [sys.executable] if sys.version_info[:2] == (3, 11) else \
+        [str(p) for p in (root / ".venv/bin/python", ROOT / ".venv/bin/python") if p.exists()] + \
+        [p for p in [shutil.which("python3.11")] if p]
+    py = next((p for p in found if run([p, "-c", "import sys; sys.exit(sys.version_info[:2] != (3, 11))"]).returncode == 0), None)
+    if py is None:
+        raise Skip("no Python 3.11 here")
+    files = [str(p) for p in sorted([*root.glob("test/*/*.py"), *root.glob("dev/fork-*/*.py")])]
+    r = run([py, "-I", "-c", "import sys\nfor p in sys.argv[1:]: compile(open(p, encoding='utf-8').read(), p, 'exec')", *files])
+    need(r.returncode == 0, "a script does not compile on Python 3.11\n" + r.stderr[-500:])
+
+
 # ------------------------------------------------------------- catalogue
 def catalogue_ids(root):
     doc = root / "docs/fork/BUILD_SCENARIOS.md"
