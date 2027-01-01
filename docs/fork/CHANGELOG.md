@@ -5,6 +5,23 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.31.2
+
+- **AMEN's pieces follow the tempo** (owner, 31 December 2026: "For fast speeds
+  a half bar is safe; I think you could get away with some quarter bar slices
+  mixed into it but not 1/8th bars. For slow loops I think 1/4 or even some
+  1/8th", and "it's safe to treat anything above 150bpm as unsuitable for 1/8
+  slices on most drum loops"). Above 150 BPM AMEN moves half bars, with quarter
+  bars in the pick-ups and the fill. At 150 and below it moves quarter bars,
+  with 1/8s there. The cuts are counted from the barline, so the banks need not
+  be saved again.
+- **A loop saved in slices longer than half a bar still moves by whole slices
+  only**, at any tempo: the way to keep a busy loop calmer. Shorter slices no
+  longer make AMEN's pieces shorter.
+- Bar 3 in threes (2 o'clock) is now 3 + 3 + 2 in 1/8s, not in 1/16s.
+- When the tempo crosses 150 BPM the new pieces start with the next bar. Going
+  down, the change comes at 148, so a clock at the edge does not flutter.
+
 ## 0.31.1
 
 - **Fix: AMEN plays whole slices** (owner, on the module, 31 December 2026:

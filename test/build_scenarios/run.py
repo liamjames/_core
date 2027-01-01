@@ -785,21 +785,23 @@ listed("BS-27", "hw", "H7: 7/8 with a break in 1/4 slices: beat 1 has its attack
 
 
 # BS-28 -----------------------------------------------------------------
-@check("BS-28", "host", "AMEN by the phrase plays whole slices, in slices of 1/16 to two bars")
+@check("BS-28", "host", "AMEN's pieces are as long as the tempo asks, and whole slices where those are long")
 def _(root, a):
     if a.quick:
         raise Skip("--quick")
     if not (root / "lib/groove_plan.h").exists():
         return  # before 0.31.0: AMEN only ever picks slices
     d = Path(tempfile.mkdtemp(prefix="bs-28-"))
-    r = run([host_cc(), "-std=gnu11", "-O1", "-fsanitize=address,undefined", f"-I{root / 'lib'}",
-             str(HERE.parent / "groove/whole_slices.c"), "-o", str(d / "t")])
-    need(r.returncode == 0, "test/groove/whole_slices.c does not build:\n" + r.stderr[-800:])
+    # up to 0.31.1 the rule was whole slices, whatever the tempo
+    old = [] if "GroovePlan_tempo" in (root / "lib/groove_plan.h").read_text() else ["-DWHOLE_SLICES_ONLY"]
+    r = run([host_cc(), "-std=gnu11", "-O1", "-fsanitize=address,undefined", f"-I{root / 'lib'}", *old,
+             str(HERE.parent / "groove/pieces.c"), "-o", str(d / "t")])
+    need(r.returncode == 0, "test/groove/pieces.c does not build:\n" + r.stderr[-800:])
     r = run([str(d / "t")])
-    need(r.returncode == 0, "AMEN cuts the loop inside its slices (0.31.0: a mess at 200 BPM)\n" + r.stdout[-400:])
+    need(r.returncode == 0, "AMEN cuts the loop too short (0.31.0: a mess at 200 BPM)\n" + r.stdout[-400:])
 
 
-listed("BS-28", "hw", "H8: AMEN at 12 and 2 o'clock on a loop of large slices at 200 BPM: no chopped hits")
+listed("BS-28", "hw", "H8: AMEN at 12 and 2 o'clock at 200 BPM, then under 150: half and quarter bars, then quarters and 1/8s")
 
 
 # ------------------------------------------------------------- catalogue

@@ -225,7 +225,7 @@ static void run(int ticks) {
 }
 static void reset(bool clocked) {
   memset(&groove, 0, sizeof groove);
-  groove.bank = 255, groove.stretch_to = groove.stop_to = -1, groove.tone = groove.hold = 255, groove.changed = groove.pulse = -1;
+  groove.bank = 255, groove.stretch_to = groove.stop_to = -1, groove.tone = groove.hold = 255, groove.changed = groove.keep = groove.pulse = -1;
   for (int i = 0; i < 3; i++) groove_plans[i].bar = -1;
   groove_on = false, clock_in_do = clocked, clock_in_bar_pulses = -1, bpm_timer_counter = -1, restart_ = true;
   now_f = block_f = play = 0, nhits = 0, tick_n = 0, retrig_vol = 1, retrig_pitch = PITCH_VAL_MID, phase_forward = true;
@@ -304,7 +304,7 @@ int main(int argc, char **argv) {
           }
         }
   // --- what gets in the way ---
-  static const int ways[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+  static const int ways[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
   for (unsigned k = 0; k < sizeof ways / sizeof *ways; k++)
     for (int l = 0; l < 4; l++)
       if (only < 0 || l == only)
@@ -420,6 +420,20 @@ int main(int argc, char **argv) {
             if (c == 5) break_bar_set(5, 6, -1);
             run(2 * bar);
             CHECK(!groove_on, "%s: takes a loop it cannot play", what);
+          } else if (way == 12) {  // the tempo crosses 150 BPM: longer pieces from the next bar
+            run(3 * bar + random_integer_in_range(service_every + 1, bar - 100));
+            int32_t t;
+            groove_now(&t);
+            GroovePlan *pl = groove_plan(t / bar), was;
+            CHECK(pl != NULL && !groove_fast, "%s: no plan", what);
+            was = *pl;
+            sf->bpm_tempo = 160;
+            run(2 * service_every);
+            pl = groove_plan(t / bar);
+            CHECK(groove_fast, "%s: still slow", what);
+            CHECK(pl != NULL && pl->n == was.n && !memcmp(pl->phase, was.phase, sizeof was.phase), "%s: the bar playing changed", what);
+            run(6 * bar);
+            total += verify(what, (t / bar + 2) * bar, (t / bar + 5) * bar, 0, 0, false);
           } else {  // the attenuverter: locked, the pass repeats; else it changes
             depth = -1;
             uint16_t a[GROOVE_BAR_MAX * 8], z[GROOVE_BAR_MAX * 8];

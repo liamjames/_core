@@ -18,10 +18,11 @@ int g_load(int size, int st, int n, int ch, const int *starts, const int *stops,
   return GroovePlan_map(&si) ? groove_map.len : 0;
 }
 int g_meter(int beats, int unit, int bits) { break_bar_set(beats, unit, bits); return GroovePlan_meter(own) ? groove_map.bar : 0; }
+int g_tempo(int bpm) { return GroovePlan_tempo((uint16_t)bpm); }
 void g_reroll(unsigned s) { GroovePlan_reroll(s, own); }
 void g_mutate(unsigned s, int level) { groove_seed(s); GroovePlan_mutate((uint8_t)level, own, cur); }
 int g_kind(int s) { return groove_kind(s); }
-int g_info(int what) { return what == 0 ? groove_map.bars : what == 1 ? groove_map.native : what == 2 ? groove_map.half : what == 3 ? groove_map.last : what == 4 ? (int)groove_map.back : groove_map.backbeat; }
+int g_info(int what) { return what == 0 ? groove_map.bars : what == 1 ? groove_map.native : what == 2 ? groove_map.half : what == 3 ? groove_map.last : what == 4 ? (int)groove_map.back : what == 5 ? groove_map.backbeat : what == 6 ? groove_map.unit : what == 7 ? groove_map.fine : what == 8 ? groove_map.least : what == 9 ? groove_map.whole : groove_map.slots; }
 void g_amen(int level, int bar, int *out) {
   groove_own(bar, own); GroovePlan_amen(level, bar % 4, groove_map.bars >= 8 && (bar / 4) % 2, own, cur);
   for (int p = 0; p < groove_map.bar; p++) out[p] = cur[p];

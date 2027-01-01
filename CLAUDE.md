@@ -23,7 +23,7 @@ specific to the owner's v0.3 BETA module. For status and next steps, read
 |---|---|
 | `ectocore-fx-triplet-tunnel` | **The working branch.** All fork work since 0.7.0. Commit here. |
 | `test-fills-and-groups` | 0.30.0 on test: fills by phrase (`break_bar_fill` in `lib/break_bar.h`) and the regroup in the bar's own groups (`break_rhythm_groups` in `lib/break_rhythm.h`). Not merged until the owner has heard it. |
-| `test-musical-amen-break` | 0.31.1 on test, from `test-fills-and-groups`: AMEN and BREAK by the phrase (`lib/groove_plan.h`, `lib/groove.h`, `lib/groove_fx.h`). Not merged until the owner has heard it. |
+| `test-musical-amen-break` | 0.31.2 on test, from `test-fills-and-groups`: AMEN and BREAK by the phrase (`lib/groove_plan.h`, `lib/groove.h`, `lib/groove_fx.h`). Not merged until the owner has heard it. |
 | `main` | Since `fx-v0.17.1` (12 December 2026): the fork's tested releases, merged from the working branch, on top of upstream's commits after v8.1.0 (VCV Rack toolchain, sample manager fixes; none touch the firmware sources). Merge the working branch in after each approved release. To take later upstream work, merge `upstream/main` into the working branch first. |
 
 Older branches were deleted on 12 December 2026. Their history is still reachable:
@@ -128,7 +128,7 @@ files; fork headers say "Ectocore fork" at the top.
 | `lib/retrig_extreme.h` | Extreme retrigger bursts on tight slices (BREAK 13, 14) |
 | `lib/comb.h` | Comb (BREAK 6), kept as it is |
 | `lib/amen_turing.h` | The Amen knob: full-length Turing-style slice loops, kick insertion, shuffles, mutation rate on the attenuverter; in odd meters every bar starts on a kick (0.21.0) |
-| `lib/groove_plan.h`, `lib/groove.h`, `lib/groove_fx.h` | AMEN and BREAK by the phrase (0.31.0, on test): the bar's plan from the sample's markers; the timer that plays it; the main loop's part. Where a loop does not fit, `amen_turing.h` and `break_knob.h` play as before. Host test `test/groove/`, model `dev/fork-sim/groove.py` |
+| `lib/groove_plan.h`, `lib/groove.h`, `lib/groove_fx.h` | AMEN and BREAK by the phrase (0.31.0, on test): the bar's plan from the sample's markers, AMEN's piece length by tempo (0.31.2: above 150 BPM no 1/8s); the timer that plays it; the main loop's part. Where a loop does not fit, `amen_turing.h` and `break_knob.h` play as before. Host test `test/groove/`, model `dev/fork-sim/groove.py` |
 | `lib/fork_sets.h` | Sample sets (0.22.0): `sets/NNN` entered as the current directory, CC 90 set changes through the bank transition (the slow path since 0.23.0); every set indexed at power-on (`fork_sets_prepare`, 0.24.0); the per-set `index.bin` is in `lib/bank_metadata.c` |
 | `lib/fork_set_swap.h` | Gap-free set changes (0.23.0) and bank changes (0.27.0, `FSJ_KIND_BANK`): the next set read in the audio core's spare time (`metadata_next_*`), the beat-1 swap handshake between the cores, the background bank load (`metadata_bg_*`); host tests in `test/set_index/` |
 | `lib/slice_fade.h` | 0.7–1.5 ms fades on slice jumps, so attacks survive |

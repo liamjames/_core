@@ -467,6 +467,8 @@ start odds on the downbeat, and effects end at the barline.
       sample changes and a drifting clock.
 - [x] 0.31.1: AMEN moves whole slices only (owner: 0.31.0 was too messy at
       200 BPM; BS-28).
+- [x] 0.31.2: AMEN's pieces follow the tempo: no 1/8s above 150 BPM (the
+  owner's rule).
 - [ ] On the module: AMEN at 10, 12, 2 o'clock and right with BREAK off; then
       BREAK alone; then both, in 4/4 and 7/8.
 - [ ] Owner's verdict: is it more musical than 0.30.0, is AMEN too repetitive

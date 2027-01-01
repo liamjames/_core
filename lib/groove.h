@@ -33,6 +33,7 @@ typedef struct {
   uint32_t seed, salt;    // the idea's, BREAK's
   uint8_t ideas;          // counts new ideas and changes to them
   int32_t changed;        // the bar the last change was made for
+  int32_t keep;           // the bar a change of tempo leaves as it is, or -1
   // the timer
   int32_t done;           // ticks: played up to here
   volatile int32_t shift; // ticks from the bar count to the loop
@@ -50,7 +51,7 @@ typedef struct {
 } Groove;
 
 static Groove groove = {.bank = 255, .stretch_to = -1, .stop_to = -1, .tone = 255,
-                        .hold = 255, .changed = -1, .pulse = -1};
+                        .hold = 255, .changed = -1, .keep = -1, .pulse = -1};
 static GroovePlan groove_plans[3] = {{.bar = -1}, {.bar = -1}, {.bar = -1}};
 static int16_t groove_depth[3];
 static uint16_t groove_own_[GROOVE_BAR_MAX], groove_cur[GROOVE_BAR_MAX];
@@ -369,6 +370,13 @@ static bool Groove_ready(void) {
     idea = true;
   }
   if (groove_map.bar == 0) return false;
+  if (GroovePlan_tempo(sf->bpm_tempo)) {
+    // AMEN's pieces are longer or shorter from the next bar on
+    int32_t t;
+    if (groove_now(&t)) groove.keep = t / break_bar_ticks();
+    GroovePlan_meter(groove_own_);
+    idea = true;
+  }
   if (groove.amen_gen != amen_turing_gen || groove.seed == 0) {
     groove.amen_gen = amen_turing_gen;
     groove.seed = (uint32_t)random_integer_in_range(1, 0x3FFFFFFF);
@@ -413,6 +421,7 @@ static void Groove_plan_ahead(int32_t t, int32_t depth, uint16_t slots) {
   int32_t ticks = groove_map.bar * GROOVE_16TH;
   uint8_t level = amen_turing_level;
   int32_t now = t / ticks;
+  if (groove.keep != now) groove.keep = -1;
   // where a bar's last slice is cut short, the next starts a slice early
   int32_t cut = break_bar_cut_now;
   int32_t skip = cut > 0 ? cut * groove_map.st - ticks : 0;
@@ -423,6 +432,7 @@ static void Groove_plan_ahead(int32_t t, int32_t depth, uint16_t slots) {
     key = key * 2654435761u ^ (uint32_t)slots << 8 ^ role;
     for (i = 0; i < 3 && groove_plans[i].bar != b; i++) {
     }
+    if (i < 3 && b == groove.keep) continue;
     if (i < 3 && groove_plans[i].key == key) {
       // BREAK turned: the next bar follows at once, this one a large turn
       int32_t d = depth - groove_depth[i];

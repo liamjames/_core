@@ -57,12 +57,19 @@ class Loop:
         k = int(k); s.n //= k; s.st *= k; s.start = s.start[::k]
         s.args = (s.size, s.st, s.n, s.ch, arr(s.start), arr(list(a[5])[k - 1::k]), arr(list(a[6])[::k]), a[7], a[8]); return s
 
-    def use(s, meter=(4, 4, -1)):
+    def use(s, meter=(4, 4, -1), bpm=0):
+        C.g_tempo(60); C.g_tempo(bpm or s.bpm)  # (from below: the edge has some slack)
         s.len = C.g_load(*s.args); s.bar = C.g_meter(*meter)
         s.kind = '.KSo'
         s.kinds = ''.join(s.kind[C.g_kind(i)] for i in range(s.len)) if s.len else ''
         s.bars = C.g_info(0) if s.bar else 0
+        s.unit, s.fine, s.least, s.whole = (C.g_info(i) for i in (6, 7, 8, 9))
         return s.len > 0 and s.bar > 0
+
+    def pieces(s, src):
+        """Lengths of what plays in one go, in the bar `src`."""
+        cut = [0] + [p for p in range(1, s.bar) if src[p] != (src[p - 1] + 1) % s.len] + [s.bar]
+        return [b - a for a, b in zip(cut, cut[1:])]
 
     def amen(s, level, bar):
         o = arr([0] * 64); C.g_amen(level, bar, o); return list(o[:s.bar])
@@ -87,10 +94,10 @@ LOOPS = [Loop('8 bars in 1/4s', KS * 2, 4), Loop('8 bars in bars', KS * 2, 16), 
 METERS = [(4, 4, -1), (3, 4, -1), (5, 4, -1), (7, 8, -1), (7, 8, 1), (6, 8, -1), (9, 8, -1), (4, 4, 0b011), (11, 8, 0b010), (5, 8, -1), (7, 16, 1), (16, 4, -1), (12, 8, -1), (5, 4, 0b10)]
 
 
-def check(l, meter, rolls):
+def check(l, meter, rolls, bpm=0):
     """The rules, over `rolls` rerolls: returns counts for the table."""
-    if not l.use(meter): return None
-    st = dict(changed={}, jumps={}, notes={}, slots={})
+    if not l.use(meter, bpm): return None
+    st = dict(changed={}, jumps={}, notes={}, slots={}, short={})
     back = [p for p in range(32) if C.g_info(4) >> p & 1]
     strong = lambda x: l.kinds[x % l.len] in 'KS'
     bars = 8 if l.bars >= 8 else 4
@@ -100,10 +107,15 @@ def check(l, meter, rolls):
         for level in (9, 16, 22, 32):
             src = [l.amen(level, b) for b in range(bars)]
             assert src == [l.amen(level, b) for b in range(bars)], 'not the same twice'
-            u = max(1, l.st // 48); row = [x for s in src for x in s]
-            for i, x in enumerate(row):  # whole slices only: every jump is from a slice's end (or the barline) to a slice's start
-                y = row[i - 1]
-                if i and x != (y + 1) % l.len: assert x % u == 0 and (y % u == u - 1 or i % l.bar == 0), (l.name, meter, level, i, 'cuts a slice')
+            u = l.unit; row = [x for s in src for x in s]
+            if l.whole:  # every jump is from a slice's end (or the barline) to a slice's start
+                for i, x in enumerate(row):
+                    y = row[i - 1]
+                    if i and x != (y + 1) % l.len: assert x % u == 0 and (y % u == u - 1 or i % l.bar == 0), (l.name, meter, level, i, 'cuts a slice')
+            else:  # nothing shorter than the tempo allows, and the short ones are the fewer
+                z = [x for s in src for x in l.pieces(s)]
+                assert min(z) >= min(l.least, l.bar), (l.name, meter, level, z, 'too short')
+                st['short'][level] = st['short'].get(level, 0) + sum(x for x in z if x <= l.fine < u) / (bars * l.bar * rolls)
             for b in range(bars):
                 if l.kinds[own[b][0]] == 'K': assert l.kinds[src[b][0]] == 'K', (l.name, meter, level, b, 'lost the one')
                 for p in back:
@@ -141,6 +153,7 @@ def check(l, meter, rolls):
                     off = (at - want + l.size / 2) % l.size - l.size / 2
                     ok = e[3] & 0x3F == 32 and not e[3] & NOTE and abs(off) < 400 * l.ch
                     assert ok, (l.name, meter, 'hit not struck', b, p, e, off)
+    if meter == (4, 4, -1): assert all(x <= .34 for x in st['short'].values()), (l.name, st['short'], 'too many short pieces')
     return st
 
 
@@ -158,7 +171,7 @@ def render(l, wav, meter, level, depth, seed, slots=ALL, bpm=0):
     import numpy as np
     w = wave.open(str(wav)); x = np.frombuffer(w.readframes(w.getnframes()), '<i2').astype(float).reshape(-1, w.getnchannels())[:, 0] / 32768
     body = l.size // (2 * l.ch); x = x[(len(x) - body) // 2:][:body]; bpm = bpm or l.bpm; tick = 44100 * 60 / bpm / 192; fast = bpm / l.bpm
-    l.use(meter); C.g_reroll(seed); bars = 8 if l.bars >= 8 else 4; ev = []
+    l.use(meter, bpm); C.g_reroll(seed); bars = 8 if l.bars >= 8 else 4; ev = []
     for b in range(bars):
         s = l.amen(level, b); e, fx = l.plan(s, l.amen(level, b + 1)[0], b % 4, depth, slots, False, seed * 100 + b); stop = [f for f in fx if f[0] == 15]
         ev += [(b * l.bar * 48 + q[0], q[1] // (2 * l.ch), fast * 2 ** ((q[2] - 48) / 24), (q[3] & 63) / 32, q[3] & REV, stop and stop[0][1] == q[0] and stop[0][2] - stop[0][1]) for q in e]
@@ -185,15 +198,17 @@ if __name__ == '__main__':
     if '--out' in args: i = args.index('--out'); out = Path(args[i + 1]); del args[i:i + 2]; out.mkdir(parents=True, exist_ok=True)
     one = lambda a, c: Loop(Path(a).stem + (f' slices {c}' if c else ''), info=a + '.info')
     loops = [(one(a, c).cut(c) if c else one(a, c), a) for a in args for c in cuts] or [(l, None) for l in LOOPS]
-    print('changed: kick/snare rhythm against the bar AMEN starts from; jumps: most in a bar; notes: BREAK notes a bar\n')
+    print('changed: kick/snare rhythm against the bar AMEN starts from; jumps: most in a bar; short: time in the shorter pieces; notes: BREAK notes a bar\n')
     for l, wav in loops:
-        for m in METERS:
-            r = check(l, m, 40 if m == (4, 4, -1) else 12)
-            name = f'{m[0]}/{m[1]}' + ('' if m[2] < 0 else f' grouping {m[2]:b}')
-            if r is None: print(f'{l.name}, {name}: left to the old AMEN and BREAK'); continue
-            print(f'{l.name}, {name}: changed ' + ' '.join(f'{v:.0%}' for v in r['changed'].values()) + ' | jumps ' + ' '.join(map(str, r['jumps'].values())) + ' | notes ' + ' '.join(f'{v:.1f}' for v in r['notes'].values()) + f" | events {r['events']}")
-        l.use(); C.g_reroll(3)
-        for level in (0, 9, 16, 22, 32): print(f'   AMEN {level:2}: ' + ' | '.join(l.show(l.amen(level, b)) for b in range(4)))
+        for tempo in (bpm,) if bpm else (140, 200):
+            for m in METERS:
+                r = check(l, m, 40 if m == (4, 4, -1) else 12, tempo)
+                name = f'{m[0]}/{m[1]}' + ('' if m[2] < 0 else f' grouping {m[2]:b}') + f', {tempo} BPM'
+                if r is None: print(f'{l.name}, {name}: left to the old AMEN and BREAK'); continue
+                pc = lambda k: ' '.join(f'{v:.0%}' for v in r[k].values())
+                print(f'{l.name}, {name}: changed {pc("changed")} | jumps ' + ' '.join(map(str, r['jumps'].values())) + f' | short {pc("short")} | notes ' + ' '.join(f'{v:.1f}' for v in r['notes'].values()) + f" | events {r['events']}")
+            l.use(bpm=tempo); C.g_reroll(3)
+            for level in (0, 9, 16, 22, 32): print(f'   {tempo} AMEN {level:2}: ' + ' | '.join(l.show(l.amen(level, b)) for b in range(4)), [l.pieces(l.amen(level, b)) for b in range(4)])
         if out and wav:
             for name, lv, dp in (('AMEN 12', 16, -1), ('AMEN 2', 22, -1), ('AMEN right', 32, -1), ('BREAK 10', 0, 0), ('BREAK 12', 0, 73), ('BREAK 2', 0, 146), ('BREAK right', 0, 256)):
                 save(out / f'{l.name} {name}.wav', [render(l, wav, (4, 4, -1), lv, dp, 3, bpm=bpm)])

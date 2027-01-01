@@ -191,15 +191,17 @@ principles above still hold; this is another way to reach them.
   enough for the next audio block, so hits land without flams. The sequencer
   counts on underneath, so when anything takes over (stutter, tunnel, sample
   change, both knobs off) the loop is where it would have been.
-- **AMEN** picks one idea of 5 to 12 1/16s from the loop's own runs of hits:
-  a few hits with uneven gaps, close to the loop but not the same. The knob
+- **AMEN** picks one idea of two or three pieces of the loop that start on its
+  hits: uneven gaps, close to the loop but not the same. The knob
   adds whole moves in one order, so a position always means the same: pick-ups,
   the idea in bar 2, the fill, the answer in bar 4, bar 3 developed, threes,
   the big fill, bar 1. Bar 1 states the loop, so the changes have something to
   answer. Kicks on the one and backbeat snares stay.
-- **A slice is AMEN's smallest piece** (0.31.1). The loop's maker chooses it:
-  large slices keep a fast loop clean, small ones give AMEN more to say. It
-  never cuts inside one.
+- **The tempo sets the length of AMEN's pieces** (0.31.2, the owner's rule):
+  above 150 BPM half bars with some quarter bars, never 1/8s; up to 150 quarter
+  bars with some 1/8s. The short ones are the pick-ups and the fill. It is a
+  safe rule for most drum loops, not for every one: a loop saved in slices
+  longer than half a bar moves by whole slices only.
 - **BREAK** puts effects in the gaps after the last kick or snare before the
   next one. More to the right means more notes, first at the end of bars 4 and
   2, then elsewhere, and harder versions. A kick or snare AMEN plays is never

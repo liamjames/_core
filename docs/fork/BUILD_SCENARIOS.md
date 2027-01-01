@@ -50,7 +50,7 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 | H5 | Send CC 18 (Amen) and CC 85 = 5 from the Performer: both act. | BS-07 |
 | H6 | Trig out into a drum or envelope, MODE on kick. With AMEN and BREAK fully left every kick triggers; then turn AMEN up, then BREAK: the triggers stay with the kicks you hear, also in repeats: none while a repeat has no kick in it. | BS-23, BS-24 |
 | H7 | WITCHLETS 0.9 RC2 with `timesig_cc`, `timesig_note_cc`, `timesig_group_cc` and `bar_cc` in `CONFIG.INI`, into the MIDI jack. Play 7/8 (2+2+3), BREAK and then AMEN at 2 o'clock, against its kick or metronome: beat 1 stays on beat 1. Change to 4/4 and back while playing: the loop starts over on the new beat 1. In 4/4 it sounds as before. | BS-25, BS-26, BS-27 |
-| H8 | A loop of large slices (half a bar) at 200 BPM, BREAK off: turn AMEN to 12, 2 o'clock and right. The pieces stay as long as the slices: no chopped hits. | BS-28 |
+| H8 | A loop at 200 BPM, BREAK off: turn AMEN to 12, 2 o'clock and right. Half bars with some quarter bars, no chopped hits. Then below 150 BPM: quarter bars with some 1/8s. | BS-28 |
 
 ## Scenarios
 
@@ -341,8 +341,13 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
   design had taken the large slices for a limit to get round, not a choice.
 - **Fix:** 0.31.1, a slice is AMEN's smallest piece: it only jumps to a slice's
   start, from a slice's end or the barline.
-- **Checks:** host, `test/groove/whole_slices.c` (slices of a 1/16 to two bars,
-  six time signatures, every AMEN level); the same rule in the model
+- **Since 0.31.2** the owner's rule is by tempo: above 150 BPM no piece is
+  shorter than a quarter bar, up to 150 none is shorter than a 1/8, and the
+  short ones are the fewer. Loops in slices longer than half a bar still move by
+  whole slices.
+- **Checks:** host, `test/groove/pieces.c` (five tempos round the edge, slices
+  of a 1/16 to two bars, nine time signatures, every AMEN level; for 0.31.1 and
+  before, the whole-slice rule); the same rules in the model
   `dev/fork-sim/groove.py`; hw H8.
 
 ## Proof
