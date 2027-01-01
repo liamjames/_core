@@ -24,6 +24,8 @@
 
 #include "groove_plan.h"
 
+static bool bank_transition_busy(void);  // lib/bank_transition.h
+
 typedef struct {
   // the sample and the meter the map was read for
   uint8_t bank, sample;
@@ -37,6 +39,7 @@ typedef struct {
   // the timer
   int32_t done;           // ticks: played up to here
   volatile int32_t shift; // ticks from the bar count to the loop
+  int32_t shift_at;       // and the tick it was seen at
   int32_t pulse;          // the clock pulse last seen, and the timer then
   int64_t pulse_at;
   volatile bool dirty;    // join the pattern again on the next 1/16
@@ -45,12 +48,16 @@ typedef struct {
   int32_t last_phase, last_t;  // the last jump, to know where playback is
   volatile int32_t stretch_to;  // where a held note ends, or -1
   volatile int32_t stop_to;     // where a tape stop ends, or -1
+  // another loop answers (BREAK's slice tunnel) from and up to these ticks
+  // (0.34.0); `visit_to` -1: none
+  int32_t visit_from;
+  volatile int32_t visit_to;
   // main loop: the effects that are on (255: none)
   uint8_t tone, hold;
   int32_t tone_step;
 } Groove;
 
-static Groove groove = {.bank = 255, .stretch_to = -1, .stop_to = -1, .tone = 255,
+static Groove groove = {.bank = 255, .stretch_to = -1, .stop_to = -1, .visit_to = -1, .tone = 255,
                         .hold = 255, .keep = -1, .pulse = -1};
 static GroovePlan groove_plans[3] = {{.bar = -1}, {.bar = -1}, {.bar = -1}};
 static int16_t groove_depth[3];
@@ -84,7 +91,9 @@ static inline bool groove_same_sample(void) {
 // Out in a slice tunnel, or just on the way back?
 static inline bool groove_away(void) {
   return slice_tunnel_state == SLICE_TUNNEL_PLAYING || slice_tunnel_returning ||
-         slice_tunnel_switch_slice >= 0;
+         slice_tunnel_switch_slice >= 0 || slice_switch_at != PHASE_NONE ||
+         (sel_sample_cur != groove.sample && sel_sample_next == groove.sample &&
+          sel_bank_cur == groove.bank && sel_bank_next == groove.bank);
 }
 
 // Ticks since the bars began, or false when not known.
@@ -143,7 +152,9 @@ static void groove_plain(void) {
   groove.note = false;
 }
 
-// Jump to `phase` in slice `slice` for tick `t`, `lead` ticks early.
+// Jump to `phase` in slice `slice` for tick `t`, `lead` ticks early. With
+// groove_home, the sample changes back to this loop with it.
+static bool groove_home = false;
 static void groove_jump(int32_t t, int32_t phase, uint8_t slice, uint8_t pitch,
                         uint8_t level, int32_t lead) {
   bool rev = level & GROOVE_REV;
@@ -166,7 +177,21 @@ static void groove_jump(int32_t t, int32_t phase, uint8_t slice, uint8_t pitch,
   groove.last_phase = phase;
   groove.last_t = t - lead;
   groove.dirty = false;
-  phase_publish_at(slice, phase);
+  if (groove_home) {
+    groove_home = false;
+    slice_switch_at = phase;
+    fil_current_change = true;
+  }
+  // (made on the step itself, with no time to read ahead: whole)
+  phase_publish_at(slice, phase, lead > 0 ? PHASE_AHEAD : PHASE_ON_STEP);
+}
+
+// The loop's own place at tick `t` (this bar or the next: where a bar's last
+// slice is cut short, the next starts a slice early).
+static int32_t groove_place(int32_t t, uint8_t *slice) {
+  int32_t bar = break_bar_ticks(), cut = break_bar_cut_now;
+  int32_t skip = cut > 0 ? cut * groove_map.st - bar : 0;
+  return groove_phase(t + groove.shift + (t / bar - groove.shift_at / bar) * skip, slice);
 }
 
 // The pattern at tick `t`: into *phase and *slice. False inside a BREAK note.
@@ -175,7 +200,7 @@ static bool groove_at(int32_t t, int32_t *phase, uint8_t *slice) {
   GroovePlan *pl = groove_plan(t / bar);
   int32_t in = t % bar;
   if (pl == NULL || pl->n == 0) {
-    *phase = groove_phase(t + groove.shift, slice);
+    *phase = groove_place(t, slice);
     return true;
   }
   uint8_t i = pl->n - 1;
@@ -188,6 +213,131 @@ static bool groove_at(int32_t t, int32_t *phase, uint8_t *slice) {
   const SampleInfo *si = groove_map.si;
   if (p < si->slice_start[*slice]) *slice = 0;  // (past the loop's end)
   while (*slice + 1 < si->slice_num && p >= si->slice_stop[*slice]) ++*slice;
+  return true;
+}
+
+// --- to another sample, on time (0.34.0) ------------------------------------
+// The sample changes with a jump that is published as early as any other, so its
+// first hit is whole. The sequencer's own changes are made on the step, and lose
+// the read-ahead (BS-31).
+
+// Are both loops cut alike, so that a place in one is the same in the other?
+static bool groove_alike(const SampleInfo *a, const SampleInfo *b) {
+  return a != NULL && b != NULL && !b->one_shot && !b->splice_variable &&
+         a->slice_num == b->slice_num && a->splice_trigger == b->splice_trigger &&
+         a->num_channels == b->num_channels;
+}
+
+// To sample `to` of this bank for tick `e`, `lead` ticks early, at the same
+// place in the loop (a one-shot: at its start).
+static void groove_switch(uint8_t to, int32_t e, int32_t lead) {
+  const SampleInfo *nw = banks[sel_bank_cur]->sample[to].snd[FILEZERO];
+  uint8_t slice;
+  int32_t ph = groove_place(e, &slice);
+  if (nw->one_shot) {
+    slice_switch_at = nw->slice_start[0];
+  } else {
+    const SampleInfo *si = groove_map.si;
+    // (bytes in the new file for the ticks past, or still before, the slice's
+    // start: both have the same ticks in a slice, not always the same bytes)
+    int32_t len = nw->slice_stop[slice] - nw->slice_start[slice];
+    int32_t in = (int32_t)((int64_t)(ph - si->slice_start[slice]) * len /
+                           (si->slice_stop[slice] - si->slice_start[slice])) -
+                 (int32_t)((int64_t)lead * len / groove_map.st);
+    slice_switch_at = nw->slice_start[slice] + in - in % (2 * (nw->num_channels + 1));
+  }
+  sel_sample_next = to;
+  fil_current_change = true;
+  groove_plain();
+  // (the step at `e` has been played; the pattern is joined after it)
+  groove.last_phase = slice_switch_at;
+  groove.last_t = e - lead;
+  groove.dirty = true;
+  phase_publish_at(slice, ph, PHASE_AHEAD);
+}
+
+// The other loop (or one-shot) that answers, or -1.
+static int16_t groove_visit_to(void) {
+  uint8_t bank = sel_bank_cur, cur = sel_sample_cur, found[16], n = 0;
+  if (realtime_stretch_is_active() || fil_current_change || fil_current_change_force ||
+      sel_bank_next != bank || sel_sample_next != cur || bank_transition_busy() ||
+      !metadata_ready(bank))
+    return -1;
+  int16_t shot = slice_tunnel_pick_oneshot(bank, cur);
+  if (shot >= 0) return shot;
+  for (uint8_t i = 0; i < banks[bank]->num_samples && i < 16; i++)
+    if (i != cur && groove_alike(groove_map.si, banks[bank]->sample[i].snd[FILEZERO]))
+      found[n++] = i;
+  return n ? found[random_integer_in_range(0, n - 1)] : -1;
+}
+
+// Timer, every tick. True: the other loop has the sound.
+// (only where a slice of the loop begins: the other one has a hit there too)
+static bool groove_on_slice(int32_t t) {
+  uint8_t slice;
+  return groove_place(t, &slice) == groove_map.si->slice_start[slice];
+}
+static bool groove_visit(int32_t t) {
+  if (groove.visit_to < 0) return false;
+  int32_t lead = groove_lead(), x = t + lead;
+  if (!slice_tunnel_timed) {
+    if (x < groove.visit_from) return false;
+    int16_t to = -1;
+    if (x <= groove.visit_from + GROOVE_16TH / 2 && groove_same_sample() &&
+        retrig_beat_num == 0 && planned_retrig_beat_num == 0 &&
+        groove_on_slice(groove.visit_from))
+      to = groove_visit_to();
+    if (to < 0) {
+      groove.visit_to = -1;
+      return false;
+    }
+    // a one-shot has nothing before its hit to come in on: as a stutter, it is
+    // asked for the read-ahead early and begins right at it
+    if (banks[sel_bank_cur]->sample[to].snd[FILEZERO]->one_shot &&
+        t < groove.visit_from - seek_ahead_ticks())
+      return true;
+    slice_tunnel_bank = sel_bank_cur;
+    slice_tunnel_original = sel_sample_cur;
+    slice_tunnel_target = (uint8_t)to;
+    slice_tunnel_oneshot = banks[sel_bank_cur]->sample[to].snd[FILEZERO]->one_shot;
+    slice_tunnel_timed = true;
+    slice_tunnel_state = SLICE_TUNNEL_PLAYING;
+    groove_switch((uint8_t)to, groove.visit_from, lead + groove.visit_from - x);
+    return true;
+  }
+  if (x < groove.visit_to && t >= groove.visit_from - lead - 8) return true;
+  // back to the pattern (or the clock began again)
+  int32_t e = groove.visit_to;
+  bool on_time = x < e + GROOVE_16TH / 2 && x >= e;
+  groove.visit_to = -1;
+  slice_tunnel_timed = slice_tunnel_oneshot = false;
+  // a sample chosen meanwhile wins
+  if (sel_bank_next == slice_tunnel_bank && sel_sample_next == slice_tunnel_target &&
+      sel_bank_cur == slice_tunnel_bank) {
+    uint8_t slice;
+    int32_t ph;
+    on_time = on_time && groove.mapped && groove.bank == sel_bank_cur &&
+              groove.sample == slice_tunnel_original;
+    sel_sample_next = slice_tunnel_original;
+    if (on_time) {
+      // (on the bar line, as it is struck there; or as the pattern has it)
+      const GroovePlan *pl = groove_plan(e / break_bar_ticks());
+      uint8_t pitch = PITCH_VAL_MID, level = 32;
+      if (pl != NULL && pl->n && pl->at[0] == e % break_bar_ticks()) {
+        ph = groove_phase(pl->to[0], &slice);
+        pitch = pl->pitch[0];
+        level = pl->level[0];
+      } else if (!groove_at(e, &ph, &slice)) {
+        ph = groove_place(e, &slice);
+      }
+      groove.done = x;
+      groove_home = true;
+      groove_jump(e, ph, slice, pitch, level, lead + e - x);
+    } else {
+      fil_current_change = true;
+    }
+  }
+  slice_tunnel_state = SLICE_TUNNEL_IDLE;
   return true;
 }
 
@@ -212,6 +362,7 @@ bool Groove_step(const SampleInfo *si, bool restart) {
     int32_t loop = groove_map.len * GROOVE_16TH;
     int32_t s = (int32_t)(((int64_t)beat_current * si->splice_trigger - t) % loop);
     groove.shift = s < 0 ? s + loop : s;
+    groove.shift_at = t;
   }
   if (!here || do_random_jump || jump_precedence || groove_yields(t) ||
       playback_stopped) {
@@ -260,12 +411,19 @@ static void groove_tape_off(void) {
 // Timer, every tick, after the sequencer.
 void Groove_tick(void) {
   if (!groove_on) {
+    if (slice_tunnel_timed) groove_visit(INT32_MIN / 2);  // (end it now)
+    groove.visit_to = -1;
     if (groove.note || groove.back) groove_plain();
     if (groove.stretch_to >= 0) groove.stretch_to = -1;
     return;
   }
   int32_t t;
-  if (!groove_now(&t) || !groove_same_sample()) {
+  if (!groove_now(&t)) {
+    groove.dirty = true;
+    return;
+  }
+  if (groove_visit(t)) return;
+  if (!groove_same_sample()) {
     groove.dirty = true;
     return;
   }
@@ -305,8 +463,22 @@ void Groove_tick(void) {
     groove.dirty = true;
     return;
   }
-  // the last event in (from, x]
   int32_t bar = break_bar_ticks();
+  // a sample of this bank asked for over MIDI: early too, for the bar line
+  if (ecto_select_pending >= 0 && fork_set_pending < 0 && x / bar != from / bar &&
+      ecto_select_pending >> 8 == sel_bank_cur && !fil_current_change &&
+      sel_bank_next == sel_bank_cur && sel_sample_next == sel_sample_cur) {
+    uint8_t to = (uint8_t)(ecto_select_pending & 255);
+    if (to == sel_sample_cur) {
+      ecto_select_pending = -1;  // (it is on already)
+    } else if (to < banks[sel_bank_cur]->num_samples &&
+        groove_alike(groove_map.si, banks[sel_bank_cur]->sample[to].snd[FILEZERO])) {
+      ecto_select_pending = -1;
+      groove_switch(to, x / bar * bar, lead - x % bar);
+      return;
+    }
+  }
+  // the last event in (from, x]
   for (int32_t b = x / bar; b >= 0 && b >= (from + 1) / bar; b--) {
     GroovePlan *pl = groove_plan(b);
     if (pl == NULL) continue;
@@ -327,9 +499,11 @@ void Groove_tick(void) {
       return;
     }
   }
-  if (!groove.dirty || x / GROOVE_16TH == from / GROOVE_16TH) return;
-  // join the pattern again on this 1/16, unless playback is there already
-  int32_t e = x / GROOVE_16TH * GROOVE_16TH, ph;
+  // join the pattern again on this 1/8 (0.34.0; on a 1/16 it cut hits short),
+  // unless playback is there already
+  int32_t grid = groove_map.st % 96 ? GROOVE_16TH : 96;
+  if (!groove.dirty || x / grid == from / grid) return;
+  int32_t e = x / grid * grid, ph;
   uint8_t slice;
   if (groove_yields(e) || !groove_at(e, &ph, &slice)) return;
   if (groove.last_t >= 0 && !groove.note && e - groove.last_t < 4 * bar) {

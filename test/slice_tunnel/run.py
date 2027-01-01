@@ -10,7 +10,7 @@ import tempfile
 root = Path(__file__).resolve().parents[2]
 main = (root / "main.c").read_text()
 start = main.index("static uint8_t slice_tunnel_window")
-end = main.index("#endif", main.index("static void slice_tunnel_land(void)"))
+end = main.index("#endif", main.index("void slice_tunnel_land(void)"))
 with tempfile.TemporaryDirectory() as directory:
     (Path(directory) / "slice_tunnel_step.h").write_text(main[start:end])
     exe = str(Path(directory) / "test")

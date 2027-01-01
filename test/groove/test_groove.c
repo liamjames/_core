@@ -44,7 +44,8 @@ static struct { uint16_t bpm_tempo; bool fx_active[24]; uint8_t fx_param[24][2];
 static struct { bool playing; } sequencerhandler[3];
 static struct { bool on; } retrig_x;
 static struct { uint8_t state; } break_rhythm;
-static uint8_t sel_bank_cur, sel_sample_cur, sel_sample_next;
+static uint8_t sel_bank_cur, sel_sample_cur, sel_bank_next, sel_sample_next;
+static bool fil_current_change, fil_current_change_force;
 static bool playback_stopped, only_play_kicks, only_play_snares, clock_in_do, fil_is_open = true;
 static bool do_random_jump, jump_precedence, cv_plugged[3], slice_tunnel_returning, break_stretch_done;
 static volatile bool phase_forward = true;
@@ -54,7 +55,16 @@ static int32_t clock_in_bar_pulses = -1;
 static int64_t bpm_timer_counter = -1, break_stretch_end = -1;
 static uint8_t break_stretch_slices;
 static volatile uint8_t slice_tunnel_state;
-static uint8_t slice_tunnel_answer;
+// (lib/globals.h: how a jump is made, 0.34.0)
+enum { PHASE_AHEAD, PHASE_WHOLE, PHASE_ON_STEP, PHASE_KEEP, PHASE_STRAIGHT };
+#define PHASE_NONE INT32_MIN
+static volatile int32_t slice_switch_at = PHASE_NONE;
+static bool slice_tunnel_timed;
+static uint8_t slice_tunnel_bank, slice_tunnel_original, slice_tunnel_target;
+static bool slice_tunnel_oneshot;
+static int tunnels_in, tunnels_out;
+static int16_t slice_tunnel_pick_oneshot(uint8_t b, uint8_t c) { (void)b, (void)c; return -1; }
+static bool bank_transition_busy(void) { return false; }
 static volatile int16_t slice_tunnel_switch_slice = -1, ecto_select_pending = -1, fork_set_pending = -1;
 static int retrig_beat_num, planned_retrig_beat_num, debounce_quantize, key_jump_debounce;
 static int32_t beat_current, beat_total, beat_current_last;
@@ -67,6 +77,7 @@ static bool grimoire_rune_effect[7][16];
 static uint8_t grimoire_rune;
 static uint8_t global_filter_index;
 static int envelope_pitch_, *envelope_pitch = &envelope_pitch_;
+static int32_t seek_ahead_ticks(void) { return (int32_t)(latency_factor / 2 * SAMPLES_PER_BUFFER * 192 * sf->bpm_tempo / (60 * 44100) + 0.5f); }
 static bool metadata_ready(int b) { return b == 0; }
 static unsigned metadata_generation(void) { return 1; }
 static bool realtime_stretch_is_active(void) { return sf->fx_active[FX_TIMESTRETCH]; }
@@ -76,13 +87,14 @@ static void gpio_put(int a, bool b) { (void)a, (void)b; }
 static bool phase_change;
 static int32_t phase_new;
 static bool audio_media_timer_allowed(void) { return true; }
-static void phase_publish_at(uint16_t s, int32_t p) {
+static uint8_t phase_how;
+static void phase_publish_at(uint16_t s, int32_t p, uint8_t how) {
   smp[sel_sample_cur].slice_current = (uint8_t)s;
-  phase_new = p, phase_change = true;
+  phase_new = p, phase_change = true, phase_how = how;
 }
 static bool do_update_phase_from_beat_current(void) {
   SampleInfo *si = &smp[sel_sample_cur];
-  phase_publish_at((uint16_t)(beat_current % si->slice_num), si->slice_start[beat_current % si->slice_num]);
+  phase_publish_at((uint16_t)(beat_current % si->slice_num), si->slice_start[beat_current % si->slice_num], PHASE_ON_STEP);
   return true;
 }
 static int tape;
@@ -149,8 +161,26 @@ static double drift = 1;  // the timer's ticks against the clock's
 static void (*sound)(double from, double rate, int dir, bool jumped);  // (dev/fork-sim/jumps.c)
 static void block(void) {
   bool jumped = phase_change;
+  double rate = pitch_vals[retrig_pitch], size = smp[sel_sample_cur].size / 2, was = play;
   if (phase_change) play = phase_new / 2, phase_change = false;
-  double rate = pitch_vals[retrig_pitch], size = smp[sel_sample_cur].size / 2;
+  if (jumped && phase_how == PHASE_ON_STEP) {
+    // a jump made on its step begins right at its hit, unless it goes straight on
+    double d = fmod(was - play + 1.5 * size, size) - size / 2;
+    if (fabs(d) > AHEAD / 2) play -= AHEAD * rate;
+  }
+  if (jumped && fil_current_change) {
+    // another loop answers, or this one comes back: on its own place, and before a hit
+    sel_sample_cur = sel_sample_next, fil_current_change = false;
+    CHECK(slice_switch_at != PHASE_NONE, "another loop with no place to start");
+    play = slice_switch_at / 2;
+    if (sel_sample_cur) {
+      double near = 1e9;
+      for (int i = 0; i < smp[1].slice_num; i++) near = fmin(near, fabs(starts[1][i] / 2 - play - AHEAD - 441));
+      CHECK(near <= 441 + 3 * tick_frames, "another loop starts %.0f frames off a slice", near);
+      tunnels_in++;
+    } else tunnels_out++;
+  }
+  if (jumped) slice_switch_at = PHASE_NONE;
   dead = tape || realtime_stretch_is_active();
   int dir = phase_forward ? 1 : -1;
   double end = play + dir * rate * 441;
@@ -176,7 +206,6 @@ static void run_audio(void) { while (block_f <= now_f) block(); }
 
 static int64_t tick_n;
 static bool restart_;
-static int tunnel_left;
 static void timer_tick(void) {
   // main.c, timer_step: what matters here
   SampleInfo *si = &smp[0];
@@ -203,14 +232,7 @@ static void timer_tick(void) {
     if (retrig_beat_num == 0) beat_current = (beat_current + 1) % si->slice_num;
   }
   if (step) beat_total++;
-  if (step && slice_tunnel_state == SLICE_TUNNEL_ARMED) {
-    slice_tunnel_state = SLICE_TUNNEL_PLAYING, tunnel_left = slice_tunnel_answer;
-    CHECK(tunnel_left > 0, "a tunnel with no length");
-    do_random_jump = false, sel_sample_cur = 1;
-  } else if (step && slice_tunnel_state == SLICE_TUNNEL_PLAYING && --tunnel_left == 0) {
-    slice_tunnel_state = SLICE_TUNNEL_IDLE, slice_tunnel_switch_slice = 0, sel_sample_cur = 0;
-  }
-  if (step && retrig_beat_num == 0 && !realtime_stretch_is_active()) {
+  if (step && retrig_beat_num == 0 && !realtime_stretch_is_active() && !slice_tunnel_timed) {
     bool stepped = Groove_step(si, restarted) || do_update_phase_from_beat_current();
     if (stepped) {
       if (clock_in_do) break_bar_note((int64_t)clock_in_bar_pulses * 96, si->splice_trigger, true);
@@ -266,14 +288,15 @@ static void run(int ticks) {
 }
 static void reset(bool clocked) {
   memset(&groove, 0, sizeof groove);
-  groove.bank = 255, groove.stretch_to = groove.stop_to = -1, groove.tone = groove.hold = 255, groove.keep = groove.pulse = -1;
+  groove.bank = 255, groove.stretch_to = groove.stop_to = groove.visit_to = -1, groove.tone = groove.hold = 255, groove.keep = groove.pulse = -1;
   noted = -1;
   for (int i = 0; i < 8192; i++) wants[i].bar = -1;
   for (int i = 0; i < 3; i++) groove_plans[i].bar = -1;
   groove_on = false, clock_in_do = clocked, clock_in_bar_pulses = -1, bpm_timer_counter = -1, restart_ = true;
   now_f = block_f = play = 0, nhits = 0, tick_n = 0, retrig_vol = 1, retrig_pitch = PITCH_VAL_MID, phase_forward = true;
   phase_change = false, sel_sample_cur = 0, tape = 0, memset(on, 0, sizeof on), sf->fx_active[FX_TIMESTRETCH] = false;
-  slice_tunnel_state = SLICE_TUNNEL_IDLE, break_bar_base = 0, beat_current = 0, retrig_beat_num = 0;
+  slice_tunnel_state = SLICE_TUNNEL_IDLE, slice_tunnel_timed = false, slice_switch_at = PHASE_NONE;
+  sel_sample_next = 0, fil_current_change = false, break_bar_base = 0, beat_current = 0, retrig_beat_num = 0;
 }
 
 // The kicks and snares asked for from tick t0 to t1 (bar lines), against those
@@ -289,8 +312,6 @@ static int verify(const char *what, int32_t t0, int32_t t1, double f0, int32_t t
       if (tunnels && p >= w->half) break;
       int s = w->src[p];
       float v = (w->lvl[p] & 63) / 32.0f;
-      // (after another loop's half bar the sequencer strikes the one itself)
-      if (tunnels && p == 0 && wants[(b - 1) & 8191].half != 255) { prev = s; continue; }
       if (!groove_main(w->hit[p])) { prev = s; continue; }
       double t = f0 + (b * bar + p * 48 + groove_offset((uint32_t)s) - tick0) * tick_frames / drift;
       int found = 0;
@@ -421,10 +442,10 @@ int main(int argc, char **argv) {
             for (int i = 0; i < 16; i++) CHECK(!on[i], "%s: effect %d stays on", what, i);
           } else if (way == 6) {  // another sample for a while
             run(2 * bar + random_integer_in_range(0, bar));
-            sel_sample_cur = 1;
+            sel_sample_cur = sel_sample_next = 1;
             run(random_integer_in_range(1, 3 * bar));
             CHECK(sel_sample_cur == 0 || groove.sample == 1 || !groove_same_sample(), "%s", what);
-            sel_sample_cur = 0;
+            sel_sample_cur = sel_sample_next = 0;
             run(2 * bar);
             int32_t t;
             groove_now(&t);
@@ -441,17 +462,26 @@ int main(int argc, char **argv) {
             int32_t t;
             groove_now(&t);
             total += verify(what, 2 * bar, 6 * bar, now_f, t, false);
-          } else if (way == 8) {  // a sample asked for over MIDI: the slice's own start
+          } else if (way == 8) {  // a sample asked for over MIDI: on the bar line, and whole
             if (!clocked && 3 * bar % smp[0].splice_trigger) continue;
-            run(3 * bar - 40);
+            int in = tunnels_in, out = tunnels_out;
+            amen_turing_level = 16, grimoire_rune = 2;  // (BREAK makes no visits of its own)
+            run(3 * bar - 60);
             ecto_select_pending = 1;
-            run(40);
-            CHECK(!phase_change && groove.last_t < 3 * bar - 12, "%s: played before the change", what);
-            run(1);
-            CHECK(smp[0].slice_current == beat_current % smp[0].slice_num, "%s: slice %d for step %d", what, smp[0].slice_current, beat_current);
-            ecto_select_pending = -1;
-            run(6 * bar);
-            total += verify(what, 5 * bar, 8 * bar, 0, 0, false);
+            run(10);
+            CHECK(sel_sample_cur == 0, "%s: changed early", what);
+            run(50);
+            CHECK(sel_sample_cur == 1 && tunnels_in == in + 1 && ecto_select_pending < 0, "%s: not changed", what);
+            run(bar - 40);
+            ecto_select_pending = 1;  // (it is on already)
+            run(50);
+            CHECK(ecto_select_pending < 0 && !fil_current_change, "%s: asked for twice", what);
+            run(bar);
+            ecto_select_pending = 0;
+            run(bar);
+            CHECK(sel_sample_cur == 0 && tunnels_out == out + 1, "%s: not back", what);
+            run(5 * bar);
+            total += verify(what, 8 * bar, 10 * bar, 0, 0, false);
           } else if (way == 9) {  // a slow main loop, and one long wait
             service_every = 60;
             run(2 * bar);

@@ -41,7 +41,7 @@ static void ecto_emit_trigger(void) {
 
 // Every timer tick: hits the audio core has rendered become pulses
 // (lib/trig_out.h).
-static void ecto_trig_step(void) {
+static __attribute__((noinline)) void ecto_trig_step(void) {
   static uint32_t seen = 0;
   if (ecto_trig_rearm) {
     ecto_trig_rearm = false;
@@ -86,7 +86,7 @@ static void ecto_trig_release(void) {
 static uint8_t slice_tunnel_window = 1;
 
 // one other sample of `bank` marked one-shot, at random; -1 if none
-static int16_t slice_tunnel_pick_oneshot(uint8_t bank, uint8_t cur) {
+int16_t slice_tunnel_pick_oneshot(uint8_t bank, uint8_t cur) {
   uint8_t n = banks[bank]->num_samples;
   uint8_t found[16];
   uint8_t count = 0;
@@ -98,10 +98,15 @@ static int16_t slice_tunnel_pick_oneshot(uint8_t bank, uint8_t cur) {
   return found[random_integer_in_range(0, count - 1)];
 }
 
-static bool slice_tunnel_step(bool stretching) {
+static __attribute__((noinline)) bool slice_tunnel_step(bool stretching) {
   slice_tunnel_resume_beat = -1;
   slice_tunnel_switch_slice = -1;
   slice_tunnel_hold = false;
+  if (slice_tunnel_timed) {
+    // between the steps, by lib/groove.h (0.34.0): this step changes nothing
+    slice_tunnel_hold = true;
+    return true;
+  }
   if (slice_tunnel_state == SLICE_TUNNEL_ARMED) {
     const uint8_t answer = slice_tunnel_answer;
     slice_tunnel_answer = 0;
@@ -236,7 +241,7 @@ static bool slice_tunnel_step(bool stretching) {
 // The step that rejoins the loop after a one-shot (0.26.0), just before its
 // phase is published: the loop's slice for this step (its Amen loop step,
 // if the Amen knob is on) and the step itself for the audio core.
-static void slice_tunnel_land(void) {
+static __attribute__((noinline)) void slice_tunnel_land(void) {
   if (!slice_tunnel_returning) return;
   slice_tunnel_returning = false;
   SampleInfo *o =
@@ -262,7 +267,7 @@ static int64_t fx_clock_pos = -1;
 static int32_t fx_clock_pulse_seen = INT32_MIN;
 static int32_t fx_clock_offset = 0;
 
-static bool fx_clock_advance(void) {
+static __attribute__((noinline)) bool fx_clock_advance(void) {
   if (!clock_in_do) {
     fx_clock_pulse_seen = INT32_MIN;
     if (fx_clock_pos == bpm_timer_counter) return false;
@@ -287,7 +292,7 @@ static bool fx_clock_advance(void) {
 // there is one). It is switched off a little (~25 ms) before that slice
 // boundary, so the audio has left stretching when the timer publishes the
 // boundary's slice and playback rejoins the pattern on time.
-static void break_stretch_tick(SampleInfo *si, bool variable_splicing) {
+static __attribute__((noinline)) void break_stretch_tick(SampleInfo *si, bool variable_splicing) {
   if (break_stretch_slices == 0 || fx_clock_pos < 0) return;
   int64_t slice = variable_splicing ? variable_splice_ticks(si)
                                     : (int64_t)si->splice_trigger;
@@ -619,6 +624,11 @@ bool __not_in_flash_func(timer_step)() {
     }
   }
 #ifdef INCLUDE_ECTOCORE
+  // (how early a stutter's repeats are published; the same for all of them)
+  static int32_t retrig_ahead = 0;
+  if (retrig_beat_num <= 0 && planned_retrig_beat_num <= 0) {
+    retrig_ahead = seek_ahead_ticks();
+  }
   if (RetrigExtreme_tick()) {
     // an extreme retrigger burst (lib/retrig_extreme.h) owns this tick
   } else if (BreakRhythm_tick()) {
@@ -626,7 +636,13 @@ bool __not_in_flash_func(timer_step)() {
   } else
 #endif
   if (retrig_beat_num > 0) {
+#ifdef INCLUDE_ECTOCORE
+    // 0.34.0: each repeat is published the read-ahead early and begins right
+    // at its hit, so it is whole and on time
+    if ((bpm_timer_counter + retrig_ahead) % retrig_timer_reset == 0) {
+#else
     if (bpm_timer_counter % retrig_timer_reset == 0) {
+#endif
       if (retrig_ready) {
         if (retrig_first) {
           // generate random value between 0 and 1
@@ -709,6 +725,9 @@ bool __not_in_flash_func(timer_step)() {
           }
         }
         if (fil_is_open && debounce_quantize == 0) {
+#ifdef INCLUDE_ECTOCORE
+          phase_whole_ask = true;
+#endif
           do_update_phase_from_beat_current();
           // mem_use = true;
         }
@@ -719,7 +738,11 @@ bool __not_in_flash_func(timer_step)() {
 
   // Planned retrig - controllable stutter effect
   if (planned_retrig_beat_num > 0) {
+#ifdef INCLUDE_ECTOCORE
+    if ((bpm_timer_counter + retrig_ahead) % planned_retrig_timer_reset == 0) {
+#else
     if (bpm_timer_counter % planned_retrig_timer_reset == 0) {
+#endif
       if (planned_retrig_ready) {
         planned_retrig_beat_num--;
 
@@ -785,6 +808,9 @@ bool __not_in_flash_func(timer_step)() {
 
         // Restart slice playback
         if (fil_is_open && debounce_quantize == 0 && retrig_beat_num == 0) {
+#ifdef INCLUDE_ECTOCORE
+          phase_whole_ask = true;
+#endif
           do_update_phase_from_beat_current();
         }
         planned_retrig_first = false;

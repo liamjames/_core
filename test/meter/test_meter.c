@@ -57,7 +57,10 @@ static bool metadata_ready(int b) { return b == 0; }
 static bool realtime_stretch_is_active(void) { return false; }
 static uint16_t ecto_loop_steps(SampleInfo *si) { return si->slice_num; }
 static uint16_t slice_at_step(int32_t s) { return (uint16_t)(s % 16); }
-static void phase_publish_at(uint16_t s, int32_t p) { (void)s, (void)p; }
+enum { PHASE_AHEAD, PHASE_WHOLE };
+static bool seek_late;
+static int32_t seek_ahead_ticks(void) { return 0; }
+static void phase_publish_at(uint16_t s, int32_t p, uint8_t how) { (void)s, (void)p, (void)how; }
 #include "break_rhythm.h"
 
 #define CHECK(c, ...) \

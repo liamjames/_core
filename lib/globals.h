@@ -156,6 +156,12 @@ int16_t slice_tunnel_resume_beat = -1;
 // fork 0.8.1: the original sample's slice to land on when the tunnel
 // returns (-1: map the jump proportionally); see slice_switch_phase
 volatile int16_t slice_tunnel_switch_slice = -1;
+// 0.34.0: where the switch lands in the new file, in its own bytes, for a jump
+// made ahead of its step (lib/groove.h; PHASE_NONE: none)
+#define PHASE_NONE INT32_MIN
+volatile int32_t slice_switch_at = PHASE_NONE;
+bool slice_tunnel_timed = false;  // lib/groove.h starts and ends this tunnel
+int16_t slice_tunnel_pick_oneshot(uint8_t bank, uint8_t cur);  // main.c
 // 0.26.0: one-shots in the tunnel (owner decision, 21 December 2026). When
 // the bank holds samples marked one-shot, the tunnel plays the start of one
 // for 1-2 slices of the loop, timed on the loop's grid, then rejoins.
@@ -380,6 +386,33 @@ bool playback_stopped = true;
 bool playback_restarted = false;
 volatile bool audio_callback_in_mute = false;
 float latency_factor = 5.6f;
+#ifdef INCLUDE_ECTOCORE
+// The audio core reads the file latency_factor / 2 blocks (28 ms) ahead of the
+// play position, always. A jump made on the moment therefore lands that far
+// into its hit (0.33.2, BS-31). 0.34.0, two ways round it:
+//   - a jump known in time is published that much early, so that the file is
+//     read on from there (PHASE_AHEAD: lib/groove.h, lib/break_rhythm.h);
+//   - or the sound begins right at `phase_new` (PHASE_WHOLE). Stutters do, and
+//     are published `seek_ahead_ticks()` early instead;
+//   - a jump known only on its step (PHASE_ON_STEP: the older AMEN and BREAK, CV
+//     into AMEN, a slice button) begins right at its hit as well. It and the
+//     steps after it then sound 28 ms after the clock, but whole, until a jump
+//     made ahead catches up (`seek_late`, kept by the audio core), or 16 steps
+//     in a row go straight on (PHASE_STRAIGHT: the slice after the last one).
+// (PHASE_KEEP: the audio core's own, such as the end of a loop.)
+enum {
+  PHASE_AHEAD = 0,
+  PHASE_WHOLE = 1,
+  PHASE_ON_STEP = 2,
+  PHASE_KEEP = 3,
+  PHASE_STRAIGHT = 4
+};
+int16_t phase_slice_last = -1;  // the timer: the slice of the last step
+uint8_t phase_straight = 0;     // and how many steps went straight on
+volatile uint8_t phase_how = PHASE_KEEP;
+volatile bool seek_late = false;
+bool phase_whole_ask = false;  // the timer: PHASE_WHOLE for the next jump
+#endif
 bool do_calibration_mode = false;
 bool mode_amiga = false;
 bool mode_toggle_momentary = false;
@@ -753,7 +786,23 @@ static uint16_t ecto_loop_steps(SampleInfo *si) {
 }
 #endif
 
+#ifdef INCLUDE_ECTOCORE
+// The read-ahead at this tempo, in ticks (192 a beat): how much early a jump
+// has to be published. None while the steps sound late anyway.
+__attribute__((noinline)) int32_t seek_ahead_ticks(void) {
+  return latency_factor > 0 && !seek_late
+             ? (int32_t)(latency_factor * (0.5f * SAMPLES_PER_BUFFER * 192 /
+                                           (60 * 44100)) *
+                             sf->bpm_tempo + 0.5f)
+             : 0;
+}
+#endif
+
 bool do_update_phase_from_beat_current() {
+#ifdef INCLUDE_ECTOCORE
+  const bool whole = phase_whole_ask;
+  phase_whole_ask = false;
+#endif
   if (!metadata_ready(sel_bank_cur) || !audio_media_timer_allowed()) return false;
   // printf("[do_update_phase_from_beat_current] beat_current: %d\n",
   //        beat_current);
@@ -835,6 +884,17 @@ bool do_update_phase_from_beat_current() {
 #ifdef INCLUDE_ECTOCORE
   // before phase_change, so the audio side sees both together
   TripletRepeat_published(tripletrepeat);
+  {
+    const uint16_t n =
+        banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->slice_num;
+    const bool on = phase_slice_last >= 0 &&
+                    slice == (phase_slice_last + (phase_forward ? 1 : n - 1)) % n;
+    phase_straight = !on || whole ? 0 : phase_straight < 16 ? phase_straight + 1 : 16;
+    phase_slice_last = slice;
+    phase_how = whole                                   ? PHASE_WHOLE
+                : on && (!seek_late || phase_straight > 15) ? PHASE_STRAIGHT
+                                                        : PHASE_ON_STEP;
+  }
 #endif
 #ifdef FORK_JUMP_REPORT
   jump_asked = time_us_32();
@@ -894,7 +954,7 @@ uint8_t slice_type_at_step(int32_t step) {
 // Publish a jump to `phase` (PCM bytes) inside slice `slice`, as
 // do_update_phase_from_beat_current publishes a slice start. For the BREAK
 // rhythmic edits (lib/break_rhythm.h), which jump inside slices. Timer.
-void phase_publish_at(uint16_t slice, int32_t phase) {
+void phase_publish_at(uint16_t slice, int32_t phase, uint8_t how) {
   if (!metadata_ready(sel_bank_cur) || !audio_media_timer_allowed()) return;
   SampleInfo *si = banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO];
   if (si == NULL || si->slice_num == 0) return;
@@ -912,6 +972,8 @@ void phase_publish_at(uint16_t slice, int32_t phase) {
 #ifdef FORK_JUMP_REPORT
   jump_asked = time_us_32();
 #endif
+  phase_how = how;
+  phase_slice_last = -1;
   phase_change = true;
   Gate_reset(audio_gate);
 }

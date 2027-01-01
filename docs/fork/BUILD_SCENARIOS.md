@@ -53,6 +53,7 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 | H8 | A loop of half-bar slices at 200 BPM and again at 140, BREAK off: turn AMEN to 12, 2 o'clock and right. Then the same with a bank of clean 1/8 slices, in 4/4 and 7/8. From 0.33.0 also with BREAK at 2 o'clock. Outside the rolls every hit is whole: none doubled, clipped or chopped. | BS-28 |
 | H9 | BREAK at 12 o'clock, then 2. Turn the BREAK attenuverter through runes that have few effects on: each is heard within a few 4-bar phrases. | BS-30 |
 | H10 | A bank of clean 1/8 slices at 140 BPM, AMEN at 12 o'clock, BREAK off, then BREAK at 12: every kick and snare has its attack where the slices jump, and no scrap of another hit comes just before. With the `_jmp` build in a serial terminal: key `n`, then the `[sum]` lines count no jumps inside a hit. | BS-31 |
+| H11 | The same bank at 140 BPM, AMEN at 12 o'clock. Turn the stutter chance up (TAP + BREAK attenuverter): each repeat has its attack, then turn it down. Turn BREAK to a rune with only the slice tunnel (8): the other loop comes in and goes out on a whole hit. Stop and start the clock five times: the first kick is whole. | BS-32 |
 
 ## Scenarios
 
@@ -427,13 +428,35 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
   0.28.0, and nobody held it against the attacks.
 - **Fix:** 0.33.2 publishes a jump earlier by the read-ahead (`groove_lead` in
   `lib/groove.h`), also just after a clock pulse. Hits stay where they were in time.
-- **Still open:** jumps made outside the phrase player lose up to 28 ms as before: the
-  TAP stutter, the slice tunnel, sample changes on a step, and the old AMEN and BREAK,
-  which play loops the phrase player cannot read.
+- **Left open there:** jumps made outside the phrase player (BS-32).
 - **Lesson:** a model of playback has to begin at the file position the audio core
   seeks to, not at the one that was asked for.
 - **Checks:** src, the lead has the read-ahead in it; host, `test/groove` with the
   file read 28 ms ahead: every kick and snare is struck, once, on time; hw H10.
+
+### BS-32 0.33.2 and earlier: other jumps cut their hits, and the sound skipped
+
+- **Found:** in simulation, 1 January 2027, before 0.33.2 was sent: the module's own
+  firmware on the desktop (`test/module`), on the owner's 128 loops.
+- **Cause:** as BS-31, the audio core reads 28 ms ahead, and these jumps were asked for
+  on the moment: the slice tunnel both ways (27 ms lost), each repeat of a stutter, an
+  extreme retrigger or a rhythmic edit (up to 28 ms), a sample asked for over MIDI, and
+  every step of the old AMEN and BREAK. After Start the pattern joined on the next 1/16
+  and cut the first kick after 50 to 70 ms. And the read-ahead was worked out in every
+  block from the speed, so each change of tempo or pitch moved the read position by 0.2
+  to 4 ms with no crossfade.
+- **Fix:** 0.34.0. Jumps known in time are published early (`lib/groove.h`,
+  `seek_ahead_ticks()`); repeats, and jumps known only on their step, begin right at the
+  hit (`phase_how` in `lib/globals.h`); the read-ahead is set at a jump and kept
+  (`seek_ahead` in `lib/audio_callback.h`).
+- **On the way:** the new tunnel came back to the loop's own slice, not the pattern,
+  when the next bar was not planned yet or began with a BREAK note; in 7/8 on long
+  slices it could start inside a slice. `test/groove` found these and checks them.
+- **Lesson:** fix a timing fault in every path that makes a jump, and prove it on the
+  firmware itself, not on a model of the part that was changed.
+- **Checks:** src, the read-ahead is kept between jumps and repeats are published early;
+  host, `test/module`: 11 ways to jump, fewer than 1 in 100 later than 3 ms into a hit
+  and no skip; hw H10 and H11.
 
 ## Proof
 
@@ -468,6 +491,7 @@ and passes on 0.26.0 (`570388c`):
 | BS-28, 0.33.0's check | 0.33.0 with the early marks, the grace notes or the tied slices ignored | host fails, each |
 | BS-30 | 0.33.0 `76f39f5` | host fails (its model has no `--runes`; counted by hand 0.3, 0 and 0 % of bars) |
 | BS-31 | 0.33.1 `9cb7acd` | src and host fail |
+| BS-32 | 0.33.2 `cbea6e5`, 0.33.1 `9cb7acd` | src and host fail |
 | BS-29 | 0.32.0 `e0d31d0` | src fails; host fails with 0.33.0's test on 0.32.0's code |
 
 BS-11 and BS-13 are process checks (a fresh build, the PR checks into

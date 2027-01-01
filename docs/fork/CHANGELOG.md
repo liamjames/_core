@@ -5,6 +5,28 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.34.0
+
+On the same test branch, and in place of 0.33.2, which was not sent to the owner. The
+module's own firmware now runs on the desktop (`test/module`), and it found the other
+places where a jump cut its hit (BS-32).
+
+- **The slice tunnel (BREAK 8) goes to the other loop and comes back early enough:**
+  it lost 28 ms of the hit each way. The bar it comes back to is planned while it is
+  away. It starts only where a slice begins.
+- **Stutters, extreme retriggers and rhythmic edits** strike each repeat whole and in
+  time; they lost up to 28 ms of each.
+- **A sample of the same bank asked for over MIDI** starts whole on beat 1.
+- **Jumps that are only known on their step** (the old AMEN and BREAK on loops the
+  phrase player cannot read, CV into AMEN) begin right at the hit. They then sound
+  28 ms after the clock, until a jump made ahead of time or 16 steps straight on.
+- **No skips when the speed changes:** the read-ahead was worked out again in every
+  block, so each change of the clock's tempo or of a pitch moved the sound by 0.2 to
+  4 ms with a click. It is now set at a jump and kept.
+- **Start:** the 28 ms are made up 40 ms after the first hit, not 10 ms into it, and
+  the pattern joins on a 1/8, so the first kick is not cut short.
+- The SAMPLE knob still switches at once, in the middle of a slice, as before.
+
 ## 0.33.2
 
 On the same test branch. The owner heard clipped slices with 0.33.1 wherever a slice

@@ -35,4 +35,8 @@ this folder, for example `python tg.py`.
 | `tunnel.py` | The slice tunnel with one-shots (0.26.0): the one-shot's window on the loop's grid, the rejoin slice on both clocks, both directions and with the Amen loop, short one-shots, the barline clip |
 | `xfade.py` | The playback crossfade on slice jumps and the beat repeat fades, against each hit's attack |
 
+For the whole firmware rather than a model of one part, use `test/module/run.py`: it
+compiles the renderer, the timer and the control loop for the desktop and logs every
+read of the sample file.
+
 Keep a model in step with its C header when either changes.

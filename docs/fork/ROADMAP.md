@@ -505,6 +505,9 @@ start odds on the downbeat, and effects end at the barline.
       rhythmic edits work on the bar's own pattern; no swing.
 - [x] 0.33.2: jumps timed for the 28 ms the file is read ahead (BS-31), and the
       `_jmp` debug build to check it.
+- [x] 0.34.0: the module's own firmware on the desktop (`test/module`), and the other
+      places where hits were cut: the slice tunnel, stutters, MIDI samples, Start, jumps
+      on the step, and skips at each change of tempo (BS-32).
 - [ ] The `_jmp` build on the module: key `o` and `n`, read the `[sum]` lines (H10).
 - [ ] On the module, both knobs at 12 o'clock for two minutes, then BREAK at 10, 2
       and right, then AMEN at 9, 2 and right; 4/4 at 170 and 200 BPM, then 7/8.

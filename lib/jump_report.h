@@ -11,7 +11,7 @@
 //
 // Times are as heard (the tempo is taken out). Keys in the terminal:
 //   o  jumps are timed as in 0.33.1 (this is how it starts)
-//   n  jumps are timed as in 0.33.2, for the 28 ms the file is read ahead
+//   n  jumps are timed as in 0.34.0, for the 28 ms the file is read ahead
 //   j  a line for each jump, on or off; the sums go on
 //
 // Times of BREAK's own short notes are left out. RAM: about 1 KB, and nothing in the default build, where it compiles to nothing.
@@ -95,7 +95,7 @@ static uint32_t jump_n, jump_late_n, jump_late_sum, jump_late_max, jump_ran_n;
 static void jump_report_sum(void) {
   printf("[sum] %s: %lu jumps, %lu inside a hit (mean %lu.%lu, most %lu.%lu ms), %lu ran into the next hit; "
          "slowest block %lu%%, %lu too slow, %lu not ready, %lu not shown\n",
-         jump_report_old ? "OLD (as 0.33.1)" : "NEW (0.33.2)", (unsigned long)jump_n, (unsigned long)jump_late_n,
+         jump_report_old ? "OLD (as 0.33.1)" : "NEW (0.34.0)", (unsigned long)jump_n, (unsigned long)jump_late_n,
          (unsigned long)(jump_late_n ? jump_late_sum / jump_late_n / 10 : 0),
          (unsigned long)(jump_late_n ? jump_late_sum / jump_late_n % 10 : 0), (unsigned long)(jump_late_max / 10),
          (unsigned long)(jump_late_max % 10), (unsigned long)jump_ran_n,
@@ -159,7 +159,7 @@ static void jump_report_key(int c) {
   } else if (c == 'o' || c == 'n') {
     jump_report_sum();
     jump_report_old = c == 'o';
-    printf("[sum] ---- now %s ----\n", jump_report_old ? "OLD (as 0.33.1)" : "NEW (0.33.2)");
+    printf("[sum] ---- now %s ----\n", jump_report_old ? "OLD (as 0.33.1)" : "NEW (0.34.0)");
   }
 }
 

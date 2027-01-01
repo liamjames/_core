@@ -34,6 +34,7 @@ static uint16_t slice_tunnel_original_slices;
 static volatile int16_t slice_tunnel_switch_slice = -1, slice_tunnel_return_beat = -1;
 static bool slice_tunnel_oneshot, slice_tunnel_hold, slice_tunnel_returning;
 static uint8_t slice_tunnel_left, slice_tunnel_answer;
+static bool slice_tunnel_timed;  // lib/groove.h has this one (0.34.0)
 static bool groove_on;  // AMEN and BREAK by the phrase (0.31.0)
 static uint32_t rng_state = 1;
 static int32_t random_integer_in_range(int32_t lo, int32_t hi) {

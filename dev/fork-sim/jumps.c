@@ -64,7 +64,7 @@ int main(int argc, char **argv) {
       if (t % 96 == 0) {
         int b = t / 96 % si->slice_num; AmenTuring_meter(si->splice_trigger, true); AmenTuring_step(b, si->slice_num, si->slice_type);
         int s = AmenTuring_slice(b, si->slice_num, si->slice_type);
-        phase_publish_at((uint16_t)s, si->slice_start[s]);
+        phase_publish_at((uint16_t)s, si->slice_start[s], PHASE_AHEAD);
       }
       now_f += tick_frames; run_audio();
     }

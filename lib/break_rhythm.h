@@ -249,8 +249,9 @@ bool BreakRhythm_begin(void) {
   // pre-roll: 1.25 audio blocks, plus a tick (as RetrigExtreme_start)
   int64_t block_q8 = (int64_t)sf->bpm_tempo * 192 * 256 * SAMPLES_PER_BUFFER /
                      (60 * 44100);
-  r->lead = (int32_t)((block_q8 * 5 / 4 + 255) >> 8) + 1;
-  if (r->lead > st / 4) r->lead = st / 4;
+  // (and the read-ahead, 0.34.0: without it a jump begins that far into its hit)
+  r->lead = (int32_t)((block_q8 * 5 / 4 + 255) >> 8) + 1 + seek_ahead_ticks();
+  if (r->lead > st / 2) r->lead = st / 2;
   break_rhythm_nseg = 0;
   return true;
 }
@@ -353,7 +354,7 @@ static void break_rhythm_publish(const BreakRhythmEvent *e, bool lead) {
   ph -= ph % bpf;
   retrig_pitch = e->pitch;
   retrig_vol = e->vol / 100.0f;
-  phase_publish_at(slice, ph);
+  phase_publish_at(slice, ph, seek_late ? PHASE_WHOLE : PHASE_AHEAD);
 }
 
 // Timer, right after the sequencer publishes a step: start an armed edit.

@@ -43,6 +43,7 @@ HOST_SUITES = ["audio_source", "bank_metadata", "dsp_loops", "fatfs_seek", "groo
                "set_index", "slice_mute", "slice_tunnel", "slices", "start_tempo", "startup_playback",
                "trigger_out"]
 HOST_SKIP = {  # upstream tooling, not firmware
+    "module": "run by BS-32",
     "rack": "VCV Rack plugin (build-rack.yml)",
     "release": "release scripts",
     "sdk_upgrade": "pico-sdk upgrade check (build.yml)",
@@ -897,6 +898,32 @@ def _(root, a):
 
 
 listed("BS-31", "hw", "H10: AMEN at 12 o'clock at 140 BPM: attacks are whole where slices jump (the _jmp build prints and compares them)")
+
+
+# BS-32 -----------------------------------------------------------------
+@check("BS-32", "src", "the read-ahead is kept between jumps, and repeats are published early")
+def _(root, a):
+    audio = strip_comments(active(root, "lib/audio_callback.h"))
+    need("negative_latency = head ? seek_ahead_old : seek_ahead;" in audio,
+         "the read-ahead follows the speed in every block: the sound skips when the tempo changes")
+    need("bpm_timer_counter + retrig_ahead" in strip_comments(active(root, "main.c")) and
+         "seek_ahead_ticks()" in strip_comments(active(root, "lib/retrig_extreme.h")) and
+         "seek_ahead_ticks()" in strip_comments(active(root, "lib/break_rhythm.h")),
+         "repeats are published on the moment: each loses up to 28 ms of its hit")
+
+
+@check("BS-32", "host", "test/module: the firmware itself reads every hit whole at a jump")
+def _(root, a):
+    if not (root / "lib/groove.h").exists():
+        return
+    if a.quick:
+        raise Skip("--quick")
+    # this checkout's test on that one's firmware
+    r = run([sys.executable, str(ROOT / "test/module/run.py"), "--root", str(root)], timeout=300)
+    need(r.returncode == 0, "hits are cut at jumps\n" + (r.stdout + r.stderr)[-900:])
+
+
+listed("BS-32", "hw", "H11: stutters, the slice tunnel and Start: whole hits")
 
 
 # ------------------------------------------------------------- catalogue

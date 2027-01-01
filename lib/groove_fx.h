@@ -71,7 +71,9 @@ static bool groove_service(int32_t depth) {
   for (uint8_t i = 0; i < 16; i++)
     if (grimoire_rune_effect[grimoire_rune][i]) slots |= 1u << i;
   bool here = groove_same_sample();
-  if (here) Groove_plan_ahead(t, depth, slots);
+  // (also while another loop answers: the bar it comes back to has to be there)
+  if (here || (groove_on && groove.mapped && groove_away()))
+    Groove_plan_ahead(t, depth, slots);
   if (!groove_on) {
     // the old BREAK's effects end, and the pattern is joined on the next 1/16
     break_fx_clear_queued_effects();
@@ -81,6 +83,7 @@ static bool groove_service(int32_t depth) {
     int32_t s = (int32_t)(((int64_t)(beat_current > 0 ? beat_current : 0) * st -
                            t / st * st) % loop);
     groove.shift = s < 0 ? s + loop : s;
+    groove.shift_at = t;
     groove.done = t;
     groove.dirty = true;
     groove.last_t = -1;
@@ -97,15 +100,12 @@ static bool groove_service(int32_t depth) {
     const GrooveFx *f = &pl->fx[i];
     if (f->slot == 255) continue;
     if (f->slot == 8) {
-      // armed in the half slice before it starts, if a step starts there;
-      // the pattern plays on up to that step
-      int32_t st = groove_map.st;
-      int32_t step = clock_in_do && st < 96 ? 96 : st;
-      int32_t at = t - in + f->from;
-      if (free && in < f->from && in >= f->from - step / 2 && at % step == 0 &&
-          (f->to - f->from) % step == 0) {
-        slice_tunnel_answer = (uint8_t)((f->to - f->from) / step);
-        slice_tunnel_state = SLICE_TUNNEL_ARMED;
+      // asked for in the 1/4 before it starts; Groove_tick goes and comes back
+      // (0.34.0: early enough for a whole first hit)
+      if (free && groove.visit_to < 0 && in < f->from - groove_lead() &&
+          in >= f->from - 192) {
+        groove.visit_from = t - in + f->from;
+        groove.visit_to = t - in + f->to;
       }
       continue;
     }

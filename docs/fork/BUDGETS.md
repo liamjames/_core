@@ -78,6 +78,14 @@ reroll writes its first phrase at once from 4 versions, about 12 ms (20 in 16/4)
 planning a bar 0.3 to 2.5 ms, about once a bar. Nothing added to the timer or to
 core 1.
 
+**0.34.0** (1 January 2027, test branch), whole hits at every jump (BS-32): heap
+159,924 B, 44 B less than 0.33.2. The jump code runs at jumps only and is in flash
+(`seek_ahead_set`, `slice_switch_phase`); the audio callback in RAM still grew by 372 B.
+To pay for it the slice tunnel's step, the stretch and trigger steps and the effect clock
+moved out of `timer_step` into flash (-408 B), where the rest of the timer's work already
+is. Timer interrupt on core 0's stack: about 90 B deeper (`groove_visit`,
+`groove_switch`), some 0.5 KB in all. The startup estimate (BS-02) is as for 0.33.0.
+
 ## Summary
 
 | Budget | Total | Used | Left | Limit to watch |
