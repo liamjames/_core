@@ -43,14 +43,14 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 
 | Step | What to do | Scenarios |
 |---|---|---|
-| H1 | Power on with the usual card. The version plays on the ring (2 s a number, twice), the ring is not stuck on red, bank 1 sample 1 plays. Turn SAMPLE: it switches at once. | BS-01, BS-02, BS-22 |
+| H1 | Power on with the usual card. The version plays on the ring (2 s a number, twice), the ring is not stuck on red, bank 1 sample 1 plays. Turn SAMPLE: it switches at once. After 40 minutes on, change the sample, stop, then power off and on: that sample comes back. | BS-01, BS-02, BS-22, BS-29 |
 | H2 | With the full ReeseGen card (16 banks, 31 markers a lane), change to a bank from 9 to 16 (BANK, or CC 90). It plays. | BS-02 |
 | H3 | Start and stop the Performer 20 times, some quick pairs. Stop with TAP+MULT 5 times while playing. No hang, no freeze. | BS-03, BS-06 |
 | H4 | Power on with the Performer connected and running: sound. Pull the MIDI cable: it stops, one tap of TAP plays on. Wiggle the plug while playing: no racing slices. | BS-08, BS-09 |
 | H5 | Send CC 18 (Amen) and CC 85 = 5 from the Performer: both act. | BS-07 |
 | H6 | Trig out into a drum or envelope, MODE on kick. With AMEN and BREAK fully left every kick triggers; then turn AMEN up, then BREAK: the triggers stay with the kicks you hear, also in repeats: none while a repeat has no kick in it. | BS-23, BS-24 |
 | H7 | WITCHLETS 0.9 RC2 with `timesig_cc`, `timesig_note_cc`, `timesig_group_cc` and `bar_cc` in `CONFIG.INI`, into the MIDI jack. Play 7/8 (2+2+3), BREAK and then AMEN at 2 o'clock, against its kick or metronome: beat 1 stays on beat 1, also after five minutes (any drift is a fail: owner, 1 January 2027). Change to 4/4 and back while playing: the loop starts over on the new beat 1. In 4/4 it sounds as before. | BS-25, BS-26, BS-27 |
-| H8 | A loop of half-bar slices at 200 BPM and again at 140, BREAK off: turn AMEN to 12, 2 o'clock and right. Then the same with a bank of clean 1/8 slices, in 4/4 and 7/8. Every hit is whole: none doubled, clipped or chopped. | BS-28 |
+| H8 | A loop of half-bar slices at 200 BPM and again at 140, BREAK off: turn AMEN to 12, 2 o'clock and right. Then the same with a bank of clean 1/8 slices, in 4/4 and 7/8. From 0.33.0 also with BREAK at 2 o'clock. Outside the rolls every hit is whole: none doubled, clipped or chopped. | BS-28 |
 
 ## Scenarios
 
@@ -360,13 +360,34 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
   bars.
 - **Also** (0.32.0): a slice whose tag has 4 added is tied to the one before,
   and AMEN never cuts there.
-- **Lesson:** never cut a loop finer than it was sliced. Finer pieces need
-  finer slices on the card, and a slice is only clean when nothing starts just
-  before its line.
+- **Changed in 0.33.0:** the composer cuts on single hits, as the owner's Long
+  Break does, so a cut may be inside a slice. What must not come back is what the
+  owner heard, so the check follows the sound: every attack of a made-up loop, some
+  early, some late, some with a grace note, through every jump. None may be cut off
+  within 18 ms, and no two of different pieces may be closer than 45 ms. Rolls are
+  left out. It sees only marked attacks: one without a mark can still double.
+- **Lesson:** never cut a loop where nobody has said it is clean: at a slice
+  line with nothing just before it, or at a marked hit.
 - **Checks:** src, AMEN jumps to the start of a slice it picked; host,
-  `test/build_scenarios/amen_whole_slices.c`, for a build that plans AMEN
-  itself; host, `test/groove`, no cut at a tied slice; host, `test/slices`, no strike is left just before a cut the tool
+  `test/build_scenarios/amen_whole_slices.c`, for 0.31.0 to 0.32.0, and
+  `test/build_scenarios/amen_hits.c` from 0.33.0, which also looks for cuts at a
+  tied slice; host, `test/slices`, no strike is left just before a cut the tool
   makes; hw H8.
+
+### BS-29 0.25.2 to 0.32.0: bank and sample not saved from 36 minutes after power-on
+
+- **Found:** `test/set_index` failed on 1 January 2027 on a PC that had been on
+  for 46 minutes. Nobody had noticed it on the module.
+- **Cause:** after a failed try the stop save waits 100 ms. The time to wait for
+  starts at 0, and a 32-bit microsecond timer compared with 0 looks like "not yet"
+  between 2^31 and 2^32 us, 36 to 72 minutes after power-on. In that time, and in
+  every second stretch of 36 minutes after it, stopping saved nothing, so the next
+  power-on came back with an older bank and sample.
+- **Fix:** 0.33.0 only waits when a try has failed.
+- **Lesson:** a wait needs a flag that it is on. 0 is not "no time". Tests that read
+  the PC's clock must set their own start, or they pass and fail by its uptime.
+- **Checks:** src, the wait is only looked at after a failed try; host,
+  `test/set_index` at power-on, 40 minutes later and as the timer wraps; hw H1.
 
 ## Proof
 
@@ -398,6 +419,8 @@ and passes on 0.26.0 (`570388c`):
 | BS-26 | 0.28.1 `9626883` | src fails |
 | BS-27 | 0.29.0 `e535799` | src fails |
 | BS-28 | 0.31.0 `89e9966`, 0.31.2 `c265ae1` | host fails |
+| BS-28, 0.33.0's check | 0.33.0 with the early marks, the grace notes or the tied slices ignored | host fails, each |
+| BS-29 | 0.32.0 `e0d31d0` | src fails; host fails with 0.33.0's test on 0.32.0's code |
 
 BS-11 and BS-13 are process checks (a fresh build, the PR checks into
 `main`); the CI run itself is their test.

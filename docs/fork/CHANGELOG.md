@@ -5,6 +5,48 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.33.0
+
+On a test branch of its own, `test-long-break-compose`, from `test-amen-phrases`
+(owner, 1 January 2027: "Long Break has a highly musical approach to edits",
+"as hits in their own right with pitch and length that are used to assemble
+phrases"; "BREAK and AMEN should be used to influence the composition, but not
+necessarily in the same way as they are currently used"). It changes what both
+knobs do. 0.30.0 stays the current firmware until the owner is sure.
+
+- **Both knobs now steer one composer** (`lib/groove_compose.h`), which works as
+  the owner's Long Break does, in integers. It writes with single hits: an idea of
+  5 to 12 1/16s is laid over the loop's own bar, and every note gets a kick, snare
+  or ghost note of the loop that suits its length and place. Ideas come back with
+  one change at a time, are answered with the drums changed round, or run across
+  the beat. Each phrase of four bars is the best of 12 versions.
+- **AMEN is invention:** how far the drumming goes from the loop. In the model, on
+  a clean Amen: at 9 o'clock an idea takes the second half of some bars, at 12
+  o'clock about two bars in three hold one, fully right about one bar in six is
+  still the loop's own (one in ten with BREAK right too).
+- **BREAK is energy:** how dense and off the beat the bars are, how long the fills
+  are and how often there is one, and how often a phrase is said in rolls, toms,
+  reverses and held notes. Bars with effects: about 1 in 10 at 10 o'clock, 1 in 5
+  at 12, a little over 1 in 4 at 2, half fully right.
+- **Five kinds of fill** close the phrases: a drive, a figure three times, a
+  descent, an open bar with a pick-up, a stop. Each leads into the one.
+- **Effects are phrases too:** a line of moves, each a note with a length, a
+  speed and a pitch, said once in eight bars or so and answered with its pitches
+  turned round. Pitched rolls in full and 1/64s still wait for 2 o'clock, one
+  pitched roll a bar; no repeat follows another; kicks and snares keep their place.
+- **Chapters are 64 bars,** with a rise and fall of energy and two themes that
+  take turns and meet at the height. The second theme opens the next chapter, or an
+  old one returns. The Amen attenuverter: 12 o'clock 64 bars, from about 2 o'clock
+  32, then 16, fully right 8; fully left the same chapter again.
+- **Cuts land on marked hits, wherever they are** (BS-28 has a new check). A grace
+  note marked with the "other" hits is cut before, not through. Tied slices are
+  still never cut into.
+- **A hit played higher runs faster,** so it is now taken from where the loop
+  leaves room: the loop's next hit came in up to 15 ms before its own beat.
+- **Fix, older than this branch (0.25.2 to 0.32.0, BS-29):** between 36 and 72
+  minutes after power-on, and every other 36 minutes after that, stopping did not
+  save the bank and sample.
+
 ## 0.32.0
 
 On its own test branch, `test-amen-phrases` (owner, 1 January 2027: "assemble

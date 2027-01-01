@@ -793,11 +793,21 @@ def _(root, a):
          "AMEN no longer jumps to the start of a slice it picks")
 
 
-@check("BS-28", "host", "a planned AMEN cuts only where the slices do")
+@check("BS-28", "host", "a planned AMEN cuts only on hits: none doubled, none clipped (before 0.33.0: only where the slices do)")
 def _(root, a):
     plan = root / "lib/groove_plan.h"
     if not plan.exists():
         return  # no planner: AMEN has nothing but slices to pick (src)
+    if (root / "lib/groove_compose.h").exists():
+        if a.quick:
+            raise Skip("--quick")
+        d = Path(tempfile.mkdtemp(prefix="bs-28-"))
+        r = run([host_cc(), "-std=gnu11", "-O2", f"-I{root / 'lib'}",
+                 str(HERE / "amen_hits.c"), "-o", str(d / "t"), "-lm"])
+        need(r.returncode == 0, "amen_hits.c does not build:\n" + r.stderr[-800:])
+        r = run([str(d / "t")])
+        need(r.returncode == 0, "hits doubled or clipped\n" + r.stdout[-400:])
+        return
     if a.quick:
         raise Skip("--quick")
     d = Path(tempfile.mkdtemp(prefix="bs-28-"))
@@ -819,6 +829,28 @@ def _(root, a):
 
 
 listed("BS-28", "hw", "H8: AMEN at 12, 2 o'clock and right at 200 BPM, half-bar slices and clean 1/8 ones, 4/4 and 7/8: no doubled, clipped or chopped hits")
+
+
+# BS-29 -----------------------------------------------------------------
+@check("BS-29", "src", "the stop save waits only after a failed try")
+def _(root, a):
+    if not (root / "lib/fork_set_swap.h").exists():
+        return
+    body = func_body(active(root, "lib/fork_set_swap.h"), "fork_state_save_service")
+    need(re.search(r"fork_state_save_tries > 0 &&\s*\(int32_t\)\(time_us_32\(\) - fork_state_save_retry_us\) < 0", body),
+         "36 minutes after power-on a stop no longer saves the bank and sample")
+
+
+@check("BS-29", "host", "test/set_index at power-on, 40 minutes later and as the timer wraps")
+def _(root, a):
+    if a.quick:
+        raise Skip("--quick")
+    need("TIME_AT" in (root / "test/set_index/run.py").read_text(),
+         "test/set_index runs only at the PC's own uptime")
+    host_suite(root, "set_index")
+
+
+listed("BS-29", "hw", "H1: after 40 minutes on, change the sample, stop, power off and on: it comes back")
 
 
 # ------------------------------------------------------------- catalogue

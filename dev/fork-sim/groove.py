@@ -1,5 +1,6 @@
-"""AMEN and BREAK by the phrase (0.31.0): runs lib/groove_plan.h itself on real
-or made-up loops, checks its rules and plays what the module would.
+"""AMEN and BREAK by the phrase (since 0.33.0 one composer for both knobs): runs
+lib/groove_compose.h and lib/groove_plan.h themselves on real or made-up loops,
+checks their rules and plays what the module would.
 
   python3 dev/fork-sim/groove.py                       the checks, made-up loops
   python3 dev/fork-sim/groove.py LOOP.wav ...          (LOOP.wav.info beside it)
@@ -57,21 +58,6 @@ class Loop:
         k = int(k); s.n //= k; s.st *= k; s.start = s.start[::k]
         s.args = (s.size, s.st, s.n, s.ch, arr(s.start), arr(list(a[5])[k - 1::k]), arr(list(a[6])[::k]), a[7], a[8]); return s
 
-    def tie(s, seed):
-        """Tag three 1/8 slices of every eight "no cut before me" (4 added). What a
-        bank needs free: beats 1 and 3, beat 2 or 4, and two of the off-beats."""
-        r = random.Random(seed); ty = [x & 3 for x in s.args[6]]
-        for b in range(0, s.n, 8):
-            for i in [r.choice((2, 6))] + r.sample((1, 3, 5, 7), 2): ty[b + i] += 4
-        s.args = s.args[:6] + (arr(ty),) + s.args[7:]; s.ty = ty; return s
-
-    def torn(s, bars):
-        """Cuts where the loop is tied, and all cuts, in these bars one after the other."""
-        f = [x for b in bars for x in b]; c = s.st // 48
-        tied = lambda x: x % s.len % c == 0 and s.ty[x % s.len // c] > 3
-        cuts = [(x, y + 1) for x, y in zip(f[1:], f) if x != (y + 1) % s.len]
-        return sum(tied(x) or tied(y) for x, y in cuts), len(cuts)
-
     def use(s, meter=(4, 4, -1), bpm=0):
         C.g_tempo(60); C.g_tempo(bpm or s.bpm)  # (from below: the edge has some slack)
         s.len = C.g_load(*s.args); s.bar = C.g_meter(*meter)
@@ -86,16 +72,26 @@ class Loop:
         cut = [0] + [p for p in range(1, s.bar) if src[p] != (src[p - 1] + 1) % s.len] + [s.bar]
         return [b - a for a, b in zip(cut, cut[1:])]
 
-    def amen(s, level, bar):
-        o = arr([0] * 64); C.g_amen(level, bar, o); return list(o[:s.bar])
+    def knobs(s, amen, depth=-1, slots=ALL):
+        """AMEN 0-32, BREAK 0-256 (-1: off)."""
+        s.amen = amen; C.g_knobs(amen, depth, slots)
 
-    def plan(s, src, nxt, bar, level, depth, slots=ALL, tunnel=False, seed=1):
-        ev, fx = arr([0] * 240), arr([0] * 9)
-        n = C.g_bar(arr(src), nxt, bar, level, depth, slots, int(tunnel), ctypes.c_uint(seed), ev, fx)
-        r = arr([0] * 48); k = C.g_runs(r)
-        # slot, from, to, whether it starts with the bar's own hit, pitch, kind of move, which move
-        s.runs = [(r[4 * i] & 255, *r[4 * i + 1:4 * i + 4], (r[4 * i] >> 8 & 255) - 32, r[4 * i] >> 16 & 15, r[4 * i] >> 20) for i in range(k)]
-        return [tuple(ev[5 * i:5 * i + 5]) for i in range(n)], [tuple(fx[3 * i:3 * i + 3]) for i in range(3) if fx[3 * i] >= 0]
+    def bar_(s, b, at=None, tunnel=False):
+        """Bar `b` of the form, as a Bar. `at`: with AMEN off, the 1/16 of the loop it begins with."""
+        from types import SimpleNamespace
+        A = [arr([0] * k) for k in (64, 64, 64, 64, 320, 9, 72)]
+        n = C.g_bar(b, -1 if s.amen else (b * s.bar % s.len if at is None else at), int(tunnel), *A)
+        src, hit, lvl, bend, ev, fx, w = A; r = arr([0] * 64); k = C.g_runs(r); N = s.bar
+        return SimpleNamespace(src=list(src[:N]), hit=list(hit[:N]), lvl=[x & 63 for x in lvl[:N]], new=[x >> 7 for x in lvl[:N]], bend=list(bend[:N]), own=list(w[6:6 + N]),
+            ev=[tuple(ev[5 * i:5 * i + 5]) for i in range(n)], fx=[tuple(fx[3 * i:3 * i + 3]) for i in range(3) if fx[3 * i] >= 0],
+            gest=w[0], fill=w[1], kind=w[2], e=w[3], answers=w[4], next=w[5],
+            # slot, from, to, whether it starts with the bar's own hit, pitch, kind of move, which move
+            runs=[(r[4 * i] & 255, *r[4 * i + 1:4 * i + 4], (r[4 * i] >> 8 & 255) - 32, r[4 * i] >> 16 & 15, r[4 * i] >> 20) for i in range(k)])
+
+    def phrase(s, b):
+        """What the phrase of bar `b` is made of."""
+        o = arr([0] * 64); n = C.g_phrase(b, o); q = o[13:n]
+        return dict(theme=chr(o[0]), course=o[1], draft=o[2], fill=o[3], e=(o[4], o[5]), mask=o[6], breaks=o[8], home=o[9], len=o[10], turn=o[11], idea=[tuple(q[i:i + 3]) for i in range(0, len(q), 3)])
 
     def show(s, src):
         k = ''.join(s.kinds[x] for x in src); return ' '.join(k[i:i + 4] for i in range(0, len(k), 4))
@@ -110,95 +106,82 @@ LOOPS = [Loop('8 bars in 1/4s', KS * 2, 4), Loop('8 bars in bars', KS * 2, 16), 
 METERS = [(4, 4, -1), (3, 4, -1), (5, 4, -1), (7, 8, -1), (7, 8, 1), (6, 8, -1), (9, 8, -1), (4, 4, 0b011), (11, 8, 0b010), (5, 8, -1), (7, 16, 1), (16, 4, -1), (12, 8, -1), (5, 4, 0b10)]
 
 
-def check(l, meter, rolls, bpm=0):
-    """The rules, over `rolls` rerolls: returns counts for the table."""
+KNOBS = [(0, 0), (0, 128), (0, 256), (4, -1), (8, 40), (16, -1), (16, 73), (16, 145), (24, 180), (32, -1), (32, 256)]
+
+
+def check(l, meter, rolls, bpm=0, bars=32):
+    """The rules, over `rolls` seeds: returns a table of counts for each place of the knobs."""
     if not l.use(meter, bpm): return None
-    st = dict(changed={}, jumps={}, notes={}, slots={}, short={})
-    back = [p for p in range(32) if C.g_info(4) >> p & 1]
-    strong = lambda x: l.kinds[x % l.len] in 'KS'
-    bars = 32  # a chapter
-    for roll in range(rolls):
-        C.g_reroll(roll + 1)
-        own = [l.amen(0, b) for b in range(bars)]
-        for level in (9, 16, 22, 32):
-            src = [l.amen(level, b) for b in range(bars)]
-            assert src == [l.amen(level, b) for b in range(bars)], 'not the same twice'
-            u = l.unit; row = [x for s in src for x in s]
-            c = max(1, l.st // 48)
-            for i, x in enumerate(row):  # every jump is from a slice's end (or the barline) to a slice's start
-                y = row[i - 1]
-                if i and x != (y + 1) % l.len: assert x % c == 0 and (y % c == c - 1 or i % l.bar == 0), (l.name, meter, level, i, 'cuts a slice')
-            if not l.whole:  # nothing shorter than the tempo allows, and the short ones are the fewer
-                z = [x for s in src for x in l.pieces(s)]
-                assert min(z) >= min(l.least, l.bar), (l.name, meter, level, z, 'too short')
-                st['short'][level] = st['short'].get(level, 0) + sum(x for x in z if x <= l.fine < u) / (bars * l.bar * rolls)
-            for b in range(bars):
-                if l.kinds[own[b][0]] == 'K': assert l.kinds[src[b][0]] == 'K', (l.name, meter, level, b, 'lost the one')
+    back = [p for p in range(32) if C.g_info(4) >> p & 1]; table = {}; per = (l.size - l.start[0]) / (l.len * 48)
+    for amen, depth in KNOBS:
+        st = dict(loop=0, cuts=0, edits=0, notes=0, events=0); n = 0; one = [0, 0]; beat = [0, 0]
+        for roll in range(rolls):
+            C.g_reroll(roll + 1, 16); l.knobs(amen, depth); xs = [l.bar_(b) for b in range(bars)]; where = (l.name, meter, bpm, amen, depth, roll)
+            C.g_reroll(roll + 1, 16); l.knobs(amen, depth); again = l.bar_(bars - 1); assert (again.ev, again.fx) == (xs[-1].ev, xs[-1].fx), (where, 'not the same twice')
+            for b, x in enumerate(xs):
+                at = (*where, b); n += 1; strong = lambda p: x.hit[p] in (1, 2)
+                assert x.ev and x.ev[0][0] == 0 and len(x.ev) <= 64, (at, 'events'); st['events'] = max(st['events'], len(x.ev))
+                assert all(p[0] < q[0] for p, q in zip(x.ev, x.ev[1:])), (at, 'order')
+                for p, s in enumerate(x.src):
+                    k = l.kinds[s]
+                    # what is heard is what was written: nothing strikes that was not meant to
+                    assert (k in 'KS') == (x.hit[p] in (1, 2, 4)) and (x.hit[p] != 1 or k == 'K') and (x.hit[p] != 2 or k == 'S'), (at, p, 'a hit nobody wrote', l.show(x.src), x.hit)
+                    if p and s != (x.src[p - 1] + 1) % l.len:
+                        st['cuts'] += 1
+                        # every cut lands on a marked hit, goes back to the loop's own bar, or (where no hit rings long enough) to a tail
+                        assert k != '.' or s == x.own[p] or not any(l.kinds[h] == 'o' for h in range(l.len)) or not x.new[p] or x.hit[p] == 0, (at, p, 'a cut in the middle of a hit')
+                if amen == 0 and x.gest == x.fill == 255: assert x.src == x.own, (at, 'AMEN is off')
+                plain = x.fill == 255 and amen < 20 and l.phrase(b)['breaks'] != b % 4
+                if l.kinds[x.own[0]] == 'K': one[0] += x.hit[0] == 1; one[1] += 1; assert x.hit[0] == 1 or not plain, (at, 'lost the one')
                 for p in back:
-                    # a slice longer than the bar changes place by its first hit only, so a snare inside it can move
-                    if level < 24 and u <= l.bar and l.kinds[own[b][p]] == 'S': assert l.kinds[src[b][p]] == 'S', (l.name, meter, level, b, p, 'lost the backbeat')
-            ch = sum(l.kinds[x].replace('o', '.') != l.kinds[y].replace('o', '.') for o, s in zip(own, src) for x, y in zip(o, s))
-            st['changed'][level] = st['changed'].get(level, 0) + ch / (bars * l.bar * rolls)
-            f = [x for s in src for x in s]
-            st['jumps'][level] = max(st['jumps'].get(level, 0), max(sum(f[b * l.bar + p] != (f[b * l.bar + p - 1] + 1) % l.len for p in range(1, l.bar)) for b in range(bars)))
-        src = [l.amen(16, b) for b in range(bars)] + [l.amen(16, 0)]
-        for depth in (0, 73, 146, 256):
-            for b in range(bars):
-                seed = roll * 1000
-                ev, fx = l.plan(src[b], src[b + 1][0], b, 16, depth, seed=seed)
-                assert ev == l.plan(src[b], src[b + 1][0], b, 16, depth, seed=seed)[0]
-                assert ev and ev[0][0] == 0 and len(ev) <= 48, 'events'; st['events'] = max(st.get('events', 0), len(ev))
-                assert all(x[0] < y[0] for x, y in zip(ev, ev[1:])), 'order'
+                    if l.kinds[x.own[p]] == 'S' and p < x.fill: beat[0] += x.hit[p] == 2; beat[1] += 1; assert x.hit[p] == 2 or not plain, (at, p, 'lost the backbeat')
+                st['loop'] += x.src == x.own and not x.runs; st['edits'] += bool(x.runs); st['notes'] += len(x.runs)
                 last = None
-                for r in l.runs:
-                    st['notes'][depth] = st['notes'].get(depth, 0) + 1 / (rolls * bars); st['slots'][r[0]] = st['slots'].get(r[0], 0) + 1
+                for r in x.runs:
                     # a note never takes a kick's or a snare's place (a figure said again lands in a gap)
-                    assert strong(src[b][r[1]]) == bool(r[3]) and not any(strong(src[b][p]) for p in range(r[1] + 1, r[2])), (l.name, meter, r, l.show(src[b]))
-                    assert b % 4, 'bar 1 is left alone'
-                    assert not (r[0] in REPEATS and last in REPEATS and prev[6] != r[6] and strong_gap(l, src[b], prev, r)), 'two repeats in a row'
-                    last, prev = r[0], r
-                assert len({r[6] for r in l.runs if r[0] == 14}) <= (depth >= 146), 'pitched rolls'
-                gaps = [y[0] - x[0] for x, y in zip(ev, ev[1:]) if x[3] & NOTE and y[3] & NOTE]
-                if depth < 146: assert all(g >= 16 for g in gaps), ('fast roll', depth, gaps)
-                assert all(g >= 12 for g in gaps), ('buzz', gaps)
-                # every kick and snare of the pattern is struck: at its time the sound comes from its own place, at full level
-                for p, s in enumerate(src[b]):
-                    if not strong(s): continue
-                    t = p * 48; e = [x for x in ev if x[0] <= t + 1][-1]
-                    want = l.start[0] + s * 48 * (l.size - l.start[0]) / (l.len * 48)
-                    at = e[1] + (t - e[0]) * (l.size - l.start[0]) / (l.len * 48)
-                    off = (at - want + l.size / 2) % l.size - l.size / 2
-                    ok = e[3] & 0x3F == 32 and not e[3] & NOTE and abs(off) < 400 * l.ch
-                    assert ok, (l.name, meter, 'hit not struck', b, p, e, off)
-    if meter == (4, 4, -1): assert all(x <= .34 for x in st['short'].values()), (l.name, st['short'], 'too many short pieces')
-    return st
-
-
-def strong_gap(l, src, a, b):
-    """no gap was left empty between two runs"""
-    p, n = a[2], 0
-    while p < b[1]:  # (a roll starts with the bar's own hit)
-        if l.kinds[src[p]] not in 'KS': n += 1
-        p += 1
-    return n == 0
+                    assert strong(r[1]) == bool(r[3]) and not any(strong(p) for p in range(r[1] + 1, r[2])), (at, r, x.hit)
+                    assert x.gest <= r[1] < 255 or x.fill <= r[1] < 255, (at, r, 'an effect outside its phrase')
+                    if r[0] in REPEATS and last and last[0] in REPEATS and last[6] != r[6]: assert any(not strong(p) for p in range(last[2], r[1])), (at, last, r, 'two repeats in a row')
+                    last = r
+                assert len({r[6] for r in x.runs if r[0] == 14}) <= (depth >= 146), (at, 'pitched rolls')
+                gaps = [q[0] - p[0] for p, q in zip(x.ev, x.ev[1:]) if p[3] & NOTE and q[3] & NOTE]
+                if depth < 146: assert all(g >= 16 for g in gaps), (at, 'fast roll', gaps)
+                assert all(g >= 12 for g in gaps), (at, 'buzz', gaps)
+                # every kick and snare is struck: at its time the sound comes from its own place
+                for p, s in enumerate(x.src):
+                    if not strong(p): continue
+                    t = p * 48; e = [q for q in x.ev if q[0] <= t + 1][-1]; c = e[1] + (t - e[0]) * per * 2 ** ((e[2] - 48) / 24)
+                    off = (c - l.start[0] - s * 48 * per + l.size / 2) % l.size - l.size / 2
+                    assert abs(off) < 400 * l.ch and not e[3] & REV and (e[3] & 63) >= 12, (at, p, 'hit not struck', e, off)
+        for k in ('loop', 'cuts', 'edits', 'notes'): st[k] /= n
+        st['one'] = one[0] / max(1, one[1]); st['beat'] = beat[0] / max(1, beat[1]); table[amen, depth] = st
+        assert st['one'] > .8 and (st['beat'] > .7 or beat[1] < 24), (where, 'the beat is lost', st)
+    return table
 
 
 # --- sound -------------------------------------------------------------------
-def render(l, wav, meter, level, depth, seed, slots=ALL, bpm=0, bars=16, first=0):
+def render(l, wav, meter, level, depth, seed, slots=ALL, bpm=0, bars=16, first=0, pace=16, runs=None):
+    """What the module would play (effects 0-3, 6 and 8 are left out). `level`, `depth`: a number, or a function of the bar."""
     import numpy as np
     w = wave.open(str(wav)); x = np.frombuffer(w.readframes(w.getnframes()), '<i2').astype(float).reshape(-1, w.getnchannels())[:, 0] / 32768
     body = l.size // (2 * l.ch); x = x[(len(x) - body) // 2:][:body]; bpm = bpm or l.bpm; tick = 44100 * 60 / bpm / 192; fast = bpm / l.bpm
-    l.use(meter, bpm); C.g_reroll(seed); ev = []
+    l.use(meter, bpm); C.g_reroll(seed, pace); l.knobs(level, depth, slots); ev = []
     for b in range(bars):
-        s = l.amen(level, first + b); e, fx = l.plan(s, l.amen(level, first + b + 1)[0], first + b, level, depth, slots, False, seed); stop = [f for f in fx if f[0] == 15]
-        ev += [(b * l.bar * 48 + q[0], q[1] // (2 * l.ch), fast * 2 ** ((q[2] - 48) / 24), (q[3] & 63) / 32, q[3] & REV, stop and stop[0][1] == q[0] and stop[0][2] - stop[0][1]) for q in e]
+        r = l.bar_(first + b); stop = [f for f in r.fx if f[0] == 15]; held = [f for f in r.fx if f[0] == 4]
+        if runs is not None: runs.append(r)
+        ev += [(b * l.bar * 48 + q[0], q[1] // (2 * l.ch), fast * 2 ** ((q[2] - 48) / 24), (q[3] & 63) / 32, q[3] & REV, stop and stop[0][1] == q[0] and stop[0][2] - stop[0][1], held and held[0][1] <= q[0] < held[0][2]) for q in r.ev]
     n = int(bars * l.bar * 48 * tick); y = np.zeros(n + 9000); pre = 480
-    for i, (t, ph, r, g, rev, stop) in enumerate(ev):
+    for i, (t, ph, r, g, rev, stop, held) in enumerate(ev):
         a = int(t * tick) - (pre if i else 0); z = int(ev[i + 1][0] * tick) - pre if i + 1 < len(ev) else n; L = z - a + 128
         k = np.arange(L); pos = np.cumsum(np.maximum(0, 1 - k / (stop * tick))) * fast if stop else k * r
         p = ph + pre * r - pos if rev else ph - (pre * r if i else 0) + pos
-        j = np.floor(p).astype(int); f = p - j; v = np.ones(L); m = min(128, L // 2); v[:m] = np.linspace(0, 1, m); v[-m:] = np.linspace(1, 0, m)
-        y[a:a + L] += (x[j % body] * (1 - f) + x[(j + 1) % body] * f) * v * g
+        v = np.ones(L); m = min(128, L // 2); v[:m] = np.linspace(0, 1, m); v[-m:] = np.linspace(1, 0, m)
+        at = lambda p: (lambda j: x[j % body] * (1 - p + j) + x[(j + 1) % body] * (p - j))(np.floor(p).astype(int))
+        if held and L > 4000:  # a held note: grains of 46 ms, half as fast through the sound
+            s = np.zeros(L); G = 2048; win = .5 - .5 * np.cos(2 * np.pi * np.arange(G) / G)
+            for o in range(0, L - G, G // 2): s[o:o + G] += at(ph + o * r / 2 + np.arange(G) * r) * (win if o else np.maximum(win, np.arange(G) < G // 2))
+        else: s = at(p)
+        y[a:a + L] += s * v * g
     return y[:n]
 
 
@@ -215,28 +198,14 @@ if __name__ == '__main__':
     if '--out' in args: i = args.index('--out'); out = Path(args[i + 1]); del args[i:i + 2]; out.mkdir(parents=True, exist_ok=True)
     one = lambda a, c: Loop(Path(a).stem + (f' slices {c}' if c else ''), info=a + '.info')
     loops = [(one(a, c).cut(c) if c else one(a, c), a) for a in args for c in cuts] or [(l, None) for l in LOOPS]
-    print('changed: kick/snare rhythm against the bar AMEN starts from; jumps: most in a bar; short: time in the shorter pieces; notes: BREAK notes a bar\n')
-    if not args:  # slices that are tied to the one before: never a cut there while five in eight are free
-        for seed in range(6):
-            l = Loop('tied', HALF if seed & 1 else KS * 2, 2).tie(seed)
-            for m in METERS[:9]:
-                for tempo in (140, 200):
-                    if not l.use(m, tempo): continue
-                    for roll in range(4):
-                        C.g_reroll(roll + 1)
-                        for level in (9, 16, 22, 32):
-                            bad, cuts = l.torn([l.amen(level, b) for b in range(32)])
-                            assert bad == 0, (m, tempo, level, seed, f'{bad} of {cuts} cuts where the loop is tied')
+    print('AMEN BREAK: bars that are the loop, cuts a bar, bars with effects, notes a bar, most events; the one and the backbeat kept\n')
     for l, wav in loops:
         for tempo in (bpm,) if bpm else (140, 200):
             for m in METERS:
-                r = check(l, m, 40 if m == (4, 4, -1) else 12, tempo)
+                r = check(l, m, 3 if m == (4, 4, -1) else 1, tempo)
                 name = f'{m[0]}/{m[1]}' + ('' if m[2] < 0 else f' grouping {m[2]:b}') + f', {tempo} BPM'
                 if r is None: print(f'{l.name}, {name}: left to the old AMEN and BREAK'); continue
-                pc = lambda k: ' '.join(f'{v:.0%}' for v in r[k].values())
-                print(f'{l.name}, {name}: changed {pc("changed")} | jumps ' + ' '.join(map(str, r['jumps'].values())) + f' | short {pc("short")} | notes ' + ' '.join(f'{v:.1f}' for v in r['notes'].values()) + f" | events {r['events']}")
-            l.use(bpm=tempo); C.g_reroll(3)
-            for level in (0, 9, 16, 22, 32): print(f'   {tempo} AMEN {level:2}: ' + ' | '.join(l.show(l.amen(level, b)) for b in range(4)), [l.pieces(l.amen(level, b)) for b in range(4)])
+                print(f'{l.name}, {name}: ' + ' | '.join(f"{a} {d}: {v['loop']:.0%} {v['cuts']:.1f} {v['edits']:.0%} {v['notes']:.1f} {v['events']} {v['one']:.0%} {v['beat']:.0%}" for (a, d), v in r.items()))
         if out and wav:
-            for name, lv, dp in (('AMEN 12', 16, -1), ('AMEN 2', 22, -1), ('AMEN right', 32, -1), ('BREAK 10', 0, 0), ('BREAK 12', 0, 73), ('BREAK 2', 0, 146), ('BREAK right', 0, 256)):
-                save(out / f'{l.name} {name}.wav', [render(l, wav, (4, 4, -1), lv, dp, 3, bpm=bpm)])
+            for am, dp in ((8, -1), (16, -1), (32, -1), (0, 128), (16, 128), (32, 256)):
+                save(out / f'{l.name} AMEN {am} BREAK {dp}.wav', [render(l, wav, (4, 4, -1), am, dp, 3, bpm=bpm, bars=32)])

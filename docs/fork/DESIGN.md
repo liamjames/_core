@@ -184,7 +184,8 @@ rerolls the variations. Turning right evolves it cleanly towards three things:
 ## AMEN and BREAK by the phrase (0.31.0, on test)
 
 On loops it can read, both knobs work by musical places in the phrase
-(`lib/groove_plan.h`, `lib/groove.h`, `lib/groove_fx.h`). The zones and
+(`lib/groove_compose.h`, `lib/groove_plan.h`, `lib/groove.h`,
+`lib/groove_fx.h`). The zones and
 principles above still hold; this is another way to reach them.
 
 - **The map.** The kick, snare and other markers of the sample, on a 1/16
@@ -195,37 +196,43 @@ principles above still hold; this is another way to reach them.
   enough for the next audio block, so hits land without flams. The sequencer
   counts on underneath, so when anything takes over (stutter, tunnel, sample
   change, both knobs off) the loop is where it would have been.
-- **AMEN** writes themes (0.32.0, after the owner's Long Break). A theme is a
-  call of one bar and its answer, which begins the same and ends its own way.
-  Their pieces are of mixed length and begin where the bar's groups do. The
-  knob adds whole moves in one order, so a position always means the same:
-  pick-ups, the call in bar 2, the answer in bar 4, a second theme in the third
-  phrase, bar 3 (the call changed once), fills, threes, the big fill, bar 1.
-  Until then bar 1 states the loop, so the changes have something to answer.
-  Kicks on the one and backbeat snares stay; from 2 o'clock on the loop's own
-  late snare, in its own place, may end a phrase. A call comes back as it was,
-  and everything else changes in one thing each time.
-- **The form has no end** (0.32.0). Chapters of 8 phrases carry two themes, and
-  the second goes on into the next chapter, so there is always something known
-  beside something new. The first theme comes back now and then. The energy
-  rises and falls below the knob's place. The attenuverter says how soon new
-  themes come; fully left, never.
-- **The tempo sets the length of AMEN's pieces** (0.31.2, the owner's rule):
-  above 150 BPM half bars with some quarter bars, never 1/8s; up to 150 quarter
-  bars with some 1/8s. The short ones are the pick-ups and the fill. It is a
-  safe rule for most drum loops, not for every one. Nothing is shorter than the
-  loop's own slices (0.31.3): with half-bar slices AMEN moves half bars only.
+- **One composer, two knobs** (0.33.0, `lib/groove_compose.h`, after the owner's
+  Long Break). It writes with single hits over the loop's own bar. Its one and
+  backbeat hold, the loop's hats go on underneath, and the rest may change.
+  0.31.0 to 0.32.0 had two systems side by side, AMEN moving pieces of the loop and
+  BREAK filling gaps, and neither could answer the other.
+- **AMEN is invention:** how far from the loop the writing goes. Left: an idea in
+  the second half of a bar now and then. 12 o'clock: as Long Break comes. Right:
+  nearly every bar, with the loop's bars as the place it returns to.
+- **BREAK is energy:** density, syncopation, the size of the fills, and how often
+  a phrase is said in effects. Jungle at 10 o'clock and breakcore from 2 o'clock
+  hold as before; the extreme versions begin at 2.
+- **An idea** is a rhythm of 5 to 12 1/16s, a piece of the loop's own with one to
+  three changes. It is developed one change at a time, so it stays known. Four bars
+  take one of seven courses (idea, echo, answer, a figure across the beat, the
+  loop), and a judge keeps the best of 12 versions.
+- **An effect is a hit** with a length, a speed and a pitch, and effects make
+  phrases as drums do. They are said, then answered with the pitches turned round.
+  A roll begins with the kick or snare it is on and never covers the next one.
+- **The form has no end.** Chapters of 64 bars with an energy line of their own hold
+  two themes, and the second goes on into the next chapter, so there is always
+  something known beside something new. Old themes come back. The attenuverter says
+  how soon; fully left, never.
+- **Everything comes from a seed,** so a bar can be planned again just the same
+  when a knob moves, and a phrase needs only the number of its best version.
+- **Where to cut.** A cut lands on a marked hit (and just before it, where it is
+  early or has a grace note), goes back to the loop's own bar, or lands in a tail:
+  never through a hit, whatever the slices are. Every attack in the file needs its
+  mark, grace notes among the "other" hits, or it can double or clip. Above 150 BPM
+  the writing prefers hits that follow each other in the loop, so there are fewer
+  cuts.
 - **Mixed slice lengths are even slices, some of them tied** (0.32.0). Slices
   that differ in length drift on an external clock. A 1/8 slice is one clock
   pulse, so a loop keeps even 1/8s and a tag says where not to cut. In each
   4/4 bar of the file these must stay free: beats 1 and 3, beat 2 or 4, and two
   of the off-beat 1/8s (a bar of 5/8 or 7/8 ends on one).
-- **BREAK** puts effects in the gaps after the last kick or snare before the
-  next one. More to the right means more notes, first at the end of bars 4 and
-  2, then elsewhere, and harder versions. A kick or snare AMEN plays is never
-  covered, except by a deliberate filter, crush or drive over a fill.
-- **Repeats are for fills.** Never two in a row; pitched ones and 1/64s only
-  from 2 o'clock, a pitched one at most once a bar.
+- **Repeats are for fills and effect phrases.** Never two in a row; pitched ones
+  and 1/64s only from 2 o'clock, a pitched one at most once a bar.
 - **When it does not fit** (no kick or snare markers, mixed slices, slices off
   the grid, a CV in AMEN) the two knobs work as in the sections above.
 

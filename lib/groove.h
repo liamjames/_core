@@ -1,8 +1,9 @@
 // AMEN and BREAK by the phrase, on the module (Ectocore fork, 0.31.0, a
 // test). lib/groove_plan.h decides what a bar plays; this plays it.
 //
-// The main loop (groove_service in lib/break_knob.h) plans the bar that is
-// playing and the next one. The timer plays them (Groove_tick): each jump is
+// The main loop (groove_service in lib/groove_fx.h) has the next phrase written,
+// a step at a time, and plans the bar that is playing and the one after it
+// (0.33.0: lib/groove_compose.h). The timer plays them (Groove_tick): each jump is
 // published a little over one audio block early and that much before its hit,
 // as the rhythmic edits do (lib/break_rhythm.h), so hits land on time and
 // whole. The sequencer keeps counting its slices, but a step only publishes a
@@ -29,14 +30,9 @@ typedef struct {
   unsigned gen;
   bool mapped, metered;
   uint8_t bar_gen;
-  uint8_t amen_gen;       // amen_turing_gen when the idea was made
-  uint32_t seed, salt;    // the themes', BREAK's
-  GrooveChapter now, was; // the chapter of the next bar, and the one before it
+  uint8_t amen_gen;       // amen_turing_gen when the form was begun
+  uint32_t seed;          // all of the music is drawn from it
   bool anew;              // the form begins again with the bar that plays
-  uint16_t themes;        // written since then
-  uint8_t slot, step;     // the theme being written, and how far it is
-  bool next;              // it is ready
-  uint8_t ids;            // counts themes
   int32_t keep;           // the bar a change of tempo leaves as it is, or -1
   // the timer
   int32_t done;           // ticks: played up to here
@@ -58,7 +54,6 @@ static Groove groove = {.bank = 255, .stretch_to = -1, .stop_to = -1, .tone = 25
                         .hold = 255, .keep = -1, .pulse = -1};
 static GroovePlan groove_plans[3] = {{.bar = -1}, {.bar = -1}, {.bar = -1}};
 static int16_t groove_depth[3];
-static uint16_t groove_own_[GROOVE_BAR_MAX], groove_cur[GROOVE_BAR_MAX];
 
 // Can the loop now playing go by the phrase? Main loop and timer.
 static bool Groove_fits(void) {
@@ -181,12 +176,12 @@ static bool groove_at(int32_t t, int32_t *phase, uint8_t *slice) {
   uint8_t i = pl->n - 1;
   while (i > 0 && pl->at[i] > in) i--;
   if (pl->level[i] & GROOVE_NOTE) return false;
-  int32_t p = pl->phase[i] + groove_bytes(in - pl->at[i]);
+  int32_t p = groove_phase(pl->to[i], slice) + groove_bytes(in - pl->at[i]);
   int32_t size = groove_bytes(groove_map.len * GROOVE_16TH);
   if (p >= size) p -= size;
   *phase = p;
-  *slice = pl->slice[i];
   const SampleInfo *si = groove_map.si;
+  if (p < si->slice_start[*slice]) *slice = 0;  // (past the loop's end)
   while (*slice + 1 < si->slice_num && p >= si->slice_stop[*slice]) ++*slice;
   return true;
 }
@@ -236,7 +231,8 @@ bool Groove_step(const SampleInfo *si, bool restart) {
     for (uint8_t i = 0; pl != NULL && i < pl->n && pl->at[i] <= t % bar; i++)
       at = (int8_t)i;
     if (at >= 0 && pl->at[at] == t % bar) {
-      groove_jump(t, pl->phase[at], pl->slice[at], pl->pitch[at],
+      ph = groove_phase(pl->to[at], &slice);
+      groove_jump(t, ph, slice, pl->pitch[at],
                   pl->level[at], 0);
     } else if (groove_at(t, &ph, &slice)) {
       groove_jump(t, ph, slice, PITCH_VAL_MID, 32, 0);
@@ -313,11 +309,15 @@ void Groove_tick(void) {
       int32_t e = b * bar + pl->at[i];
       if (e > x) continue;
       if (e <= from) break;
-      if (groove_yields(e)) {
+      // (the next bar's first hit, marked early, gives way with its bar)
+      bool first = pl->at[i] >= bar - 20 && !(pl->level[i] & GROOVE_NOTE);
+      if (groove_yields(e) || (first && groove_yields((b + 1) * bar))) {
         groove.dirty = true;
         return;
       }
-      groove_jump(e, pl->phase[i], pl->slice[i], pl->pitch[i], pl->level[i],
+      uint8_t slice;
+      int32_t ph = groove_phase(pl->to[i], &slice);
+      groove_jump(e, ph, slice, pl->pitch[i], pl->level[i],
                   lead + e - x);
       return;
     }
@@ -332,7 +332,7 @@ void Groove_tick(void) {
     int32_t off = groove.last_phase + groove_bytes(e - groove.last_t) - ph;
     off %= size;
     if (off < 0) off += size;
-    int32_t near = groove_bytes(3);
+    int32_t near = groove_bytes(1);
     if (off <= near || off >= size - near) {
       groove.dirty = false;
       return;
@@ -369,35 +369,24 @@ static bool Groove_ready(void) {
     for (uint8_t i = 0; i < 3; i++) groove_plans[i].bar = -1;
     restore_interrupts(irq);
     groove.bar_gen = break_bar_gen;
-    GroovePlan_meter(groove_own_);
+    GroovePlan_meter(groove_work.own);
     groove.metered = true;
     idea = true;
   }
   if (groove_map.bar == 0) return false;
+  // (the themes go on when the tempo crosses GROOVE_FAST: the next bar is planned
+  // again, with hits that follow each other in the loop more often, or less)
   if (GroovePlan_tempo(sf->bpm_tempo)) {
-    // AMEN's pieces are longer or shorter from the next bar on
     int32_t t;
     if (groove_now(&t)) groove.keep = t / break_bar_ticks();
-    GroovePlan_meter(groove_own_);
-    idea = true;
+    GroovePlan_meter(groove_work.own);
   }
   if (groove.amen_gen != amen_turing_gen || groove.seed == 0) {
     groove.amen_gen = amen_turing_gen;
     groove.seed = (uint32_t)random_integer_in_range(1, 0x3FFFFFFF);
-    groove.salt = (uint32_t)random_integer_in_range(1, 0x3FFFFFFF);
     idea = true;
   }
-  if (idea) {
-    // the first theme at once; the others while it plays
-    for (uint8_t s = 0; !GroovePlan_theme(&groove_theme[0], NULL, groove.seed, s); s++) {
-    }
-    groove_theme[0].id = ++groove.ids;
-    groove.now = (GrooveChapter){0, 0, 8, (uint8_t)(groove.seed & 127), 0};
-    groove.anew = true;
-    groove.next = false;
-    groove.themes = 1;
-    groove.slot = 1, groove.step = 0;
-  }
+  if (idea) groove.anew = true;
   return true;
 }
 
@@ -405,104 +394,57 @@ static bool Groove_ready(void) {
 // again.
 static uint8_t groove_pace(void) {
   int16_t turn = amen_turing_turn;
-  return turn < -340 ? 0 : turn <= 170 ? 8 : turn <= 400 ? 4 : 2;
+  return turn < -340 ? 0 : turn <= 170 ? 16 : turn <= 340 ? 8 : turn <= 450 ? 4 : 2;
 }
 
-// One bar of the next theme, when there is nothing else to do.
-static void groove_compose(int32_t phrase) {
-  if (groove.next || phrase < groove.now.at) return;
-  GrooveTheme *t = &groove_theme[groove.slot];
-  const GrooveTheme *beside = &groove_theme[groove.now.b];
-  if (!GroovePlan_theme(t, beside, groove.seed + groove.themes * 40503u, groove.step++)) return;
-  t->id = ++groove.ids;
-  groove.themes++;
-  groove.next = true;
-}
-// A slot no chapter needs (the first theme keeps its own).
-static uint8_t groove_spare(void) {
-  uint8_t s = 1;
-  while (s == groove.now.a || s == groove.now.b) s++;
-  return s;
-}
-
-// Does a chapter begin with the phrase `phrase`? Its first theme is the second
-// of the one before; the other is new, or now and then the one from the start.
-static void groove_turn(int32_t phrase) {
-  GrooveChapter *c = &groove.now;
-  if (groove.next && c->a == c->b) {  // the second theme of the first chapter
-    c->b = groove.slot;
-    groove.next = false;
-    groove.slot = groove_spare(), groove.step = 0;
-    return;
+// The phrase `f` must be there now: a new sample, or the bars were counted again.
+// About 20 ms at most, and the timer plays on meanwhile. In the middle of a phrase
+// (`hurry`) the best of a few versions will do.
+static void groove_need(int32_t f, int32_t keep, const GrooveKnobs *k, bool hurry) {
+  if (hurry) groove_form.most = 4;
+  while (!GrooveForm_step(f, keep, k)) {
   }
-  uint8_t pace = groove_pace();
-  if (pace == 0 || !groove.next || phrase - c->at < pace) return;
-  groove.was = *c;
-  groove_seed(groove.seed + (uint32_t)groove.themes * 7919u + (uint32_t)phrase);
-  bool home = c->a != 0 && c->b != 0 && groove_rand(100) < 35;
-  c->a = c->b;
-  c->b = home ? 0 : groove.slot;
-  c->phrases = pace;
-  c->form = (uint8_t)groove_rand(128);
-  c->at = phrase;
-  if (home) return;  // the new one waits
-  groove.next = false;
-  groove.slot = groove_spare(), groove.step = 0;
+  groove_form.most = GROOVE_DRAFTS;
 }
 
-// What bar `b` plays into groove_cur; `t0` its first tick, `shift` as
-// groove.shift. Returns a number that says what went into it.
-static uint32_t groove_bar_source(int32_t b, int32_t shift, uint8_t level,
-                                  uint8_t *role, GrooveBar *form, bool make) {
+// What bar `b` plays, into groove_work; `shift` as groove.shift. Returns a number
+// that says what goes into it; `make` false: only that.
+static uint32_t groove_bar_source(int32_t b, int32_t shift, const GrooveKnobs *k, bool make) {
   int32_t bar = groove_map.bar, n = groove_map.len;
+  int32_t at = (int32_t)((((int64_t)b * bar * GROOVE_16TH + shift) / GROOVE_16TH) % n);
+  // (AMEN at 0 stays with the sequencer, wherever that is)
+  int32_t own = groove_map.native ? at / bar % groove_map.bars : b % groove_map.bars;
   int32_t phrase = break_bar_base + b;
-  *role = (uint8_t)(phrase & 3);
-  const GrooveChapter *c = (phrase >> 2) < groove.now.at ? &groove.was : &groove.now;
-  GrooveBar f = GroovePlan_form(c, phrase >> 2, *role, level);
-  *form = f;
-  // what BREAK goes by, too
-  uint32_t way = (uint32_t)f.close << 14 | (uint32_t)f.t->id << 16 | (uint32_t)f.held << 24 |
-                 (uint32_t)f.turn << 25;
-  int32_t at = (int32_t)((((int64_t)b * bar * GROOVE_16TH + shift) /
-                          GROOVE_16TH) % n);
-  if (level == 0) {
-    if (make)
-      for (int32_t p = 0; p < bar; p++) groove_cur[p] = (uint16_t)((at + p) % n);
-    return (uint32_t)at | way;
-  }
-  uint16_t own = (uint16_t)(groove_map.native ? at / bar % groove_map.bars
-                                              : b % groove_map.bars);
-  if (make) {
-    groove_own(own, groove_own_);
-    GroovePlan_amen(&f, groove_own_, groove_cur);
-  }
-  return own | (uint32_t)f.level << 8 | way;
+  if (make) GrooveForm_bar(phrase, k, (uint16_t)own, k->amen ? -1 : at);
+  const GroovePhrase *ph = GrooveForm_phrase(phrase >> 2);
+  return groove_hash((ph ? ph->seed + ph->draft * 16u + (phrase & 3) : 0), (uint32_t)(k->amen ? k->amen < 8 ? own : 0 : at) | (uint32_t)k->amen << 16);
 }
 
 // Plans the bar playing at tick `t` or the next one, if it is missing or no
 // longer right. `depth`: BREAK's intensity, -1 off. At most one bar a call.
 static void Groove_plan_ahead(int32_t t, int32_t depth, uint16_t slots) {
   int32_t ticks = groove_map.bar * GROOVE_16TH;
-  uint8_t level = amen_turing_level;
-  int32_t now = t / ticks, next = break_bar_base + now + 1;
-  if (groove.keep != now) groove.keep = -1;
+  GrooveKnobs k = {amen_turing_level, (int16_t)depth, slots};
+  int32_t now = t / ticks, phrase = (break_bar_base + now) >> 2;
   if (groove.anew) {
     groove.anew = false;
-    groove.now.at = (break_bar_base + now) >> 2;
-    groove.was = groove.now;
-  } else if (groove.now.at > (next >> 2) + 1) {  // the bars were counted again
-    groove.now.at = groove.was.at = next >> 2;
+    GrooveForm_start(groove.seed, phrase, groove_pace());
   }
-  if ((next & 3) == 0 || groove.now.a == groove.now.b) groove_turn(next >> 2);
+  groove_form.pace = groove_pace();
+  if (groove.keep != now) groove.keep = -1;
   // where a bar's last slice is cut short, the next starts a slice early
   int32_t cut = break_bar_cut_now;
   int32_t skip = cut > 0 ? cut * groove_map.st - ticks : 0;
   for (int32_t b = now; b <= now + 1; b++) {
     int32_t shift = groove.shift + (b - now) * skip;
-    uint8_t role, i;
-    GrooveBar form;
-    uint32_t key = groove_bar_source(b, shift, level, &role, &form, false);
-    key = key * 2654435761u ^ (uint32_t)slots << 8 ^ role;
+    int32_t f = (break_bar_base + b) >> 2;
+    uint8_t i;
+    if (!GrooveForm_phrase(f)) groove_need(f, phrase, &k, b == now);
+    uint32_t key = groove_bar_source(b, shift, &k, false);
+    key = groove_hash(key, (uint32_t)slots << 1 | groove_fast);
+    // (the first hit of the bar after it, once that is written)
+    bool after = GrooveForm_phrase((break_bar_base + b + 1) >> 2) != NULL;
+    key ^= after;
     for (i = 0; i < 3 && groove_plans[i].bar != b; i++) {
     }
     if (i < 3 && b == groove.keep) continue;
@@ -514,19 +456,21 @@ static void Groove_plan_ahead(int32_t t, int32_t depth, uint16_t slots) {
         continue;
     }
     // the 1/16 after this bar, for a note that leads into it
-    uint8_t next_role;
-    groove_bar_source(b + 1, shift + skip, level, &next_role, &form, true);
-    uint16_t next = groove_cur[0];
-    groove_bar_source(b, shift, level, &role, &form, true);
+    uint16_t next = (uint16_t)((((int64_t)(b + 1) * ticks + shift + skip) / GROOVE_16TH) % groove_map.len);
+    if (after) {
+      groove_bar_source(b + 1, shift + skip, &k, true);
+      groove_finish();
+      next = groove_out.src[0];
+    }
+    groove_bar_source(b, shift, &k, true);
     // a buffer that holds neither this bar nor the next
     uint8_t w = 0;
     while (w < 2 && (groove_plans[w].bar == now || groove_plans[w].bar == now + 1))
       w++;
     GroovePlan *pl = &groove_plans[w];
     pl->bar = -1;
-    GroovePlan_bar(pl, groove_cur, next, &form, depth, slots,
-                   banks[sel_bank_cur]->num_samples > 1,
-                   groove.salt);
+    GroovePlan_bar(pl, GrooveForm_phrase(f), (uint8_t)((break_bar_base + b) & 3), next, &k,
+                   banks[sel_bank_cur]->num_samples > 1);
     pl->key = key;
     groove_depth[w] = (int16_t)depth;
     uint32_t irq = save_and_disable_interrupts();
@@ -536,20 +480,28 @@ static void Groove_plan_ahead(int32_t t, int32_t depth, uint16_t slots) {
     restore_interrupts(irq);
     return;
   }
-  groove_compose((break_bar_base + now) >> 2);
+  // nothing else to do: the next phrase
+  GrooveForm_step(phrase + 1, phrase, &k);
 }
 
 // For the LEDs: does 1/16 `i` of the phrase's last bar change with AMEN here?
 // 0 no, 1 yes, 2 it becomes a kick. -1: ask AmenTuring_show.
 static int8_t Groove_show(uint8_t i) {
+  static bool there;
   if (i == 0) {
+    int32_t t;
     if (!Groove_ready()) return -1;
-    groove_own(3, groove_own_);
-    GrooveBar f = {&groove_theme[groove.now.a], amen_turing_level, 3, 0, false, 0, 0, 0};
-    GroovePlan_amen(&f, groove_own_, groove_cur);
+    GrooveKnobs k = {amen_turing_level, -1, 0};
+    there = !groove.anew && groove_now(&t);
+    if (there) {
+      int32_t b = t / (groove_map.bar * GROOVE_16TH);
+      b += 3 - ((break_bar_base + b) & 3);
+      there = GrooveForm_phrase((break_bar_base + b) >> 2) != NULL;
+      if (there) groove_bar_source(b, groove.shift, &k, true), groove_finish();
+    }
   }
-  if (i >= groove_map.bar || groove_cur[i] == groove_own_[i]) return 0;
-  return groove_kind(groove_cur[i]) == GROOVE_KICK ? 2 : 1;
+  if (!there || i >= groove_map.bar || groove_out.src[i] == groove_work.own[i]) return 0;
+  return groove_kind(groove_out.src[i]) == GROOVE_KICK ? 2 : 1;
 }
 
 #endif  // INCLUDE_ECTOCORE

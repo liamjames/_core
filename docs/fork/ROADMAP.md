@@ -492,6 +492,20 @@ start odds on the downbeat, and effects end at the barline.
 - [ ] Owner's verdict: more musical than 0.30.0? New themes too often or too
       seldom? Merge, retune or drop.
 
+## 0.33.0: one composer, two knobs (test branch `test-long-break-compose`)
+
+- [x] Long Break's way of composing in integers, model first: ideas from single
+      hits, seven courses, five fills, effect phrases, chapters of 64 bars.
+- [x] Knobs: AMEN is invention, BREAK is energy.
+- [x] Examples with both knobs up beside Long Break with its edits on.
+- [x] Host tests: every kick and snare written is struck on time, 600 bars on a
+      clock 1 % off, no hit doubled or clipped (BS-28), 36 minutes of power-on
+      time (BS-29).
+- [ ] On the module, both knobs at 12 o'clock for two minutes, then BREAK at 10, 2
+      and right, then AMEN at 9, 2 and right; 4/4 at 170 and 200 BPM, then 7/8.
+- [ ] Owner's verdict: the right way forward? Then the OTT, the old AMEN and
+      BREAK and what else can go.
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock

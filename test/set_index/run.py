@@ -12,4 +12,7 @@ with tempfile.TemporaryDirectory() as directory:
         subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-Werror',
                         '-fsanitize=address,undefined', '-Itest/set_index', '-Ilib', *extra,
                         f'test/set_index/{name}.c', '-lm', '-o', exe], cwd=root, check=True)
-        subprocess.run([exe], cwd=root, check=True)
+        # just after power-on, 40 minutes later (BS-29) and as the timer wraps round
+        times = (0, 40 * 60 * 1000000, 2 ** 32 - 200000) if name in ('test_swap', 'test_bank') else (0,)
+        for at in times:
+            subprocess.run([exe], cwd=root, check=True, env={**os.environ, 'TIME_AT': str(at)})

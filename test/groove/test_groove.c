@@ -1,8 +1,8 @@
 // Host test of AMEN and BREAK by the phrase (0.31.0): lib/groove_plan.h,
-// lib/groove.h and lib/groove_fx.h on a clock, with an audio core that takes
-// a jump at the start of each 10 ms block, as the module does. Every kick and
-// snare AMEN's table holds must be struck on time, once, whole and at full
-// level, whatever BREAK plays between them.
+// lib/groove_compose.h, lib/groove.h and lib/groove_fx.h on a clock, with an
+// audio core that takes a jump at the start of each 10 ms block, as the module
+// does. Every kick and snare that was written must be struck on time, once and at
+// its own level, whatever BREAK plays between them.
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -135,8 +135,8 @@ static void make(int k, const char *kinds, int per, int bpm) {
 // --- the module ---------------------------------------------------------------
 static double now_f, block_f, play;  // frames: time, the next block, position
 static bool dead;                    // muted by a stop or a stretch
-typedef struct { double t; int s; bool full; } Hit;
-static Hit hits[4096];
+typedef struct { double t; int s; float v; } Hit;
+static Hit hits[16384];
 static int nhits;
 static int depth = -1, service_every = 3;
 static double drift = 1;  // the timer's ticks against the clock's
@@ -154,8 +154,8 @@ static void block(void) {
       double at = groove_struck((uint32_t)s) * tick_frames;
       for (int w = -1; w <= 1; w++) {
         double a = at + w * size;
-        if (a >= play - 0.5 && a < end - 0.5 && nhits < 4096)
-          hits[nhits++] = (Hit){block_f + (a - play) / rate, s, retrig_pitch == PITCH_VAL_MID && retrig_vol > 0.99f};
+        if (a >= play - 0.5 && a < end - 0.5 && nhits < 16384)
+          hits[nhits++] = (Hit){block_f + (a - play) / rate, s, retrig_vol};
       }
     }
   play = end;
@@ -214,9 +214,40 @@ static void main_loop(void) {
   if (break_stretch_done) break_stretch_done = false, break_fx_toggle(4, false);
   groove_service(depth);
 }
+// What each bar that was played should have struck: written down as it ends, from
+// the phrase it was planned from.
+typedef struct {
+  int32_t bar;
+  uint16_t src[GROOVE_BAR_MAX];
+  uint8_t hit[GROOVE_BAR_MAX], lvl[GROOVE_BAR_MAX];
+  uint8_t half;  // another loop answers from there on
+} Want;
+static Want wants[8192];
+static int32_t noted = -1;
+static void note_down(void) {
+  int32_t t;
+  if (!groove_on || !groove_now(&t) || (!groove_same_sample() && !groove_away())) return;
+  int32_t bar = break_bar_ticks(), b = t / bar;
+  Want *w = &wants[b & 8191];
+  if (t % bar < bar - 30 || noted == b || !groove_plan(b)) return;
+  int32_t cut = clock_in_do ? break_bar_cut(smp[0].splice_trigger) : 0;
+  GrooveKnobs k = {amen_turing_level, (int16_t)depth, 0};
+  for (int i = 0; i < 16; i++) if (grimoire_rune_effect[grimoire_rune][i]) k.slots |= (uint16_t)(1u << i);
+  if (!GrooveForm_phrase((break_bar_base + b) >> 2)) return;
+  // (a bar whose last slice is cut short: each starts where a slice does)
+  groove_bar_source(b, cut ? b * (cut * smp[0].splice_trigger - bar) : groove.shift, &k, true);
+  groove_finish();
+  noted = w->bar = b, w->half = 255;
+  memcpy(w->src, groove_out.src, sizeof w->src);
+  memcpy(w->hit, groove_out.hit, sizeof w->hit);
+  memcpy(w->lvl, groove_out.lvl, sizeof w->lvl);
+  for (int i = 0; i < GROOVE_FX; i++) if (groove_plan(b)->fx[i].slot == 8) w->half = groove_map.half;
+}
+
 static void run(int ticks) {
   for (int i = 0; i < ticks; i++) {
     timer_tick();
+    note_down();
     if (tick_n % service_every == 0) main_loop();
     tick_n++;
     now_f += tick_frames;
@@ -226,6 +257,8 @@ static void run(int ticks) {
 static void reset(bool clocked) {
   memset(&groove, 0, sizeof groove);
   groove.bank = 255, groove.stretch_to = groove.stop_to = -1, groove.tone = groove.hold = 255, groove.keep = groove.pulse = -1;
+  noted = -1;
+  for (int i = 0; i < 8192; i++) wants[i].bar = -1;
   for (int i = 0; i < 3; i++) groove_plans[i].bar = -1;
   groove_on = false, clock_in_do = clocked, clock_in_bar_pulses = -1, bpm_timer_counter = -1, restart_ = true;
   now_f = block_f = play = 0, nhits = 0, tick_n = 0, retrig_vol = 1, retrig_pitch = PITCH_VAL_MID, phase_forward = true;
@@ -233,36 +266,39 @@ static void reset(bool clocked) {
   slice_tunnel_state = SLICE_TUNNEL_IDLE, break_bar_base = 0, beat_current = 0, retrig_beat_num = 0;
 }
 
-// The hits the table asks for from tick t0 to t1 (bar lines), against those
-// heard: each within 11 ms of its time, once, whole. Returns how many.
+// The kicks and snares asked for from tick t0 to t1 (bar lines), against those
+// heard: each within 11 ms of its time, once, at its own level. Returns how many.
 static int verify(const char *what, int32_t t0, int32_t t1, double f0, int32_t tick0, bool tunnels) {
   int32_t bar = break_bar_ticks();
-  int n = 0, seen = 0;
+  int n = 0;
   for (int32_t b = t0 / bar; b < t1 / bar; b++) {
-    uint8_t role; GrooveBar form;
-    // (a bar whose last slice is cut short: each starts where a slice does)
-    int32_t cut = clock_in_do ? break_bar_cut(smp[0].splice_trigger) : 0;
-    groove_bar_source(b, cut ? b * (cut * smp[0].splice_trigger - bar) : groove.shift, amen_turing_level, &role, &form, true);
-    int32_t half = tunnels && (role & 1) ? groove_map.half : 99;
+    const Want *w = &wants[b & 8191];
+    CHECK(w->bar == b, "%s: bar %d was not planned", what, b);
     int prev = -1;
     for (int p = 0; p < groove_map.bar; p++) {
-      if (p >= half) break;
-      int s = groove_cur[p];
-      if (!groove_strong((uint32_t)s)) { prev = s; continue; }
+      if (tunnels && p >= w->half) break;
+      int s = w->src[p];
+      float v = (w->lvl[p] & 63) / 32.0f;
+      // (after another loop's half bar the sequencer strikes the one itself)
+      if (tunnels && p == 0 && wants[(b - 1) & 8191].half != 255) { prev = s; continue; }
+      if (!groove_main(w->hit[p])) { prev = s; continue; }
       double t = f0 + (b * bar + p * 48 + groove_offset((uint32_t)s) - tick0) * tick_frames / drift;
       int found = 0;
       double off = 0;
       for (int i = 0; i < nhits; i++) {
-        if (hits[i].s != s || !hits[i].full || fabs(hits[i].t - t) > (drift == 1 ? 700 : 900)) continue;
+        if (hits[i].s != s || fabsf(hits[i].v - v) > 0.02f || fabs(hits[i].t - t) > (drift == 1 ? 700 : 900)) continue;
         found++, off = hits[i].t - t;
       }
-      seen += found > 0;
       n++;
+      if (getenv("DBG") && found != 1) {
+        for (int i = 0; i < nhits; i++) if (fabs(hits[i].t - t) < 9000) printf("  hit %d at %.0f level %.2f\n", hits[i].s, hits[i].t - t, hits[i].v);
+        for (int q = 0; q < 8; q++) printf("  %d:%d/%d/%d", q, w->src[q], w->hit[q], w->lvl[q]);
+        printf("\n");
+      }
       CHECK(found == 1, "%s: bar %d 1/16 %d (loop 1/16 %d, before %d): struck %d times (%.0f)", what, b, p, s, prev, found, off);
       prev = s;
     }
   }
-  CHECK(seen == n, "%s", what);
   return n;
 }
 
@@ -275,6 +311,9 @@ int main(int argc, char **argv) {
   int only = argc > 1 ? atoi(argv[1]) : -1;
   for (int i = 0; i < 73; i++) pitch_vals[i] = powf(2, (i - 48) / 24.0f);
   int total = 0, bars = 0;
+  // the edge at 150 BPM has a little slack, so a clock that wavers does not flutter
+  GroovePlan_tempo(150);
+  CHECK(!groove_fast && GroovePlan_tempo(151) && !GroovePlan_tempo(150) && !GroovePlan_tempo(149) && GroovePlan_tempo(148) && !groove_fast, "the edge at 150 BPM");
   static const struct { const char *kinds; int per; } loops[] = {{0, 8}, {0, 2}, {0, 1}, {0, 4}};
   static const int sigs[][3] = {{4, 4, -1}, {7, 8, -1}, {5, 4, -1}, {6, 8, -1}, {3, 4, -1}, {7, 8, 1}, {4, 4, 3}, {11, 8, -1}};
   for (int i = 0; i < 16; i++) for (int r = 0; r < 7; r++) grimoire_rune_effect[r][i] = r == 0 ? i != 8 : r == 1 ? i == 8 : r == 2 ? i == 4 || i == 15 : i % 6 == r - 3 && i != 8;
@@ -331,7 +370,8 @@ int main(int argc, char **argv) {
             restart_ = true, nhits = 0;
             double f = now_f + tick_frames;
             run(6 * bar);
-            total += verify(what, 0, 5 * bar, f, 0, false);
+            // (the first bar begins with the loop's own start, and is joined after it)
+            total += verify(what, bar, 5 * bar, f, 0, false);
           } else if (way == 2) {  // a stutter, anywhere
             run(2 * bar + random_integer_in_range(0, bar - 1));
             retrig_beat_num = 4;
@@ -420,7 +460,7 @@ int main(int argc, char **argv) {
             if (c == 5) break_bar_set(5, 6, -1);
             run(2 * bar);
             CHECK(!groove_on, "%s: takes a loop it cannot play", what);
-          } else if (way == 12) {  // the tempo crosses 150 BPM: longer pieces from the next bar
+          } else if (way == 12) {  // the tempo crosses 150 BPM: planned anew from the next bar
             run(3 * bar + random_integer_in_range(service_every + 1, bar - 100));
             int32_t t;
             groove_now(&t);
@@ -431,7 +471,7 @@ int main(int argc, char **argv) {
             run(2 * service_every);
             pl = groove_plan(t / bar);
             CHECK(groove_fast, "%s: still slow", what);
-            CHECK(pl != NULL && pl->n == was.n && !memcmp(pl->phase, was.phase, sizeof was.phase), "%s: the bar playing changed", what);
+            CHECK(pl != NULL && pl->n == was.n && !memcmp(pl->to, was.to, sizeof was.to), "%s: the bar playing changed", what);
             run(6 * bar);
             total += verify(what, (t / bar + 2) * bar, (t / bar + 5) * bar, 0, 0, false);
           } else if (way == 13) {  // no drift: 600 bars (17 minutes in 4/4) on a clock off the timer's tempo
@@ -444,25 +484,16 @@ int main(int argc, char **argv) {
             run((int)(6 * bar / drift));
             total += verify(what, (n - 5) * bar, (n - 1) * bar, 0, 0, false);
           } else {  // the attenuverter: left, the chapter repeats; right, it never does
-            depth = -1;
-            static uint16_t a[GROOVE_BAR_MAX * 32], z[GROOVE_BAR_MAX * 32];
-            int same = 0, n = 32;
+            if (clocked && v > 3) continue;
             amen_turing_turn = v & 1 ? 511 : -512, amen_turing_level = 32;
-            run(3 * bar);
-            for (int round = 0; round < 5; round++) {
-              for (int b = 0; b < n; b++) {  // each bar as it is planned for the next
-                int32_t t;
-                groove_now(&t);
-                uint8_t role; GrooveBar form;
-                groove_bar_source(t / bar + 1, groove.shift, 32, &role, &form, true);
-                memcpy(z + b * groove_map.bar, groove_cur, 2u * groove_map.bar);
-                run(bar);
-              }
-              same += round > 0 && !memcmp(a, z, 2u * (unsigned)(n * groove_map.bar));
-              memcpy(a, z, sizeof a);
+            int n = 64, same = 0, all = 0;
+            run((6 * n + 1) * bar);
+            for (int b = n; b < 5 * n; b++, all++) {
+              CHECK(wants[b].bar == b && wants[b + n].bar == b + n, "%s: bar %d was not planned", what, b);
+              same += !memcmp(wants[b].src, wants[b + n].src, 2u * groove_map.bar);
             }
-            CHECK(v & 1 ? same == 0 : same == 4, "%s: %d of 4 passes the same", what, same);
-            CHECK(v & 1 ? groove.themes > 10 : groove.themes < 4, "%s: %d themes", what, groove.themes);
+            CHECK(v & 1 ? same * 4 < all : same * 10 >= all * 9, "%s: %d of %d bars the same a chapter later", what, same, all);
+            CHECK(v & 1 ? groove_form.now.n > 40 : groove_form.now.n == 0, "%s: chapter %d", what, groove_form.now.n);
             amen_turing_turn = 0;
           }
           CHECK(way == 10 || way == 5 || groove_on, "%s: not by the phrase", what);

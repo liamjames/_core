@@ -20,7 +20,12 @@
 #define INCLUDE_ECTOCORE 1
 static uint32_t time_us_32(void) {
     struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);
-    return (uint32_t)((uint64_t)t.tv_sec*1000000+t.tv_nsec/1000);
+    // TIME_AT: microseconds since power-on at the start, whatever the PC's own uptime
+    static _Atomic uint64_t zero;
+    uint64_t now=(uint64_t)t.tv_sec*1000000+(uint64_t)t.tv_nsec/1000,none=0;
+    atomic_compare_exchange_strong(&zero,&none,now);
+    const char *at=getenv("TIME_AT");
+    return (uint32_t)(now-zero+(at?strtoull(at,NULL,0):0));
 }
 #define METADATA_NOW_US() time_us_32()
 #include "../../lib/bank_metadata.c"

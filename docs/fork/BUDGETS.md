@@ -66,6 +66,18 @@ no effect had to go. Counted as for 0.31.0, in 4/4: a theme is written in
 12 ms in 12/8 and 16/4); a new sample, meter or reroll writes the first one at once,
 about 20 ms (28 in 16/4); a bar of AMEN 0.03 ms, 1 to 1.5 ms the first time its phrase returns (3.5 in 16/4). Nothing added to the timer or to core 1.
 
+**0.33.0** (1 January 2027, test branch), one composer for both knobs: 872 B less
+heap (159,972 B): two themes more, three phrases and the bar being written (2.5 KB
+of static data in all, 1.2 KB of it planned bars). The startup estimate (BS-02)
+leaves about 7.9 KB, or 2.1 KB with a bank of 16 loops in 1/8 slices: just over the
+floor, so the next thing that needs memory needs room made first. Core 0's worst
+path is `input_handling` at 3,348 B (+16), core 1's 1,940 B. Counted as for 0.31.0,
+in 4/4: a step towards a theme 6 to 7 ms (15 in 16/4), a version of a phrase 1 to
+3 ms, one of these each time the main loop comes round; a new sample, meter or
+reroll writes its first phrase at once from 4 versions, about 12 ms (20 in 16/4);
+planning a bar 0.3 to 2.5 ms, about once a bar. Nothing added to the timer or to
+core 1.
+
 ## Summary
 
 | Budget | Total | Used | Left | Limit to watch |

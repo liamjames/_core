@@ -317,7 +317,11 @@ static uint32_t fork_state_save_retry_us;
 static uint8_t fork_state_save_tries;
 static void fork_state_save_service(void) {
   if (!ecto_state_save_pending || !playback_stopped) return;
-  if ((int32_t)(time_us_32() - fork_state_save_retry_us) < 0) return;
+  // (only after a failed try: 36 minutes after power-on a time of 0 looks like
+  // one that is still to come, 0.33.0, BS-29)
+  if (fork_state_save_tries > 0 &&
+      (int32_t)(time_us_32() - fork_state_save_retry_us) < 0)
+    return;
   if (!fork_core1_hold()) {
     fork_state_save_retry_us = time_us_32() + 100000;
     if (++fork_state_save_tries >= 24) {
