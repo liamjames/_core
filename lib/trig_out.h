@@ -45,6 +45,7 @@
 
 #ifndef TRIG_OUT_H
 #define TRIG_OUT_H 1
+#ifdef INCLUDE_ECTOCORE
 
 #define TRIG_OUT_PRE 88          // 2 ms at 44.1 kHz
 #define TRIG_OUT_HEARD 441       // 10 ms: less of a hit than this is a click
@@ -376,4 +377,5 @@ static TRIG_OUT_ONCE void __not_in_flash_func(TrigOut_finish)(
   t->hits++;
 }
 
+#endif  // INCLUDE_ECTOCORE
 #endif

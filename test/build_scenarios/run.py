@@ -26,6 +26,7 @@ catches the build it was written for).
 import argparse
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -938,6 +939,51 @@ def _(root, a):
     files = [str(p) for p in sorted([*root.glob("test/*/*.py"), *root.glob("dev/fork-*/*.py")])]
     r = run([py, "-I", "-c", "import sys\nfor p in sys.argv[1:]: compile(open(p, encoding='utf-8').read(), p, 'exec')", *files])
     need(r.returncode == 0, "a script does not compile on Python 3.11\n" + r.stderr[-500:])
+
+
+# BS-34 -----------------------------------------------------------------
+OTHER_TARGETS = ("zeptocore", "ezeptocore", "ezeptocore_midi", "ectocore", "zeptoboard")
+
+
+def target_flags(root, target, build):
+    """The compiler's arguments for main.c of another module's build: those of
+    the v0.3 build in `build`, with that target's own definitions."""
+    def defs(path):
+        src = re.sub(r"#.*", "", path.read_text())
+        body = src.split("target_compile_definitions", 1)[1].split("PRIVATE", 1)[1].split(")", 1)[0]
+        return [x for x in body.split() if re.match(r"[A-Za-z_]\w*(=|$)", x)], src
+    mk = (build / "CMakeFiles/_core.dir/flags.make").read_text()
+    var = lambda n: shlex.split(re.search(rf"^{n} = (.*)$", mk, re.M).group(1))
+    cm = root / "lib/cmake"
+    own, _ = defs(cm / "ectocore_compile_definitions_v0.3.cmake")
+    drop = {x.split("=")[0] for x in own} | {"INCLUDE_MIDI", "LIB_PICO_STDIO_USB"}
+    keep = [x for x in var("C_DEFINES") if x[2:].split("=")[0] not in drop]
+    other, src = defs(cm / f"{target}_compile_definitions.cmake")
+    usb = re.search(r"pico_enable_stdio_usb\(\$\{PROJECT_NAME\} 1\)", src)
+    sdk = next(x for x in var("C_INCLUDES") if x.endswith("/src/rp2_common/hardware_gpio/include"))
+    sdk = sdk[:-len("/src/rp2_common/hardware_gpio/include")]
+    return keep + ["-D" + x for x in other] + (["-DLIB_PICO_STDIO_USB=1"] if usb else []) + \
+        var("C_INCLUDES") + ["-isystem", sdk + "/src/rp2_common/pico_stdio_usb/include"] + var("C_FLAGS")
+
+
+@check("BS-34", "elf", "main.c compiles for the zeptocore, ezeptocore and production Ectocore too")
+def _(root, a):
+    if not a.elf:
+        raise Skip("no --elf (it needs the build folder)")
+    build = Path(a.elf).resolve().parent
+    gcc = tool("arm-none-eabi-gcc")
+
+    def one(target):
+        r = run([gcc, *target_flags(root, target, build), "-fsyntax-only", "-w",
+                 str(root / "main.c")], timeout=200)
+        return target, r.returncode, [l for l in r.stderr.splitlines() if "error:" in l]
+    with ThreadPoolExecutor(os.cpu_count() or 1) as pool:
+        bad = [(t, e) for t, code, e in pool.map(one, OTHER_TARGETS) if code]
+    need(not bad, "fork code breaks another module's build:\n" +
+         "\n".join(f"{t}: {l}" for t, e in bad for l in (e[:4] or ["compiler error"])))
+
+
+listed("BS-34", "pr", "build.yml passes on the working branch before it is merged into main")
 
 
 # ------------------------------------------------------------- catalogue

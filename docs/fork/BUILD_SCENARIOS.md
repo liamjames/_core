@@ -467,6 +467,20 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 - **Lesson:** run the scenarios with CI's Python (`.venv/bin/python`) before pushing.
 - **Checks:** src, every script in `test/` and `dev/fork-*` compiles on Python 3.11.
 
+### BS-34 0.28.0 to 0.34.0: the zeptocore did not build
+
+- **Found:** `build.yml` on the working branch before the merge into `main`, 1 January
+  2027 (`45d945b`, run 53215384034). `main` never had it.
+- **Cause:** `lib/trig_out.h` (0.28.0) was not behind `INCLUDE_ECTOCORE` and, since
+  0.28.1, uses fields of the beat repeat that only the Ectocore has. BS-13 again: the
+  working branch only builds the v0.3 firmware, so nobody saw it for four releases.
+- **Fix:** the whole header is behind `INCLUDE_ECTOCORE`. The Ectocore firmware is the
+  same.
+- **Checks:** elf, `main.c` compiles with the definitions of the zeptocore, ezeptocore
+  (and its MIDI build), production Ectocore and zeptoboard, in a few seconds after
+  every firmware build; pr, `build.yml` on the working branch before a merge into `main`:
+  `gh workflow run build.yml --repo liamjames/_core --ref ectocore-fx-triplet-tunnel`.
+
 ## Proof
 
 Each check was run on a checkout of the build it was written for
@@ -502,6 +516,7 @@ and passes on 0.26.0 (`570388c`):
 | BS-31 | 0.33.1 `9cb7acd` | src and host fail |
 | BS-32 | 0.33.2 `cbea6e5`, 0.33.1 `9cb7acd` | src and host fail |
 | BS-33 | 0.34.0 `a56283d` | src fails |
+| BS-34 | 0.34.0 `45d945b` | elf fails (zeptocore, zeptoboard) |
 | BS-29 | 0.32.0 `e0d31d0` | src fails; host fails with 0.33.0's test on 0.32.0's code |
 
 BS-11 and BS-13 are process checks (a fresh build, the PR checks into

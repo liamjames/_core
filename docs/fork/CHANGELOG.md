@@ -26,6 +26,8 @@ places where a jump cut its hit (BS-32).
 - **Start:** the 28 ms are made up 40 ms after the first hit, not 10 ms into it, and
   the pattern joins on a 1/8, so the first kick is not cut short.
 - The SAMPLE knob still switches at once, in the middle of a slice, as before.
+- The zeptocore builds again: the trigger output of 0.28.0 is kept to the Ectocore
+  (BS-34). The Ectocore firmware itself does not change.
 
 ## 0.33.2
 
