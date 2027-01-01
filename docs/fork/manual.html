@@ -67,6 +67,7 @@ svg#panel{display:block;width:100%;height:auto}
 .layernote{font-size:14.5px;color:var(--soft);margin-top:10px}
 
 /* cheat sheet table */
+.tree{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);padding:12px 14px;border-radius:6px;overflow-x:auto;margin:10px 0}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)}
 thead th{font-family:Archivo,sans-serif;font-stretch:80%;font-size:17px;border-bottom:2px solid var(--ink)}
@@ -136,7 +137,7 @@ footer.band{font-size:14px;color:var(--soft)}
 </header>
 
 <nav class="band" aria-label="Sections"><div class="row scroll">
-  <a href="#quick">Quick reference</a><a href="#sheet">Cheat sheet</a><a href="#combos">Combos</a><a href="#break">BREAK</a><a href="#amen">AMEN</a><a href="#clock">Clock and bar</a><a href="#midi">MIDI</a><a href="#jacks">CV and jacks</a><a href="#leds">LEDs</a><a href="#system">Boot and care</a><a href="#status">Test status</a>
+  <a href="#quick">Quick reference</a><a href="#sheet">Cheat sheet</a><a href="#combos">Combos</a><a href="#break">BREAK</a><a href="#amen">AMEN</a><a href="#clock">Clock and bar</a><a href="#midi">MIDI</a><a href="#card">SD card</a><a href="#jacks">CV and jacks</a><a href="#leds">LEDs</a><a href="#system">Boot and care</a><a href="#status">Test status</a>
 </div></nav>
 
 <section class="band" id="quick">
@@ -262,8 +263,7 @@ footer.band{font-size:14px;color:var(--soft)}
         <p><b>MIDI clock</b> (jack or USB, channel 1) <span class="b ok">Tested</span>: start and stop follow the sequencer. The loop realigns to its first slice every 4 bars of the CC 85/86 bar: 16 beats in 4/4, 20 in 5/4 (heard on the module in 0.16.0). A MIDI stop does not save the bank and sample; TAP + MULT does.</p>
         <p><b>MIDI clock gone</b> <span class="b ok">Tested</span> (0.18.1): about three steps after the last MIDI clock pulse (cable out, sequencer off), the clock counts as stopped, as the analog clock does. With "Clock stop" on in the sample manager (the default) the module goes quiet; tap TAP to play on the internal clock. With it off, the module plays on at the last tempo. Noise while a MIDI cable goes in or out is ignored for 300 ms.</p>
         <p><b>Bank and sample over MIDI</b> <span class="b new">Untested</span> (0.19.0): one CC picks both. CC 89 = bank × 16 + sample for banks 1 to 8, CC 90 the same for banks 9 to 16 (counting from 0: CC 89 value 35 is bank 3, sample 4). The switch waits for the next beat 1 of the CC 85/86 bar. A sample in the same bank starts exactly on beat 1. <b>Another bank, no gap</b> <span class="b new">Untested</span> (0.27.0): the module reads the new sample in the background as soon as the CC arrives, and it takes over exactly on beat 1 like a change on a step, with the effects still running. Send the CC a beat or more before the bar line; one that comes right on it lands on the following beat 1. For a fraction of a second after the change the rest of that bank loads, and other samples or banks you ask for wait, then play. While stopped it switches at once. Banks or samples not on the card are ignored.</p>
-        <p><b>Sample sets</b> <span class="b ok">Tested</span> (0.22.0) · gap-free <span class="b new">Untested</span> (0.23.0, 0.24.0): up to 128 sets of banks on one card. Make a folder <code>sets</code> in the card root, and in it <code>001</code>, <code>002</code> … <code>128</code>, each laid out like the card root: <code>bank1</code> … <code>bank8</code> with their samples (copy bank folders the sample manager made). With <code>sets/001</code> on the card, <b>CC 90 picks the set</b> (value 0 = set 1, 127 = set 128) and CC 89 the bank and sample in it. The new set starts on the next beat 1 at bank 1 sample 1, on its first slice.</p>
-        <p><b>No gap</b> (0.23.0): while the current set plays, the module reads the new one in the background and swaps it in on beat 1 with no fade. Send the CC a beat or more before the bar line; one that comes too late lands on the following beat 1. For a second or so after the change, other samples and banks you ask for wait, then play. <b>At power-on the module indexes every new set</b> (0.24.0): it writes an <code>index.bin</code> in each set folder that has none, about 1.5 s per set of 128 samples, once. The two mode LEDs flash in turn while it works; after that, power-on is as quick as before, and every set is gap-free from its first visit. If you change a set's samples on a PC, its next visit has one short gap (fade, load, index rewritten); delete that set's <code>index.bin</code> instead and the next power-on rebuilds it. A set folder that is missing or empty is ignored. The module starts in set 1; each set keeps its own savefiles. Without a <code>sets</code> folder everything works as before and CC 90 picks banks 9 to 16.</p>
+        <p><b>Sample sets over MIDI:</b> with a <code>sets</code> folder on the card, CC 90 picks one of up to 128 sets and CC 89 the bank and sample in it. See <a href="#card">SD card</a>.</p>
         <p><b>Mute the slices over MIDI</b> <span class="b new">Untested</span> (0.28.0): CC 102 at 64 to 127 mutes the slices, 0 or 5 to 63 brings them back (1 to 4 is the bar number, below). The loop, AMEN and BREAK run on in silence, so it returns exactly where it would have been, at the same volume. Clock out keeps going and trig out goes quiet. A change starts on the loop's next step: send the CC a little before it (a 1/16 is safe) for a clean edge, because one sent right on the step arrives just after the clock and lets the start of that hit through, or clips it on the way back. A MIDI start keeps the mute; starting with TAP or TAP + MULT clears it.</p>
         <p><b>Half and double time</b> <span class="b ok">Tested</span> (0.18.0, MIDI clock only; half time played on the module, double time not yet): the loop plays one step every 1/8 note of the MIDI clock. For half or double time by default, put an empty file named <code>midi_clock-half</code> or <code>midi_clock-double</code> in the SD card's root or <code>settings/</code> folder; it is read at power-on. Hold <b>MODE</b> and tap <b>MULT</b> to halve the rate and tap again to go back: normal to half time, double to normal. The ring flashes blue for half time, green for back. The change waits for the sequencer's next bar line (every bar in 4/4 and 5/4, every 2 bars from 7/8 into half time), then the loop and the bar restart on the first slice. In half time one loop bar spans two of the sequencer's bars, and the clean downbeats, AMEN loops and the 4-bar realign count loop bars.</p>
         <h3>Clock out (MULT)</h3>
@@ -294,7 +294,58 @@ footer.band{font-size:14px;color:var(--soft)}
   </div>
 </section>
 
-<section class="band alt" id="jacks">
+<section class="band alt" id="card">
+  <div>
+    <h2>SD card: banks and sets</h2>
+    <p>The card can be laid out in two ways. Both can be played with the knobs; the second needs MIDI to change set.</p>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Layout</th><th>Banks</th><th>Samples</th><th>Chosen with</th></tr></thead>
+      <tbody>
+        <tr><th>Banks only</th><td>up to 16</td><td>16 a bank, 256 in all</td><td>BANK + SAMPLE, or CC 89 (banks 1 to 8) and CC 90 (banks 9 to 16)</td></tr>
+        <tr><th>Sample sets</th><td>8 in each of up to 128 sets: 1,024</td><td>16 a bank, 128 a set, 16,384 in all</td><td>CC 90 for the set; BANK + SAMPLE or CC 89 inside it</td></tr>
+      </tbody>
+    </table></div>
+    <div class="two" style="margin-top:22px">
+      <div>
+        <h3>Banks only <span class="b ok">Tested</span></h3>
+<pre class="tree">bank1/
+  0.0.wav        sample 1
+  0.0.wav.info   its slices and markers
+  1.0.wav        sample 2
+  1.0.wav.info
+  ...            up to 15.0.wav, sample 16
+bank2/
+...
+bank16/
+settings/        sample manager settings</pre>
+        <p>Sample numbers in file names start at 0, so sample 1 is <code>0.0.wav</code>. Every sample needs its <code>.info</code> file; one without it is skipped. The sample manager writes all of this, along with files such as <code>0.1.wav</code> and <code>0.name.json</code>. Keep each sample's files together when you copy it.</p>
+        <p>Empty banks and gaps between samples are fine. Each sample can hold up to 255 slices and 31 kick, 31 snare and 31 other markers (16 of each before 0.25.0, and in the sample manager).</p>
+      </div>
+      <div>
+        <h3>Sample sets <span class="b ok">Tested</span> <span class="small muted">(0.22.0)</span></h3>
+<pre class="tree">sets/
+  001/           set 1
+    bank1/       as in Banks only
+    ...
+    bank8/
+    index.bin    written by the module
+  002/           set 2
+  ...
+  128/           set 128
+settings/        for the whole card</pre>
+        <p><b>To make a set,</b> copy the bank folders the sample manager made into a folder with a three-digit name. Start with <code>sets/001</code>: without it the module ignores <code>sets</code>. Other numbers can be missing.</p>
+        <p><b>With <code>sets/001</code> on the card,</b> bank folders in the card's root are not played, so move them into a set. CC 90 then picks sets, not banks 9 to 16: value 0 is set 1, 127 is set 128. Keep to 8 banks a set, because CC 89 only reaches banks 1 to 8.</p>
+        <p><b>Changing set:</b> the new set starts at bank 1 sample 1, on its first slice, on the next beat 1. A set folder that is missing or empty is ignored. The module always starts in set 1. Each set keeps its own savefiles.</p>
+      </div>
+    </div>
+    <h3>Changing set with no gap <span class="b new">Untested</span> <span class="small muted">(0.23.0, 0.24.0)</span></h3>
+    <p>While the current set plays, the module reads the new one in the background and swaps it in on beat 1 with no fade. Send the CC a beat or more before the bar line; one that comes too late lands on the following beat 1. For a second or so after the change, other samples and banks you ask for wait, then play.</p>
+    <p><b>The first power-on with new sets takes longer:</b> the module writes an <code>index.bin</code> in each set folder that has none, about 1.5 s per set of 128 samples, once. The two mode LEDs flash in turn while it works.</p>
+    <p><b>After changing a set's samples on a PC,</b> delete that set's <code>index.bin</code>, and the next power-on writes a new one. If you leave it, the set's next visit has one short gap while the index is rewritten.</p>
+  </div>
+</section>
+
+<section class="band" id="jacks">
   <div>
     <h2>CV and jacks</h2>
     <div class="two">
@@ -309,7 +360,7 @@ footer.band{font-size:14px;color:var(--soft)}
   </div>
 </section>
 
-<section class="band" id="leds">
+<section class="band alt" id="leds">
   <div>
     <h2>What the lights say</h2>
     <div class="leds" id="ledlist"></div>
@@ -318,7 +369,7 @@ footer.band{font-size:14px;color:var(--soft)}
   </div>
 </section>
 
-<section class="band alt" id="system">
+<section class="band" id="system">
   <div>
     <div class="two">
       <div>
@@ -338,7 +389,7 @@ footer.band{font-size:14px;color:var(--soft)}
   </div>
 </section>
 
-<section class="band" id="status">
+<section class="band alt" id="status">
   <div>
     <h2>Test status at 0.34.0</h2>
     <p>Everything up to 0.17.1 has been played on the module and approved (12 December 2026): clean downbeats, MIDI over the jack (start/stop, CC 18, 24, 85, and 86 and 87 as they were numbered before 0.29.0), the 4-bar realign, 5/4 and 7/8, AMEN loops of whole bars, and the MODE layer before the limiter. Since then: the 0.18.1 MIDI fixes (power-on with MIDI, clock stop, the noise guard; 15 December) and 0.21.0, AMEN bars on a kick in odd meters and the slower boot display, and half time against the MIDI clock (16 December), and sample sets with the 0.22.0 gap (18 December). 0.34.0 passed on 1 January 2027: AMEN as invention, BREAK as energy, whole hits at every slice jump, stutters, and stops and starts.</p>
