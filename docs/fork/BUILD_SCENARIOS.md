@@ -410,8 +410,8 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
   clean 1/8 slices: "clipping slices and sounds bad even at tempos of 140bpm or
   lower", on every loop; with AMEN and BREAK fully left it is fine, "the issue arises
   when the slice jumps". The same bank was clean in a shuffle on a PC.
-- **Cause (from the code and the model; the `_jmp` build is to confirm it on the
-  module):** the audio core reads the file 2.8 blocks, 28 ms, ahead of the play
+- **Cause (from the code and the model; 0.34.0 on the module sounds seamless, owner,
+  1 January 2027):** the audio core reads the file 2.8 blocks, 28 ms, ahead of the play
   position, always (`latency_factor`, upstream's, so the sound is on the clock in
   spite of the output's buffers). Straight on that is only a shift. But a jump to a
   hit then begins 28 ms into it, and the piece before has by then played 28 ms into
