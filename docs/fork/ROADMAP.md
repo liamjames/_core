@@ -510,7 +510,8 @@ start odds on the downbeat, and effects end at the barline.
       on the step, and skips at each change of tempo (BS-32).
 - [x] On the module (owner, 1 January 2027, by ear): "much better, to my ears the
       joins between slices sound seamless" (H10). The `_jmp` build's COM port did not
-      show on the owner's PC, so there are no `[sum]` lines; not looked into further.
+      show on the owner's PC, so there are no `[sum]` lines. USB serial is linked into
+      that build and its start-up code is as in 0.27.0; the cause is not known.
 - [ ] On the module, both knobs at 12 o'clock for two minutes, then BREAK at 10, 2
       and right, then AMEN at 9, 2 and right; 4/4 at 170 and 200 BPM, then 7/8.
 - [ ] Owner's verdict: the right way forward? Then the OTT, the old AMEN and
