@@ -42,8 +42,7 @@ document. [ROADMAP.md](ROADMAP.md) lists the planned work, and
    `lib/break_bar.h`). Edits are fills into the downbeat, not over it.
    When the bar's grouping holds a three (7/8, 6/8, 3+3+2), the start of
    every group is kept too, more loosely (0.29.0). Over a 4-bar phrase the
-   fill goes in the last group of bar 4, and bar 1 has fewer edits (0.30.0,
-   on test).
+   fill goes in the last group of bar 4, and bar 1 has fewer edits (0.30.0).
 
 ## Knob positions
 
@@ -125,7 +124,7 @@ transients or breaks the pulse at high settings is a bug, not character.
 - **Rhythmic edits** (0.10.0, `lib/break_rhythm.h`, slot 9) replay or move
   whole 1/16s: swing, doubles, skips, ghost snares, half time, double speed
   and regrouping in threes (in the bar's own groups when it holds a three,
-  0.30.0, on test). They own playback while they run (as an extreme
+  0.30.0). They own playback while they run (as an extreme
   retrigger does) and publish each jump a block early with a pre-roll, so
   hits land on time without flams. A new edit must keep every hit whole and
   rejoin the pattern.
@@ -181,7 +180,7 @@ rerolls the variations. Turning right evolves it cleanly towards three things:
   (`dev/fork-slices/`).
 - **Not its job:** tone, momentary effects, anything that does not repeat.
 
-## AMEN and BREAK by the phrase (0.31.0, on test)
+## AMEN and BREAK by the phrase (0.31.0)
 
 On loops it can read, both knobs work by musical places in the phrase
 (`lib/groove_compose.h`, `lib/groove_plan.h`, `lib/groove.h`,

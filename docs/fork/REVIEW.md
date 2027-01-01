@@ -50,11 +50,11 @@ The index is the BREAK effect slot, which is also the grimoire rune bit.
 | – | Gate (TAP held + sample knob, `FX_TIGHTEN`) | Not a BREAK effect: a manual control | Cuts every slice short after a set time | Same | **Keep as is.** A deliberate manual effect; checked on hardware, it is not the cause of the choppiness at high BREAK settings |
 | – | OTT | Production layer | Tails and ghost notes lifted about 1 dB | Lifted about 5 dB, up to 18 dB in gaps | **Rebuilt in 0.11.0** as a two-band upward compressor that never turns a hit down. On by default since 0.11.1, after a listen on the module |
 
-**0.31.0 (on test)** plays these 16 slots as notes in the gaps between kicks
+**0.31.0** plays these 16 slots as notes in the gaps between kicks
 and snares, planned a bar ahead (DESIGN.md, "AMEN and BREAK by the phrase").
-The table above still holds for loops it cannot read. Verdict: **on test.**
+The table above still holds for loops it cannot read. Verdict: **merged with 0.34.0.**
 Listen for: too few notes at 10 o'clock, too few or too tame fully right, and
-whether pitched repeats are now rare enough. **0.33.0 (on test)** makes phrases of
+whether pitched repeats are now rare enough. **0.33.0** makes phrases of
 them, and BREAK also sets how dense the bars are and how long the fills: 10 and 11
 % of the bars have effects at 10 o'clock, 19 and 20 % at 12, 28 % at 2, 50 % fully
 right (a clean Amen and loop 6 of the owner's bank 1, AMEN at 12 o'clock).
@@ -80,8 +80,8 @@ rhythmic edits (9) and the old AMEN and BREAK (BS-32).
 | Downbeats change last | Yes (thresholds 12–32 on beats; since 0.17.0 by place in the bar, so in any meter) | **Keep** |
 | Odd meters (not 4/4) | 0.20.0's rebuild in groups of 2 and 3 was too repetitive (withdrawn in 0.20.1). Since 0.21.0, off fully left, each bar's first step plays a kick (the nearest kick slice); everything else as 0.17.0 | **New in 0.21.0.** Listen in 5/4 and 7/8 |
 | Groups of three (CC 87) | Since 0.29.0 group starts take the place of beats: they change last and swap only with each other. Kicks and snares are not placed by group | **New in 0.29.0.** Listen in 7/8 as 2+2+3 and 4/4 as 3+3+2 |
-| Themes (0.32.0, on test) | Calls and answers from pieces of mixed length, two themes a chapter, new ones without end. Replaces shuffles, kick insertion and jumps where the loop fits. Model, loops 4 to 8 of the owner's bank 1, 8 rerolls, 32 bars, fully right, 0.30.0 on the half-bar banks against 0.32.0 on clean 1/8s: bars that begin with a kick 89 and 100 % in 4/4, 94 and 100 % in 7/8; backbeat kept 89 and 97 %, 76 and 95 %; bars left as the loop has them 31 and 6 %, 16 and 6 %; different bars in 32: 8 and 22 (by their slices), and then new ones. 0.30.0 on the same 1/8 bank keeps 62 % of the backbeat in 4/4 and 30 % in 7/8 | **On test.** Numbers say the rules hold, not that it sounds better: the owner's ears decide |
-| Composing with single hits (0.33.0, on test) | Takes the place of 0.32.0's pieces: ideas, answers, figures across the beat and fills, each note a marked hit. Hits doubled or clipped in 96 bars, AMEN at 12 o'clock and fully right, against 0.32.0 fully right: loop 6 of the owner's bank 1 at 200 BPM 1 / 2 and 3 / 3 against 14 / 14; a clean Amen 2 / 5 and 4 / 7 against 14 / 0; loop 5 in 7/8, whose grace notes have no marks, 38 / 34 and 25 / 21 against 1 / 0. Loudness within 0.5 dB of the loop | **On test.** Listen with both knobs up |
+| Themes (0.32.0) | Calls and answers from pieces of mixed length, two themes a chapter, new ones without end. Replaces shuffles, kick insertion and jumps where the loop fits. Model, loops 4 to 8 of the owner's bank 1, 8 rerolls, 32 bars, fully right, 0.30.0 on the half-bar banks against 0.32.0 on clean 1/8s: bars that begin with a kick 89 and 100 % in 4/4, 94 and 100 % in 7/8; backbeat kept 89 and 97 %, 76 and 95 %; bars left as the loop has them 31 and 6 %, 16 and 6 %; different bars in 32: 8 and 22 (by their slices), and then new ones. 0.30.0 on the same 1/8 bank keeps 62 % of the backbeat in 4/4 and 30 % in 7/8 | **On test.** Numbers say the rules hold, not that it sounds better: the owner's ears decide |
+| Composing with single hits (0.33.0) | Takes the place of 0.32.0's pieces: ideas, answers, figures across the beat and fills, each note a marked hit. Hits doubled or clipped in 96 bars, AMEN at 12 o'clock and fully right, against 0.32.0 fully right: loop 6 of the owner's bank 1 at 200 BPM 1 / 2 and 3 / 3 against 14 / 14; a clean Amen 2 / 5 and 4 / 7 against 14 / 0; loop 5 in 7/8, whose grace notes have no marks, 38 / 34 and 25 / 21 against 1 / 0. Loudness within 0.5 dB of the loop | **On test.** Listen with both knobs up |
 | CV plugged into Amen | Upstream CV start/stop behaviour | **Keep.** Separate mode, not part of the knob's philosophy |
 
 ## Known risks

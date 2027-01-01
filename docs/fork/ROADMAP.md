@@ -440,7 +440,7 @@ start odds on the downbeat, and effects end at the barline.
 - [ ] Owner's choice of what to use the grouping for next (kicks and snares by
       group, whole source bars per bar, fills by phrase).
 
-## 0.30.0: fills by phrase, edits in the bar's own groups (test branch)
+## 0.30.0: fills by phrase, edits in the bar's own groups
 
 - [x] Owner's pick (30 December 2026): ideas 3 and 5, on
       `test-fills-and-groups`, from 0.29.0.
@@ -454,7 +454,7 @@ start odds on the downbeat, and effects end at the barline.
       slot 9, regroups in 2+2+3.
 - [ ] Owner's verdict on each: merge, retune or drop.
 
-## 0.31.0: AMEN and BREAK by the phrase (test branch)
+## 0.31.0: AMEN and BREAK by the phrase
 
 - [x] Owner's pick (31 December 2026): both knobs in one test build, on
       `test-musical-amen-break`, from 0.30.0.
@@ -473,11 +473,11 @@ start odds on the downbeat, and effects end at the barline.
       that makes banks with clean 1/8 slices (`dev/fork-slices/`).
 - [ ] On the module: AMEN at 10, 12, 2 o'clock and right with BREAK off; then
       BREAK alone; then both, in 4/4 and 7/8.
-- [ ] Owner's verdict: is it more musical than 0.30.0, is AMEN too repetitive
+- [x] (Superseded by 0.34.0.) Owner's verdict: is it more musical than 0.30.0, is AMEN too repetitive
       (as 0.20.0 was), is BREAK sparse enough at 10 and wild enough at 5
       o'clock?
 
-## 0.32.0: AMEN without end (test branch `test-amen-phrases`)
+## 0.32.0: AMEN without end
 
 - [x] Themes A and B, call and answer, mixed piece lengths on the bar's groups,
       chapters of 32 bars, new themes in the background.
@@ -489,10 +489,10 @@ start odds on the downbeat, and effects end at the barline.
 - [ ] On the module, BREAK off: AMEN at 10, 12, 2 o'clock and right, two minutes
       each, in 4/4 at 200 BPM, then in 7/8 and 5/8; the attenuverter at 12, then
       fully left and fully right.
-- [ ] Owner's verdict: more musical than 0.30.0? New themes too often or too
+- [x] (Superseded by 0.34.0.) Owner's verdict: more musical than 0.30.0? New themes too often or too
       seldom? Merge, retune or drop.
 
-## 0.33.0: one composer, two knobs (test branch `test-long-break-compose`)
+## 0.33.0 and 0.34.0: one composer, two knobs (merged 1 January 2027)
 
 - [x] Long Break's way of composing in integers, model first: ideas from single
       hits, seven courses, five fills, effect phrases, chapters of 64 bars.
@@ -514,8 +514,10 @@ start odds on the downbeat, and effects end at the barline.
       that build and its start-up code is as in 0.27.0; the cause is not known.
 - [ ] On the module, both knobs at 12 o'clock for two minutes, then BREAK at 10, 2
       and right, then AMEN at 9, 2 and right; 4/4 at 170 and 200 BPM, then 7/8.
-- [ ] Owner's verdict: the right way forward? Then the OTT, the old AMEN and
-      BREAK and what else can go.
+- [x] Stutters on whole hits, and the first hit whole after stops and starts (H11),
+      with BREAK at 12 o'clock (owner, 1 January 2027: "Tests pass, we can merge").
+- [x] Owner's verdict: 0.34.0 takes the place of 0.30.0 and is merged.
+- [ ] Decide whether the OTT, the old AMEN and BREAK or anything else can go.
 
 ## 1.0.0: hardware-verified
 

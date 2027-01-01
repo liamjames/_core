@@ -21,11 +21,8 @@ specific to the owner's v0.3 BETA module. For status and next steps, read
 
 | Branch | What it is |
 |---|---|
-| `ectocore-fx-triplet-tunnel` | **The working branch.** All fork work since 0.7.0. Commit here. |
-| `test-fills-and-groups` | **The current firmware** (the owner, 1 January 2027: "last good firmware 0.30.0"). 0.30.0: fills by phrase (`break_bar_fill` in `lib/break_bar.h`) and the regroup in the bar's own groups (`break_rhythm_groups` in `lib/break_rhythm.h`). Not merged yet: ask the owner first. |
-| `test-musical-amen-break` | **On test**, 0.31.3: AMEN and BREAK by the phrase. Stopped on 1 January 2027 because AMEN cut finer than the half-bar slices (BS-28), opened again the same day by the owner for banks with clean 1/8 slices (`dev/fork-slices/`). Do not merge it: the owner judges it first. |
-| `test-amen-phrases` | **On test**, 0.32.0, from `test-musical-amen-break`: AMEN writes themes and goes on without end, as the owner's Long Break app does. Stays a test branch until the owner finds it more musical than 0.30.0. |
-| `test-long-break-compose` | **On test**, 0.34.0, from `test-amen-phrases`: one composer after the owner's Long Break, AMEN as invention and BREAK as energy. Breaking changes: it stays a branch until the owner is sure (1 January 2027). |
+| `ectocore-fx-triplet-tunnel` | **The working branch, and the current firmware:** 0.34.0 since 1 January 2027 ("Tests pass, we can merge"). All fork work since 0.7.0. Commit here. |
+| `test-fills-and-groups`, `test-musical-amen-break`, `test-amen-phrases`, `test-long-break-compose` | Merged: the steps from 0.30.0 to 0.34.0, each in the one after it. `test-fills-and-groups` is 0.30.0, the build to go back to. Nothing new goes here; only the owner deletes them. |
 | `main` | Since `fx-v0.17.1` (12 December 2026): the fork's tested releases, merged from the working branch, on top of upstream's commits after v8.1.0 (VCV Rack toolchain, sample manager fixes; none touch the firmware sources). Merge the working branch in after each approved release. To take later upstream work, merge `upstream/main` into the working branch first. |
 
 Older branches were deleted on 12 December 2026. Their history is still reachable:
@@ -130,7 +127,7 @@ files; fork headers say "Ectocore fork" at the top.
 | `lib/retrig_extreme.h` | Extreme retrigger bursts on tight slices (BREAK 13, 14) |
 | `lib/comb.h` | Comb (BREAK 6), kept as it is |
 | `lib/amen_turing.h` | The Amen knob: full-length Turing-style slice loops, kick insertion, shuffles, mutation rate on the attenuverter; in odd meters every bar starts on a kick (0.21.0) |
-| `lib/groove_compose.h`, `lib/groove_plan.h`, `lib/groove.h`, `lib/groove_fx.h` | AMEN and BREAK by the phrase (on test). 0.33.0: the composer (ideas, courses, fills, effect phrases, chapters, all from a seed: `GrooveForm_step`, `GrooveForm_bar`); the sample's hits and meter and the bar's plan (`GroovePlan_bar`); the timer that plays it; the main loop's part. Where a loop does not fit, `amen_turing.h` and `break_knob.h` play as before. Host test `test/groove/`, model `dev/fork-sim/groove.py` |
+| `lib/groove_compose.h`, `lib/groove_plan.h`, `lib/groove.h`, `lib/groove_fx.h` | AMEN and BREAK by the phrase. 0.33.0: the composer (ideas, courses, fills, effect phrases, chapters, all from a seed: `GrooveForm_step`, `GrooveForm_bar`); the sample's hits and meter and the bar's plan (`GroovePlan_bar`); the timer that plays it; the main loop's part. Where a loop does not fit, `amen_turing.h` and `break_knob.h` play as before. Host test `test/groove/`, model `dev/fork-sim/groove.py` |
 | `lib/fork_sets.h` | Sample sets (0.22.0): `sets/NNN` entered as the current directory, CC 90 set changes through the bank transition (the slow path since 0.23.0); every set indexed at power-on (`fork_sets_prepare`, 0.24.0); the per-set `index.bin` is in `lib/bank_metadata.c` |
 | `lib/fork_set_swap.h` | Gap-free set changes (0.23.0) and bank changes (0.27.0, `FSJ_KIND_BANK`): the next set read in the audio core's spare time (`metadata_next_*`), the beat-1 swap handshake between the cores, the background bank load (`metadata_bg_*`); host tests in `test/set_index/` |
 | `lib/slice_fade.h` | 0.7–1.5 ms fades on slice jumps, so attacks survive |
