@@ -239,10 +239,10 @@ static int verify(const char *what, int32_t t0, int32_t t1, double f0, int32_t t
   int32_t bar = break_bar_ticks();
   int n = 0, seen = 0;
   for (int32_t b = t0 / bar; b < t1 / bar; b++) {
-    uint8_t role;
+    uint8_t role; GrooveBar form;
     // (a bar whose last slice is cut short: each starts where a slice does)
     int32_t cut = clock_in_do ? break_bar_cut(smp[0].splice_trigger) : 0;
-    groove_bar_source(b, cut ? b * (cut * smp[0].splice_trigger - bar) : groove.shift, amen_turing_level, &role, true);
+    groove_bar_source(b, cut ? b * (cut * smp[0].splice_trigger - bar) : groove.shift, amen_turing_level, &role, &form, true);
     int32_t half = tunnels && (role & 1) ? groove_map.half : 99;
     int prev = -1;
     for (int p = 0; p < groove_map.bar; p++) {
@@ -453,8 +453,8 @@ int main(int argc, char **argv) {
               for (int b = 0; b < n; b++) {  // each bar as it is planned for the next
                 int32_t t;
                 groove_now(&t);
-                uint8_t role;
-                groove_bar_source(t / bar + 1, groove.shift, 32, &role, true);
+                uint8_t role; GrooveBar form;
+                groove_bar_source(t / bar + 1, groove.shift, 32, &role, &form, true);
                 memcpy(z + b * groove_map.bar, groove_cur, 2u * groove_map.bar);
                 run(bar);
               }

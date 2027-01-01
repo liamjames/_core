@@ -89,11 +89,12 @@ class Loop:
     def amen(s, level, bar):
         o = arr([0] * 64); C.g_amen(level, bar, o); return list(o[:s.bar])
 
-    def plan(s, src, nxt, role, depth, slots=ALL, tunnel=False, seed=1):
+    def plan(s, src, nxt, bar, level, depth, slots=ALL, tunnel=False, seed=1):
         ev, fx = arr([0] * 240), arr([0] * 9)
-        n = C.g_bar(arr(src), nxt, role, depth, slots, int(tunnel), ctypes.c_uint(seed), ev, fx)
+        n = C.g_bar(arr(src), nxt, bar, level, depth, slots, int(tunnel), ctypes.c_uint(seed), ev, fx)
         r = arr([0] * 48); k = C.g_runs(r)
-        s.runs = [tuple(r[4 * i:4 * i + 4]) for i in range(k)]
+        # slot, from, to, whether it starts with the bar's own hit, pitch, kind of move, which move
+        s.runs = [(r[4 * i] & 255, *r[4 * i + 1:4 * i + 4], (r[4 * i] >> 8 & 255) - 32, r[4 * i] >> 16 & 15, r[4 * i] >> 20) for i in range(k)]
         return [tuple(ev[5 * i:5 * i + 5]) for i in range(n)], [tuple(fx[3 * i:3 * i + 3]) for i in range(3) if fx[3 * i] >= 0]
 
     def show(s, src):
@@ -143,19 +144,20 @@ def check(l, meter, rolls, bpm=0):
         src = [l.amen(16, b) for b in range(bars)] + [l.amen(16, 0)]
         for depth in (0, 73, 146, 256):
             for b in range(bars):
-                seed = roll * 1000 + b * 7 + depth
-                ev, fx = l.plan(src[b], src[b + 1][0], b % 4, depth, seed=seed)
-                assert ev == l.plan(src[b], src[b + 1][0], b % 4, depth, seed=seed)[0]
+                seed = roll * 1000
+                ev, fx = l.plan(src[b], src[b + 1][0], b, 16, depth, seed=seed)
+                assert ev == l.plan(src[b], src[b + 1][0], b, 16, depth, seed=seed)[0]
                 assert ev and ev[0][0] == 0 and len(ev) <= 48, 'events'; st['events'] = max(st.get('events', 0), len(ev))
                 assert all(x[0] < y[0] for x, y in zip(ev, ev[1:])), 'order'
                 last = None
                 for r in l.runs:
                     st['notes'][depth] = st['notes'].get(depth, 0) + 1 / (rolls * bars); st['slots'][r[0]] = st['slots'].get(r[0], 0) + 1
                     # a note never takes a kick's or a snare's place (a figure said again lands in a gap)
-                    assert not any(strong(src[b][p]) for p in range(r[1], r[2])) or (r[1] == l.bar - 1 and r[0] == 13), (l.name, meter, r, l.show(src[b]))
-                    assert not (r[0] in REPEATS and last in REPEATS and strong_gap(l, src[b], prev, r)), 'two repeats in a row'
+                    assert strong(src[b][r[1]]) == bool(r[3]) and not any(strong(src[b][p]) for p in range(r[1] + 1, r[2])), (l.name, meter, r, l.show(src[b]))
+                    assert b % 4, 'bar 1 is left alone'
+                    assert not (r[0] in REPEATS and last in REPEATS and prev[6] != r[6] and strong_gap(l, src[b], prev, r)), 'two repeats in a row'
                     last, prev = r[0], r
-                assert sum(r[0] == 14 for r in l.runs) <= (depth >= 146), 'pitched rolls'
+                assert len({r[6] for r in l.runs if r[0] == 14}) <= (depth >= 146), 'pitched rolls'
                 gaps = [y[0] - x[0] for x, y in zip(ev, ev[1:]) if x[3] & NOTE and y[3] & NOTE]
                 if depth < 146: assert all(g >= 16 for g in gaps), ('fast roll', depth, gaps)
                 assert all(g >= 12 for g in gaps), ('buzz', gaps)
@@ -175,7 +177,7 @@ def check(l, meter, rolls, bpm=0):
 def strong_gap(l, src, a, b):
     """no gap was left empty between two runs"""
     p, n = a[2], 0
-    while p < b[1]:
+    while p < b[1]:  # (a roll starts with the bar's own hit)
         if l.kinds[src[p]] not in 'KS': n += 1
         p += 1
     return n == 0
@@ -188,7 +190,7 @@ def render(l, wav, meter, level, depth, seed, slots=ALL, bpm=0, bars=16, first=0
     body = l.size // (2 * l.ch); x = x[(len(x) - body) // 2:][:body]; bpm = bpm or l.bpm; tick = 44100 * 60 / bpm / 192; fast = bpm / l.bpm
     l.use(meter, bpm); C.g_reroll(seed); ev = []
     for b in range(bars):
-        s = l.amen(level, first + b); e, fx = l.plan(s, l.amen(level, first + b + 1)[0], b % 4, depth, slots, False, seed * 100 + b); stop = [f for f in fx if f[0] == 15]
+        s = l.amen(level, first + b); e, fx = l.plan(s, l.amen(level, first + b + 1)[0], first + b, level, depth, slots, False, seed); stop = [f for f in fx if f[0] == 15]
         ev += [(b * l.bar * 48 + q[0], q[1] // (2 * l.ch), fast * 2 ** ((q[2] - 48) / 24), (q[3] & 63) / 32, q[3] & REV, stop and stop[0][1] == q[0] and stop[0][2] - stop[0][1]) for q in e]
     n = int(bars * l.bar * 48 * tick); y = np.zeros(n + 9000); pre = 480
     for i, (t, ph, r, g, rev, stop) in enumerate(ev):

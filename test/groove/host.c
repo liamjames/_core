@@ -32,11 +32,12 @@ void g_amen(int level, int bar, int *out) {
   for (int p = 0; p < groove_map.bar; p++) out[p] = cur[p];
 }
 // events: at, phase, pitch, level, slice; fx: slot, from, to
-int g_bar(const int *src, int next, int role, int depth, int slots, int tunnel, unsigned seed, int *ev, int *fx) {
+int g_bar(const int *src, int next, int bar, int level, int depth, int slots, int tunnel, unsigned seed, int *ev, int *fx) {
   for (int p = 0; p < groove_map.bar; p++) cur[p] = src[p];
-  GroovePlan_bar(&pl, cur, next, role, depth, slots, tunnel, seed);
+  GrooveBar f = form_bar(bar, (uint8_t)level);
+  GroovePlan_bar(&pl, cur, next, &f, depth, slots, tunnel, seed);
   for (int i = 0; i < pl.n; i++) ev[5*i] = pl.at[i], ev[5*i+1] = pl.phase[i], ev[5*i+2] = pl.pitch[i], ev[5*i+3] = pl.level[i], ev[5*i+4] = pl.slice[i];
   for (int i = 0; i < GROOVE_FX; i++) fx[3*i] = pl.fx[i].slot == 255 ? -1 : pl.fx[i].slot, fx[3*i+1] = pl.fx[i].from, fx[3*i+2] = pl.fx[i].to;
   return pl.n;
 }
-int g_runs(int *out) { for (int i = 0; i < groove_run_n; i++) out[4*i] = groove_runs[i].slot, out[4*i+1] = groove_runs[i].from, out[4*i+2] = groove_runs[i].to, out[4*i+3] = groove_runs[i].hit; return groove_run_n; }
+int g_runs(int *out) { for (int i = 0; i < groove_run_n; i++) out[4*i] = groove_runs[i].slot | (groove_runs[i].m.bend + 32) << 8 | groove_runs[i].m.act << 16 | groove_runs[i].move << 20, out[4*i+1] = groove_runs[i].from, out[4*i+2] = groove_runs[i].to, out[4*i+3] = groove_runs[i].kept; return groove_run_n; }

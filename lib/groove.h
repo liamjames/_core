@@ -453,28 +453,30 @@ static void groove_turn(int32_t phrase) {
 // What bar `b` plays into groove_cur; `t0` its first tick, `shift` as
 // groove.shift. Returns a number that says what went into it.
 static uint32_t groove_bar_source(int32_t b, int32_t shift, uint8_t level,
-                                  uint8_t *role, bool make) {
+                                  uint8_t *role, GrooveBar *form, bool make) {
   int32_t bar = groove_map.bar, n = groove_map.len;
   int32_t phrase = break_bar_base + b;
   *role = (uint8_t)(phrase & 3);
+  const GrooveChapter *c = (phrase >> 2) < groove.now.at ? &groove.was : &groove.now;
+  GrooveBar f = GroovePlan_form(c, phrase >> 2, *role, level);
+  *form = f;
+  // what BREAK goes by, too
+  uint32_t way = (uint32_t)f.close << 14 | (uint32_t)f.t->id << 16 | (uint32_t)f.held << 24 |
+                 (uint32_t)f.turn << 25;
   int32_t at = (int32_t)((((int64_t)b * bar * GROOVE_16TH + shift) /
                           GROOVE_16TH) % n);
   if (level == 0) {
     if (make)
       for (int32_t p = 0; p < bar; p++) groove_cur[p] = (uint16_t)((at + p) % n);
-    return (uint32_t)at;
+    return (uint32_t)at | way;
   }
   uint16_t own = (uint16_t)(groove_map.native ? at / bar % groove_map.bars
                                               : b % groove_map.bars);
-  const GrooveChapter *c = (phrase >> 2) < groove.now.at ? &groove.was : &groove.now;
-  GrooveBar f = GroovePlan_form(c, phrase >> 2, *role, level);
   if (make) {
     groove_own(own, groove_own_);
     GroovePlan_amen(&f, groove_own_, groove_cur);
   }
-  return own | (uint32_t)f.level << 8 | (uint32_t)f.close << 14 |
-         (uint32_t)f.held << 24 | (uint32_t)f.turn << 25 |
-         (uint32_t)f.t->id << 16;
+  return own | (uint32_t)f.level << 8 | way;
 }
 
 // Plans the bar playing at tick `t` or the next one, if it is missing or no
@@ -498,7 +500,8 @@ static void Groove_plan_ahead(int32_t t, int32_t depth, uint16_t slots) {
   for (int32_t b = now; b <= now + 1; b++) {
     int32_t shift = groove.shift + (b - now) * skip;
     uint8_t role, i;
-    uint32_t key = groove_bar_source(b, shift, level, &role, false);
+    GrooveBar form;
+    uint32_t key = groove_bar_source(b, shift, level, &role, &form, false);
     key = key * 2654435761u ^ (uint32_t)slots << 8 ^ role;
     for (i = 0; i < 3 && groove_plans[i].bar != b; i++) {
     }
@@ -512,18 +515,18 @@ static void Groove_plan_ahead(int32_t t, int32_t depth, uint16_t slots) {
     }
     // the 1/16 after this bar, for a note that leads into it
     uint8_t next_role;
-    groove_bar_source(b + 1, shift + skip, level, &next_role, true);
+    groove_bar_source(b + 1, shift + skip, level, &next_role, &form, true);
     uint16_t next = groove_cur[0];
-    groove_bar_source(b, shift, level, &role, true);
+    groove_bar_source(b, shift, level, &role, &form, true);
     // a buffer that holds neither this bar nor the next
     uint8_t w = 0;
     while (w < 2 && (groove_plans[w].bar == now || groove_plans[w].bar == now + 1))
       w++;
     GroovePlan *pl = &groove_plans[w];
     pl->bar = -1;
-    GroovePlan_bar(pl, groove_cur, next, role, depth, slots,
+    GroovePlan_bar(pl, groove_cur, next, &form, depth, slots,
                    banks[sel_bank_cur]->num_samples > 1,
-                   groove.salt + (uint32_t)b * 7919u);
+                   groove.salt);
     pl->key = key;
     groove_depth[w] = (int16_t)depth;
     uint32_t irq = save_and_disable_interrupts();
@@ -533,7 +536,7 @@ static void Groove_plan_ahead(int32_t t, int32_t depth, uint16_t slots) {
     restore_interrupts(irq);
     return;
   }
-  if (level > 0) groove_compose((break_bar_base + now) >> 2);
+  groove_compose((break_bar_base + now) >> 2);
 }
 
 // For the LEDs: does 1/16 `i` of the phrase's last bar change with AMEN here?
@@ -542,7 +545,7 @@ static int8_t Groove_show(uint8_t i) {
   if (i == 0) {
     if (!Groove_ready()) return -1;
     groove_own(3, groove_own_);
-    GrooveBar f = {&groove_theme[groove.now.a], amen_turing_level, 3, 0, false, 0};
+    GrooveBar f = {&groove_theme[groove.now.a], amen_turing_level, 3, 0, false, 0, 0, 0};
     GroovePlan_amen(&f, groove_own_, groove_cur);
   }
   if (i >= groove_map.bar || groove_cur[i] == groove_own_[i]) return 0;
