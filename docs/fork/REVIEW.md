@@ -58,6 +58,9 @@ whether pitched repeats are now rare enough. **0.33.0 (on test)** makes phrases 
 them, and BREAK also sets how dense the bars are and how long the fills: 10 and 11
 % of the bars have effects at 10 o'clock, 19 and 20 % at 12, 28 % at 2, 50 % fully
 right (a clean Amen and loop 6 of the owner's bank 1, AMEN at 12 o'clock).
+**0.33.1:** beat repeat (7) and rhythmic edits (9) work on the bar's own pattern, and
+each effect alone on a rune is heard: in the model 1 to 14 % of the bars at 10
+o'clock and 13 to 52 % fully right. Swing is out (owner, 1 January 2027).
 
 ## AMEN knob
 

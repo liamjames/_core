@@ -384,7 +384,7 @@ int main(int argc, char **argv) {
             total += verify(what, 5 * bar, 9 * bar, 0, 0, false);
           } else if (way == 3) {  // another loop answers
             grimoire_rune = 1;
-            run(33 * bar);
+            run(33 * bar + 2);  // (and the step that ends one in the last bar)
             CHECK(v % 3 == 2 || l == 9 || sel_sample_cur == 0, "%s: left in the tunnel", what);
             if (groove_map.native) total += verify(what, bar, 32 * bar, 0, 0, true);
           } else if (way == 4) {  // knobs turned at random

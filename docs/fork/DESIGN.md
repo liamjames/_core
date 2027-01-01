@@ -214,6 +214,10 @@ principles above still hold; this is another way to reach them.
 - **An effect is a hit** with a length, a speed and a pitch, and effects make
   phrases as drums do. They are said, then answered with the pitches turned round.
   A roll begins with the kick or snare it is on and never covers the next one.
+- **The grimoire chooses the means, not the music.** A rune with one effect still
+  has that effect in every kind of phrase, from 10 o'clock on. Beat repeat and the
+  rhythmic edits work on the bar's own pattern, so the backbeat holds. No swing
+  (owner, 1 January 2027).
 - **The form has no end.** Chapters of 64 bars with an energy line of their own hold
   two themes, and the second goes on into the next chapter, so there is always
   something known beside something new. Old themes come back. The attenuverter says

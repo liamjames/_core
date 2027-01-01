@@ -42,7 +42,7 @@ int g_bar(int bar, int from, int tunnel, int *src, int *hit, int *lvl, int *bend
   form_bar(bar, from);
   const GroovePhrase *ph = form_phrase(bar / 4);
   GroovePlan_bar(&pl, ph, bar & 3, (uint16_t)next, &knobs, tunnel);
-  work[0] = groove_work.gest, work[1] = groove_work.fill, work[2] = groove_work.kind, work[3] = groove_work.e, work[4] = groove_work.answers, work[5] = next;
+  work[0] = groove_work.gest, work[1] = groove_work.fill, work[2] = groove_work.kind, work[3] = groove_work.e, work[4] = groove_work.twist, work[5] = next;
   for (int p = 0; p < groove_map.bar; p++) src[p] = groove_out.src[p], hit[p] = groove_out.hit[p], lvl[p] = groove_out.lvl[p], bend[p] = groove_out.bend[p];
   for (int p = 0; p < groove_map.bar; p++) work[6 + p] = groove_work.own[p];
   uint8_t slice;

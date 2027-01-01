@@ -853,6 +853,23 @@ def _(root, a):
 listed("BS-29", "hw", "H1: after 40 minutes on, change the sample, stop, power off and on: it comes back")
 
 
+# BS-30 -----------------------------------------------------------------
+@check("BS-30", "host", "each effect alone on a rune is heard, in 4/4 and 7/8")
+def _(root, a):
+    if not (root / "lib/groove_compose.h").exists():
+        return  # the old BREAK plays them one by one
+    if a.quick:
+        raise Skip("--quick")
+    model = root / "dev/fork-sim/groove.py"
+    need("--runes" in model.read_text(), "the model has no check of single effects")
+    r = subprocess.run([sys.executable, str(model), "--runes"], capture_output=True, text=True,
+                       env={**os.environ, "CC": host_cc()})
+    need(r.returncode == 0, "an effect is hardly heard alone\n" + r.stderr[-500:])
+
+
+listed("BS-30", "hw", "H9: runes with few effects on: each is heard within a few phrases")
+
+
 # ------------------------------------------------------------- catalogue
 def catalogue_ids(root):
     doc = root / "docs/fork/BUILD_SCENARIOS.md"

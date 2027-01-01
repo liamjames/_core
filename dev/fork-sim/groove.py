@@ -3,6 +3,7 @@ lib/groove_compose.h and lib/groove_plan.h themselves on real or made-up loops,
 checks their rules and plays what the module would.
 
   python3 dev/fork-sim/groove.py                       the checks, made-up loops
+  python3 dev/fork-sim/groove.py --runes               only: each effect alone on a rune
   python3 dev/fork-sim/groove.py LOOP.wav ...          (LOOP.wav.info beside it)
   python3 dev/fork-sim/groove.py --out DIR LOOP.wav    also sound files
   python3 dev/fork-sim/groove.py --bpm 200 --slices 8,16,32 ...
@@ -13,7 +14,7 @@ import ctypes, os, random, struct, subprocess, sys, tempfile, wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-REPEATS = {5, 7, 13, 14}
+REPEATS = {5, 13, 14}
 NOTE, REV = 0x40, 0x80
 ALL = 0xFFFF
 
@@ -84,7 +85,7 @@ class Loop:
         src, hit, lvl, bend, ev, fx, w = A; r = arr([0] * 64); k = C.g_runs(r); N = s.bar
         return SimpleNamespace(src=list(src[:N]), hit=list(hit[:N]), lvl=[x & 63 for x in lvl[:N]], new=[x >> 7 for x in lvl[:N]], bend=list(bend[:N]), own=list(w[6:6 + N]),
             ev=[tuple(ev[5 * i:5 * i + 5]) for i in range(n)], fx=[tuple(fx[3 * i:3 * i + 3]) for i in range(3) if fx[3 * i] >= 0],
-            gest=w[0], fill=w[1], kind=w[2], e=w[3], answers=w[4], next=w[5],
+            gest=w[0], fill=w[1], kind=w[2], e=w[3], twist=w[4], next=w[5],
             # slot, from, to, whether it starts with the bar's own hit, pitch, kind of move, which move
             runs=[(r[4 * i] & 255, *r[4 * i + 1:4 * i + 4], (r[4 * i] >> 8 & 255) - 32, r[4 * i] >> 16 & 15, r[4 * i] >> 20) for i in range(k)])
 
@@ -109,15 +110,15 @@ METERS = [(4, 4, -1), (3, 4, -1), (5, 4, -1), (7, 8, -1), (7, 8, 1), (6, 8, -1),
 KNOBS = [(0, 0), (0, 128), (0, 256), (4, -1), (8, 40), (16, -1), (16, 73), (16, 145), (24, 180), (32, -1), (32, 256)]
 
 
-def check(l, meter, rolls, bpm=0, bars=32):
+def check(l, meter, rolls, bpm=0, bars=32, slots=ALL, knobs=None):
     """The rules, over `rolls` seeds: returns a table of counts for each place of the knobs."""
     if not l.use(meter, bpm): return None
     back = [p for p in range(32) if C.g_info(4) >> p & 1]; table = {}; per = (l.size - l.start[0]) / (l.len * 48)
-    for amen, depth in KNOBS:
+    for amen, depth in knobs or KNOBS:
         st = dict(loop=0, cuts=0, edits=0, notes=0, events=0); n = 0; one = [0, 0]; beat = [0, 0]
         for roll in range(rolls):
-            C.g_reroll(roll + 1, 16); l.knobs(amen, depth); xs = [l.bar_(b) for b in range(bars)]; where = (l.name, meter, bpm, amen, depth, roll)
-            C.g_reroll(roll + 1, 16); l.knobs(amen, depth); again = l.bar_(bars - 1); assert (again.ev, again.fx) == (xs[-1].ev, xs[-1].fx), (where, 'not the same twice')
+            C.g_reroll(roll + 1, 16); l.knobs(amen, depth, slots); xs = [l.bar_(b) for b in range(bars)]; where = (l.name, meter, bpm, amen, depth, roll, slots)
+            C.g_reroll(roll + 1, 16); l.knobs(amen, depth, slots); again = l.bar_(bars - 1); assert (again.ev, again.fx) == (xs[-1].ev, xs[-1].fx), (where, 'not the same twice')
             for b, x in enumerate(xs):
                 at = (*where, b); n += 1; strong = lambda p: x.hit[p] in (1, 2)
                 assert x.ev and x.ev[0][0] == 0 and len(x.ev) <= 64, (at, 'events'); st['events'] = max(st['events'], len(x.ev))
@@ -130,12 +131,12 @@ def check(l, meter, rolls, bpm=0, bars=32):
                         st['cuts'] += 1
                         # every cut lands on a marked hit, goes back to the loop's own bar, or (where no hit rings long enough) to a tail
                         assert k != '.' or s == x.own[p] or not any(l.kinds[h] == 'o' for h in range(l.len)) or not x.new[p] or x.hit[p] == 0, (at, p, 'a cut in the middle of a hit')
-                if amen == 0 and x.gest == x.fill == 255: assert x.src == x.own, (at, 'AMEN is off')
+                if amen == 0 and x.gest == x.fill == 255 and not x.twist: assert x.src == x.own, (at, 'AMEN is off')
                 plain = x.fill == 255 and amen < 20 and l.phrase(b)['breaks'] != b % 4
                 if l.kinds[x.own[0]] == 'K': one[0] += x.hit[0] == 1; one[1] += 1; assert x.hit[0] == 1 or not plain, (at, 'lost the one')
                 for p in back:
                     if l.kinds[x.own[p]] == 'S' and p < x.fill: beat[0] += x.hit[p] == 2; beat[1] += 1; assert x.hit[p] == 2 or not plain, (at, p, 'lost the backbeat')
-                st['loop'] += x.src == x.own and not x.runs; st['edits'] += bool(x.runs); st['notes'] += len(x.runs)
+                st['loop'] += x.src == x.own and not x.runs; st['edits'] += bool(x.runs or x.twist); st['notes'] += len(x.runs)
                 last = None
                 for r in x.runs:
                     # a note never takes a kick's or a snare's place (a figure said again lands in a gap)
@@ -157,6 +158,22 @@ def check(l, meter, rolls, bpm=0, bars=32):
         st['one'] = one[0] / max(1, one[1]); st['beat'] = beat[0] / max(1, beat[1]); table[amen, depth] = st
         assert st['one'] > .8 and (st['beat'] > .7 or beat[1] < 24), (where, 'the beat is lost', st)
     return table
+
+
+def runes(l, meter):
+    """Every effect alone on a rune is heard, from 10 o'clock on, and more to the right (0.33.1: 7, 9 and 14 were not). Returns bars with it, %."""
+    out = {}
+    for slot in range(16):
+        part = []
+        for depth in (0, 73, 146, 256):
+            n = heard = 0; l.use(meter, 170)
+            for roll in range(4):
+                C.g_reroll(roll + 1, 16); l.knobs(16, depth, 1 << slot)
+                for b in range(64): x = l.bar_(b, tunnel=True); n += 1; heard += bool(x.runs or x.fx or x.twist)
+            part.append(round(100 * heard / n))
+        assert part[0] >= 1 and part[1] >= 3 and part[2] >= 6 and part[3] >= 12, (l.name, meter, slot, part, 'an effect that is hardly heard')
+        check(l, meter, 1, 170, 32, 1 << slot, [(0, 40), (16, 146), (32, 256)]); out[slot] = part
+    return out
 
 
 # --- sound -------------------------------------------------------------------
@@ -197,8 +214,12 @@ if __name__ == '__main__':
     if '--slices' in args: i = args.index('--slices'); cuts = [int(c) for c in args[i + 1].split(',')]; del args[i:i + 2]
     if '--out' in args: i = args.index('--out'); out = Path(args[i + 1]); del args[i:i + 2]; out.mkdir(parents=True, exist_ok=True)
     one = lambda a, c: Loop(Path(a).stem + (f' slices {c}' if c else ''), info=a + '.info')
-    loops = [(one(a, c).cut(c) if c else one(a, c), a) for a in args for c in cuts] or [(l, None) for l in LOOPS]
+    loops = [] if args == ['--runes'] else [(one(a, c).cut(c) if c else one(a, c), a) for a in args for c in cuts] or [(l, None) for l in LOOPS]
     print('AMEN BREAK: bars that are the loop, cuts a bar, bars with effects, notes a bar, most events; the one and the backbeat kept\n')
+    if not args or args == ['--runes']:
+        for l in LOOPS[:3]:
+            for m in ((4, 4, -1), (7, 8, -1)): print(f"{l.name}, {m[0]}/{m[1]}, one effect alone on a rune, BREAK at 10, 12, 2 o'clock and right, % of bars:", runes(l, m))
+    if args == ['--runes']: sys.exit()
     for l, wav in loops:
         for tempo in (bpm,) if bpm else (140, 200):
             for m in METERS:

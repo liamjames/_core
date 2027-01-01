@@ -5,6 +5,22 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.33.1
+
+0.33.0 was not sent to the owner: three effects did nothing, or next to nothing,
+on a rune of their own (BS-30).
+
+- **Beat repeat (7) says the last beat again:** the bar's own hits from the last
+  strong one on, to the end of the bar, in phrases and now and then as the fill.
+  Past 2 o'clock its end can be in shorter pieces. The backbeat stays in place.
+- **Rhythmic edits (9) turn the bar's own pattern:** in threes, at double speed or,
+  from 12 o'clock on, at half speed, to the end of the bar. The quiet ghost notes
+  stay too. No swing (owner, 1 January 2027: "it complicates everything hugely").
+- **Pitched retrigger (14) alone on a rune** rolls with a gentle bend before 2
+  o'clock, and as before past it.
+- **A rune with only colours (0 to 3, 6) or the slice tunnel (8)** uses them on most
+  phrases and fills. Tape stop (15) alone also comes inside phrases.
+
 ## 0.33.0
 
 On a test branch of its own, `test-long-break-compose`, from `test-amen-phrases`

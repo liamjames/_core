@@ -51,6 +51,7 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 | H6 | Trig out into a drum or envelope, MODE on kick. With AMEN and BREAK fully left every kick triggers; then turn AMEN up, then BREAK: the triggers stay with the kicks you hear, also in repeats: none while a repeat has no kick in it. | BS-23, BS-24 |
 | H7 | WITCHLETS 0.9 RC2 with `timesig_cc`, `timesig_note_cc`, `timesig_group_cc` and `bar_cc` in `CONFIG.INI`, into the MIDI jack. Play 7/8 (2+2+3), BREAK and then AMEN at 2 o'clock, against its kick or metronome: beat 1 stays on beat 1, also after five minutes (any drift is a fail: owner, 1 January 2027). Change to 4/4 and back while playing: the loop starts over on the new beat 1. In 4/4 it sounds as before. | BS-25, BS-26, BS-27 |
 | H8 | A loop of half-bar slices at 200 BPM and again at 140, BREAK off: turn AMEN to 12, 2 o'clock and right. Then the same with a bank of clean 1/8 slices, in 4/4 and 7/8. From 0.33.0 also with BREAK at 2 o'clock. Outside the rolls every hit is whole: none doubled, clipped or chopped. | BS-28 |
+| H9 | BREAK at 12 o'clock, then 2. Turn the BREAK attenuverter through runes that have few effects on: each is heard within a few 4-bar phrases. | BS-30 |
 
 ## Scenarios
 
@@ -389,6 +390,18 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 - **Checks:** src, the wait is only looked at after a failed try; host,
   `test/set_index` at power-on, 40 minutes later and as the timer wraps; hw H1.
 
+### BS-30 0.33.0: effects that did nothing on a rune of their own
+
+- **Found:** 1 January 2027, when the owner asked whether all effects can still be
+  reached through the grimoire. The build had not been sent.
+- **Cause:** the composer played beat repeat (7) only in a gap of a whole beat with
+  no kick or snare, which hardly exists: under 1 bar in 100. Rhythmic edits (9) had
+  become one ghost note beside other moves, so alone there was none. Pitched
+  retrigger (14) waited for 2 o'clock. The model only ever ran with all effects on.
+- **Fix:** 0.33.1 gives 7 and 9 the bar's own pattern, and 14 a gentle roll.
+- **Checks:** host, `dev/fork-sim/groove.py --runes`: each of the 16 alone, at four
+  places of BREAK, in 4/4 and 7/8, in enough bars and by all the other rules; hw H9.
+
 ## Proof
 
 Each check was run on a checkout of the build it was written for
@@ -420,6 +433,7 @@ and passes on 0.26.0 (`570388c`):
 | BS-27 | 0.29.0 `e535799` | src fails |
 | BS-28 | 0.31.0 `89e9966`, 0.31.2 `c265ae1` | host fails |
 | BS-28, 0.33.0's check | 0.33.0 with the early marks, the grace notes or the tied slices ignored | host fails, each |
+| BS-30 | 0.33.0 `76f39f5` | host fails (its model has no `--runes`; counted by hand 0.3, 0 and 0 % of bars) |
 | BS-29 | 0.32.0 `e0d31d0` | src fails; host fails with 0.33.0's test on 0.32.0's code |
 
 BS-11 and BS-13 are process checks (a fresh build, the PR checks into

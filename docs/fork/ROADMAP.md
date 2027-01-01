@@ -501,6 +501,8 @@ start odds on the downbeat, and effects end at the barline.
 - [x] Host tests: every kick and snare written is struck on time, 600 bars on a
       clock 1 % off, no hit doubled or clipped (BS-28), 36 minutes of power-on
       time (BS-29).
+- [x] 0.33.1: every effect alone on a rune is heard (BS-30); beat repeat and
+      rhythmic edits work on the bar's own pattern; no swing.
 - [ ] On the module, both knobs at 12 o'clock for two minutes, then BREAK at 10, 2
       and right, then AMEN at 9, 2 and right; 4/4 at 170 and 200 BPM, then 7/8.
 - [ ] Owner's verdict: the right way forward? Then the OTT, the old AMEN and

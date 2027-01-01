@@ -25,10 +25,10 @@
 // they never take a kick's or a snare's place: a roll begins with it. The rune says
 // which there are; each has its part:
 //   5, 13, 14  rolls (in threes, straight, pitched) and, 13, a falling ball
-//   7          the last beat said again
+//   7          the last beat said again (groove_turn, in the cells themselves)
 //   12         a hit backwards, leading into the next one
 //   10, 11     a line of toms down or up
-//   9          a ghost note on the snare
+//   9          the bar in threes, at double or half speed (groove_turn), ghost notes
 //   4          a held note (time stretch)     15  tape stop into the one
 //   8          half a bar of another loop (slice tunnel)
 //   0-3, 6     one colour over the whole fill; the filter opens on the one
@@ -661,9 +661,7 @@ static void groove_play(GroovePlan *pl, uint16_t next, const GrooveLine *g,
     for (int16_t q = ended; q >= 0 && q < from; q++) room |= !groove_big((uint8_t)(q));
     if (!room) continue;
     if (to < bar && to - from > 1 && groove_out.hit[to] == GROOVE_NONE) to--;
-    if (m.act == GROOVE_AGAIN && !kept && to - from >= 4 && from >= 4) {
-      slot = 7, to = (int16_t)(from + 4);
-    } else if (m.act == GROOVE_BALL && to - from >= 3 && (slots >> 13 & 1)) {
+    if (m.act == GROOVE_BALL && to - from >= 3 && (slots >> 13 & 1)) {
       slot = 13, m.shape = 3;
     } else {
       // one roll goes on through the bar's own hits, from drum to drum, as long
@@ -687,16 +685,18 @@ static void groove_play(GroovePlan *pl, uint16_t next, const GrooveLine *g,
                (m.draw >> 1 & 3) == 0 && !g->one)
         slot = 5;
       else
-        slot = slots >> 13 & 1 ? 13 : slots >> 5 & 1 ? 5 : 255;
+        slot = slots >> 13 & 1 || (slots >> 14 & 1 && !(slots >> 5 & 1)) ? 13 : slots >> 5 & 1 ? 5 : 255;
       if (slot == 255) continue;
       if (m.shape == 3) m.shape = 1;
       // the line's pitch: a shade of it, and past 2 o'clock one roll in full
-      if (slot != 14) m.bend = slots >> 14 & 1 ? (int8_t)(m.bend * (depth < 128 ? depth : 128) / 300) : 0;
+      // (with pitched rolls alone on the rune, a gentle bend before that)
+      if (slot == 13 && !(slots >> 13 & 1)) m.bend = (int8_t)(m.bend > 3 ? 2 : m.bend < -3 ? -2 : m.bend < 0 ? -1 : 1);
+      else if (slot != 14) m.bend = slots >> 14 & 1 ? (int8_t)(m.bend * (depth < 128 ? depth : 128) / 300) : 0;
     }
     ended = to;
     for (int16_t q = from, t; q < to && groove_run_n < GROOVE_RUNS; q = t) {
-      for (t = (int16_t)(q + 1); t < to && (slot == 7 || !groove_big((uint8_t)(t)));) t++;
-      kept = groove_big((uint8_t)(q)) && slot != 7;
+      for (t = (int16_t)(q + 1); t < to && !groove_big((uint8_t)(t));) t++;
+      kept = groove_big((uint8_t)(q));
       if (kept)
         hit = (uint8_t)q;
       else if (q != from)
@@ -715,15 +715,16 @@ static void groove_effects(GroovePlan *pl, const GroovePhrase *ph, uint16_t next
   uint8_t bar = groove_map.bar, fill = groove_work.fill, a = fill != 255 ? fill : groove_work.gest;
   int32_t e = groove_work.e;
   if (a == 255) return;
+  bool alone = groove_acts(slots) == 1 << GROOVE_KEEP;  // the rune has no notes
   // half a bar of another loop answers
   groove_seed(groove_hash(ph->seed, 300u + role));
-  if ((slots >> 8 & 1) && tunnel && groove_odds(20 + depth / 8)) {
+  if ((slots >> 8 & 1) && tunnel && groove_odds((alone ? 110 : 20) + depth / 8)) {
     pl->fx[0] = (GrooveFx){8, (uint16_t)(groove_map.half * GROOVE_16TH), (uint16_t)(bar * GROOVE_16TH)};
     return;
   }
   // one colour over it
   static const uint8_t tones[6] = {3, 3, 0, 1, 2, 6};
-  if (groove_odds(fill != 255 ? 40 + depth / 2 : 12 + depth / 4)) {
+  if (groove_odds(alone ? 180 + depth / 4 : fill != 255 ? 40 + depth / 2 : 12 + depth / 4)) {
     uint8_t n = 0, r;
     for (uint8_t i = 0; i < 6; i++) n += slots >> tones[i] & 1;
     r = n ? (uint8_t)groove_rand(n) : 0;
@@ -851,16 +852,6 @@ static void groove_run(GroovePlan *pl, const GrooveRun *r, uint16_t next, int32_
         if (s < 16 && (r->m.shape == 1 ? m0 + mlen - t > 2 * GROOVE_16TH : t - m0 >= 2 * GROOVE_16TH)) s = 24;
         if (k == 0 && r->kept && s < 24) s = 24;  // the bar's own hit is heard whole
         t += s < 12 ? 12 : s;
-      }
-      break;
-    }
-    case 7: {  // the beat before, again
-      for (uint8_t i = 0; i < 4 && r->from + i < bar; i++) {
-        uint16_t s = src[(r->from + i + bar - 4) % bar];
-        uint16_t b = i ? src[(r->from + i + bar - 5) % bar] : 0;
-        if (i == 0 || s != (b + 1) % groove_map.len)
-          groove_event(pl, t0 + i * GROOVE_16TH, s * GROOVE_16TH, 0, 29,
-                       GROOVE_NOTE);
       }
       break;
     }
