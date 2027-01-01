@@ -22,8 +22,8 @@ specific to the owner's v0.3 BETA module. For status and next steps, read
 | Branch | What it is |
 |---|---|
 | `ectocore-fx-triplet-tunnel` | **The working branch.** All fork work since 0.7.0. Commit here. |
-| `test-fills-and-groups` | 0.30.0 on test: fills by phrase (`break_bar_fill` in `lib/break_bar.h`) and the regroup in the bar's own groups (`break_rhythm_groups` in `lib/break_rhythm.h`). Not merged until the owner has heard it. |
-| `test-musical-amen-break` | 0.31.2 on test, from `test-fills-and-groups`: AMEN and BREAK by the phrase (`lib/groove_plan.h`, `lib/groove.h`, `lib/groove_fx.h`). Not merged until the owner has heard it. |
+| `test-fills-and-groups` | **The current firmware** (the owner, 1 January 2027: "last good firmware 0.30.0"). 0.30.0: fills by phrase (`break_bar_fill` in `lib/break_bar.h`) and the regroup in the bar's own groups (`break_rhythm_groups` in `lib/break_rhythm.h`). Not merged yet: ask the owner first. |
+| `test-musical-amen-break` | **On test**, 0.31.3: AMEN and BREAK by the phrase. Stopped on 1 January 2027 because AMEN cut finer than the half-bar slices (BS-28), opened again the same day by the owner for banks with clean 1/8 slices (`dev/fork-slices/`). Do not merge it: the owner judges it first. |
 | `main` | Since `fx-v0.17.1` (12 December 2026): the fork's tested releases, merged from the working branch, on top of upstream's commits after v8.1.0 (VCV Rack toolchain, sample manager fixes; none touch the firmware sources). Merge the working branch in after each approved release. To take later upstream work, merge `upstream/main` into the working branch first. |
 
 Older branches were deleted on 12 December 2026. Their history is still reachable:
@@ -143,6 +143,7 @@ files; fork headers say "Ectocore fork" at the top.
 | `lib/globals.h` | Fork state shared between the control and audio paths |
 | `dev/fork-sim/` | Python models of the fork's DSP and pattern logic (see its README) |
 | `dev/fork-budget/budget.py` | Memory, flash and stack report from a local build (`docs/fork/BUDGETS.md`) |
+| `dev/fork-slices/slices.py` | Copies a bank with even, clean 1/8 slices: strikes just before a 1/8 line are taken away or moved onto it (its docstring); host test `test/slices/` |
 | `dev/fork-oneshot/oneshot.py` | Puts a sound on the SD card as a one-shot for the slice tunnel, tagged as the sample manager does (its README); checked against the firmware parser by `test/oneshot/` |
 | `test/build_scenarios/` | Checks every build against the recorded build bugs (`docs/fork/BUILD_SCENARIOS.md`); CI runs it after each firmware build |
 | `docs/fork/` | Design, effects review, release checklist, versioning, changelog; `SETS.md` sample sets; `ARCHITECTURE.md` how the firmware runs; `BUDGETS.md` RAM/flash/CPU/SD figures; `OPTIMISATIONS.md` candidates; `BUILD_SCENARIOS.md` past build bugs every build is checked against |

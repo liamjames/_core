@@ -40,7 +40,7 @@ ROOT = HERE.parents[1]
 # test/ must be listed here or in HOST_SKIP, so a new one is not forgotten
 HOST_SUITES = ["audio_source", "bank_metadata", "dsp_loops", "fatfs_seek", "groove",
                "input_detection", "meter", "midi", "oneshot", "sample_cv", "seek_diagnostics",
-               "set_index", "slice_mute", "slice_tunnel", "start_tempo", "startup_playback",
+               "set_index", "slice_mute", "slice_tunnel", "slices", "start_tempo", "startup_playback",
                "trigger_out"]
 HOST_SKIP = {  # upstream tooling, not firmware
     "rack": "VCV Rack plugin (build-rack.yml)",
@@ -785,23 +785,40 @@ listed("BS-27", "hw", "H7: 7/8 with a break in 1/4 slices: beat 1 has its attack
 
 
 # BS-28 -----------------------------------------------------------------
-@check("BS-28", "host", "AMEN's pieces are as long as the tempo asks, and whole slices where those are long")
+@check("BS-28", "src", "AMEN picks slices and plays them from their start")
+def _(root, a):
+    body = func_body(active(root, "lib/globals.h"), "do_update_phase_from_beat_current")
+    need(re.search(r"slice = AmenTuring_slice\(", body) and
+         re.search(r"->slice_start\[slice\]", body),
+         "AMEN no longer jumps to the start of a slice it picks")
+
+
+@check("BS-28", "host", "a planned AMEN cuts only where the slices do")
+def _(root, a):
+    plan = root / "lib/groove_plan.h"
+    if not plan.exists():
+        return  # no planner: AMEN has nothing but slices to pick (src)
+    if a.quick:
+        raise Skip("--quick")
+    d = Path(tempfile.mkdtemp(prefix="bs-28-"))
+    r = run([host_cc(), "-std=gnu11", "-O1", f"-I{root / 'lib'}",
+             *(["-DTEMPO"] if "GroovePlan_tempo" in plan.read_text() else []),
+             str(HERE / "amen_whole_slices.c"), "-o", str(d / "t")])
+    need(r.returncode == 0, "amen_whole_slices.c does not build:\n" + r.stderr[-800:])
+    r = run([str(d / "t")])
+    need(r.returncode == 0, "AMEN cuts inside a slice: doubled and clipped hits "
+         "(0.31.0, 0.31.2)\n" + r.stdout[-400:])
+
+
+@check("BS-28", "host", "test/slices: 1/8 slices made by the tool have no strike close before the cut")
 def _(root, a):
     if a.quick:
         raise Skip("--quick")
-    if not (root / "lib/groove_plan.h").exists():
-        return  # before 0.31.0: AMEN only ever picks slices
-    d = Path(tempfile.mkdtemp(prefix="bs-28-"))
-    # up to 0.31.1 the rule was whole slices, whatever the tempo
-    old = [] if "GroovePlan_tempo" in (root / "lib/groove_plan.h").read_text() else ["-DWHOLE_SLICES_ONLY"]
-    r = run([host_cc(), "-std=gnu11", "-O1", "-fsanitize=address,undefined", f"-I{root / 'lib'}", *old,
-             str(HERE.parent / "groove/pieces.c"), "-o", str(d / "t")])
-    need(r.returncode == 0, "test/groove/pieces.c does not build:\n" + r.stderr[-800:])
-    r = run([str(d / "t")])
-    need(r.returncode == 0, "AMEN cuts the loop too short (0.31.0: a mess at 200 BPM)\n" + r.stdout[-400:])
+    if (root / "dev/fork-slices/slices.py").exists():
+        host_suite(root, "slices")
 
 
-listed("BS-28", "hw", "H8: AMEN at 12 and 2 o'clock at 200 BPM, then under 150: half and quarter bars, then quarters and 1/8s")
+listed("BS-28", "hw", "H8: AMEN at 12, 2 o'clock and right at 200 BPM, half-bar slices and clean 1/8 ones, 4/4 and 7/8: no doubled, clipped or chopped hits")
 
 
 # ------------------------------------------------------------- catalogue

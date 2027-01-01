@@ -54,7 +54,9 @@ sample's hits 0.3 ms; a new AMEN idea (new sample, new meter, reroll) 3 to
 12 ms, once, in the main loop. Nothing was added to core 1.
 
 **0.31.1** (31 December 2026): 84 B less heap (162,132 B). **0.31.2**: 52 B
-more than that (162,184 B).
+more than that (162,184 B). **0.31.3**: 162,180 B. A bank of 8 loops in 1/8 slices
+(64 each) needs about 6.4 KB of the detail arena, inside the 6.8 KB counted for the
+owner's card; 16 such loops in one bank would need about 12.5 KB and leave under 5 KB.
 
 ## Summary
 

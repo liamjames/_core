@@ -469,6 +469,8 @@ start odds on the downbeat, and effects end at the barline.
       200 BPM; BS-28).
 - [x] 0.31.2: AMEN's pieces follow the tempo: no 1/8s above 150 BPM (the
   owner's rule).
+- [x] 0.31.3: AMEN never cuts finer than the loop's slices (BS-28), and a tool
+      that makes banks with clean 1/8 slices (`dev/fork-slices/`).
 - [ ] On the module: AMEN at 10, 12, 2 o'clock and right with BREAK off; then
       BREAK alone; then both, in 4/4 and 7/8.
 - [ ] Owner's verdict: is it more musical than 0.30.0, is AMEN too repetitive

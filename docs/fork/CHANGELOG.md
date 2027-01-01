@@ -5,6 +5,21 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.31.3
+
+The test branch is open again (owner, 1 January 2027: loops need clean 1/8
+slices anyway for x/8 time signatures, so the branch is judged on banks that
+have them). 0.30.0 stays the current firmware until the owner has heard it.
+
+- **AMEN never cuts finer than the loop's own slices** (BS-28). Loops with 1/8
+  slices get every piece 0.31.2 had: half and quarter bars above 150 BPM,
+  quarter bars and 1/8s up to it. Loops with half-bar slices move by half bars
+  only, at any tempo, so the banks in use now stay clean.
+- **New tool, `dev/fork-slices/slices.py`:** copies a bank with even, clean 1/8
+  slices. A hat that starts 5 to 28 ms before a line leaves a doubled or
+  clipped hit at the cut; the tool takes it away or moves it onto the line and
+  leaves the rest of the loop bit for bit as it was.
+
 ## 0.31.2
 
 - **AMEN's pieces follow the tempo** (owner, 31 December 2026: "For fast speeds

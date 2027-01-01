@@ -175,6 +175,10 @@ rerolls the variations. Turning right evolves it cleanly towards three things:
   move at the start of each pass, up to two per pass. The loop drifts like
   a Turing machine just off "locked", and every pass between mutations
   repeats exactly.
+- **Whole slices only.** AMEN never cuts inside a slice: that doubles and
+  clips hits (0.31.0 and 0.31.2, BS-28). Finer moves need a loop with finer
+  slices on the card, cut where no hit starts just before the line
+  (`dev/fork-slices/`).
 - **Not its job:** tone, momentary effects, anything that does not repeat.
 
 ## AMEN and BREAK by the phrase (0.31.0, on test)
@@ -200,8 +204,8 @@ principles above still hold; this is another way to reach them.
 - **The tempo sets the length of AMEN's pieces** (0.31.2, the owner's rule):
   above 150 BPM half bars with some quarter bars, never 1/8s; up to 150 quarter
   bars with some 1/8s. The short ones are the pick-ups and the fill. It is a
-  safe rule for most drum loops, not for every one: a loop saved in slices
-  longer than half a bar moves by whole slices only.
+  safe rule for most drum loops, not for every one. Nothing is shorter than the
+  loop's own slices (0.31.3): with half-bar slices AMEN moves half bars only.
 - **BREAK** puts effects in the gaps after the last kick or snare before the
   next one. More to the right means more notes, first at the end of bars 4 and
   2, then elsewhere, and harder versions. A kick or snare AMEN plays is never

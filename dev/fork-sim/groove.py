@@ -108,11 +108,11 @@ def check(l, meter, rolls, bpm=0):
             src = [l.amen(level, b) for b in range(bars)]
             assert src == [l.amen(level, b) for b in range(bars)], 'not the same twice'
             u = l.unit; row = [x for s in src for x in s]
-            if l.whole:  # every jump is from a slice's end (or the barline) to a slice's start
-                for i, x in enumerate(row):
-                    y = row[i - 1]
-                    if i and x != (y + 1) % l.len: assert x % u == 0 and (y % u == u - 1 or i % l.bar == 0), (l.name, meter, level, i, 'cuts a slice')
-            else:  # nothing shorter than the tempo allows, and the short ones are the fewer
+            c = max(1, l.st // 48)
+            for i, x in enumerate(row):  # every jump is from a slice's end (or the barline) to a slice's start
+                y = row[i - 1]
+                if i and x != (y + 1) % l.len: assert x % c == 0 and (y % c == c - 1 or i % l.bar == 0), (l.name, meter, level, i, 'cuts a slice')
+            if not l.whole:  # nothing shorter than the tempo allows, and the short ones are the fewer
                 z = [x for s in src for x in l.pieces(s)]
                 assert min(z) >= min(l.least, l.bar), (l.name, meter, level, z, 'too short')
                 st['short'][level] = st['short'].get(level, 0) + sum(x for x in z if x <= l.fine < u) / (bars * l.bar * rolls)
