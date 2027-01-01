@@ -125,7 +125,7 @@ footer.band{font-size:14px;color:var(--soft)}
   <div>
     <h1>Ectocore fork manual</h1>
     <p style="font-size:18px;margin-top:10px">How to play the jungle and breakcore firmware on the v0.3 BETA module: every knob, every held-button layer and combo, the clock, the bar and MIDI.</p>
-    <div class="meta"><span>Firmware fx-v0.26.0 on core 8.1.0</span><span>Ectocore v0.3 BETA</span><span>Read from the source at 0.26.0, 21 December 2026</span></div>
+    <div class="meta"><span>Firmware fx-v0.34.0 on core 8.1.0</span><span>Ectocore v0.3 BETA</span><span>Read from the source at 0.34.0, 1 January 2027</span></div>
     <div class="legend">
       <span><span class="b ok">Tested</span> played on the module</span>
       <span><span class="b pend">Listen pending</span> built, not yet heard</span>
@@ -191,18 +191,18 @@ footer.band{font-size:14px;color:var(--soft)}
     <div class="ticks"><span>7:00</span><span>9:30</span><span>10:00</span><span>12:00</span><span>2:00</span><span>5:00</span></div>
     <div class="two" style="margin-top:18px">
       <div>
-        <h3>What you hear <span class="b ok">Tested</span></h3>
+        <h3>Energy <span class="b ok">Tested</span></h3>
+        <p>On loops with kick and snare markers, BREAK is the energy of the drumming. Turning right makes the bars denser and more off the beat, the fills at the end of each 4-bar phrase longer and more frequent, and more phrases are said in effects: about 1 bar in 10 at 10 o'clock, 1 in 5 at 12, a little over 1 in 4 at 2, half of them fully right.</p>
+        <p>The effects are notes with a length and a pitch, put together into phrases that are answered later with the pitches turned round. They never take the place of a kick or a snare. Two repeats never follow each other. Rolls that change pitch in full and 1/64 rolls come in past 2 o'clock, one pitched roll a bar at most. Fills come in five kinds: a drive, a figure three times, a descent, an open bar with a pick-up, and a stop.</p>
+        <p>The runes choose the effects as before, and some slots play differently: 5 and 13 are rolls in threes and straight, 7 says the last beat again, 8 lets another loop in the bank answer for half a bar, 9 turns the end of the bar into threes, double speed or (from 12 o'clock) half speed and adds quiet ghost snares, 10 and 11 are falling or rising toms, 12 swells backwards into the next hit, 14 is the pitched roll. 0 to 3 and 6 colour a whole fill or phrase, and come most often when nothing else is on the rune. Any effect alone on a rune is heard from 10 o'clock on.</p>
+        <p>This needs a loop the module can read (see <a href="#amen">Which loops it can read</a>). Other loops play as in "On other loops" and "Fills by phrase", below.</p>
+        <h3>On other loops <span class="b ok">Tested</span></h3>
         <p><b>10 o'clock, jungle:</b> one or two edits a bar. 1/16 and 1/32 rolls, short beat repeats, reverses, pitch-downs, filter moves, tape stops, the odd time-stretched slice or triplet fill. Tone runs clean to sampler grit.</p>
         <p><b>2 o'clock and on, breakcore:</b> constant edits. 1/64 to 1/128 retrigger buzz, rolls that bend in pitch or speed, smaller triplets, heavy distortion and bitcrush. Repeats are mostly one slice long (0.13.0).</p>
         <p><b>Fully right:</b> maximum chaos, still on the grid.</p>
         <h3>Clean downbeats <span class="b ok">Tested</span></h3>
         <p>Beat 1 of the bar mostly plays dry. An effect is 8 times less likely to start on the bar's first beat, and one that would run over the barline ends at it 7 times in 8. The bar comes from CC 85 and CC 86 (see <a href="#clock">Clock and bar</a>), so in 7/8 it spares the first 1/8 of each bar. CC 88 can protect only every 2nd, 4th or nth bar. When the grouping has a three in it (7/8 as 2+2+3, 4/4 as 3+3+2), repeats, retriggers, reverse and the other edits that hide hits are also 3 times less likely to start on the first slice of each group (0.29.0 <span class="b new">Untested</span>).</p>
-        <h3>Energy <span class="b ok">Tested</span></h3>
-        <p>On loops with kick and snare markers, BREAK is the energy of the drumming. Turning right makes the bars denser and more off the beat, the fills at the end of each 4-bar phrase longer and more frequent, and more phrases are said in effects: about 1 bar in 10 at 10 o'clock, 1 in 5 at 12, a little over 1 in 4 at 2, half of them fully right.</p>
-        <p>The effects are notes with a length and a pitch, put together into phrases that are answered later with the pitches turned round. They never take the place of a kick or a snare. Two repeats never follow each other. Rolls that change pitch in full and 1/64 rolls come in past 2 o'clock, one pitched roll a bar at most. Fills come in five kinds: a drive, a figure three times, a descent, an open bar with a pick-up, and a stop.</p>
-        <p>The runes choose the effects as before, and some slots play differently: 5 and 13 are rolls in threes and straight, 7 says the last beat again, 8 lets another loop in the bank answer for half a bar, 9 turns the end of the bar into threes, double speed or (from 12 o'clock) half speed and adds quiet ghost snares, 10 and 11 are falling or rising toms, 12 swells backwards into the next hit, 14 is the pitched roll. 0 to 3 and 6 colour a whole fill or phrase, and come most often when nothing else is on the rune. Any effect alone on a rune is heard from 10 o'clock on.</p>
-        <p>Loops without kick or snare markers, with slices of mixed length, or with CV in the AMEN jack play as described above and in "Fills by phrase".</p>
-        <h3>Fills by phrase <span class="b ok">Tested</span></h3>
+        <h3>Fills by phrase, on other loops <span class="b ok">Tested</span></h3>
         <p>BREAK follows the 4-bar phrase. In the last group of bar 4 (beat 4 in 4/4, the three in 7/8 as 2+2+3) effects start two to three times as often, so the phrase ends in a fill. In bar 1 about half as many start. The phrase comes from CC 102; without it, it is 4 bars from Start or from TAP + MODE.</p>
         <p>In a bar with a three in it, the regroup in slot 9 plays the bar's own groups in 1/16s: 2+2+3 in 7/8, not 3+3+2.</p>
       </div>
@@ -220,26 +220,30 @@ footer.band{font-size:14px;color:var(--soft)}
 
 <section class="band" id="amen">
   <div>
-    <h2>AMEN evolves the loop, and repeats it exactly</h2>
+    <h2>AMEN invents new drumming from your loop</h2>
     <div class="two">
       <div>
-        <h3>The knob <span class="b ok">Tested</span></h3>
+        <h3>Invention <span class="b ok">Tested</span></h3>
+        <p>On loops with kick and snare markers, AMEN is how far the drumming goes from your loop. Short ideas, made of single hits of the loop, are laid over its bars, then repeated, answered and changed one thing at a time. The kick on the one and the backbeat snares mostly stay, and the hats go on underneath.</p>
+        <p>Up to about 10:30 an idea only takes the second half of a bar. At 12 o'clock about two bars in three carry an idea. Fully right, about one bar in six is still the loop's own. With BREAK up as well, both write the same phrases together.</p>
+        <p><b>The attenuverter sets how soon new themes come.</b> Two themes share a chapter, then one of them goes on with a new one, or an old one returns. At 12 o'clock a chapter is 64 bars, from about 2 o'clock 32, then 16, fully right 8. Fully left, the same chapter comes again and again. AMEN fully left starts over with new themes. The ring shows bar 4.</p>
+        <h3>Which loops it can read</h3>
+        <p>AMEN and BREAK write phrases together on loops with kick and snare markers and slices of even length; 1/8 slices that start cleanly work best. Put the markers on the main hits, where they really start: cuts land on marked hits. Loops without kick or snare markers or with slices of different lengths, and any loop while a cable is in the AMEN CV jack, play the older way, "On other loops".</p>
+        <h3>Joins between slices <span class="b ok">Tested</span></h3>
+        <p>From 0.34.0 every jump to another slice starts at the beginning of its hit, so kicks and snares are no longer clipped. One exception you may notice: on loops it cannot read, and with CV in the AMEN jack, hits after a jump are whole but sound 28 ms after the clock.</p>
+      </div>
+      <div>
+        <h3>On other loops: the knob <span class="b ok">Tested</span></h3>
         <p><b>Fully left</b> (below about 6 %, just past 7 o'clock) plays the original loop. Arriving there rerolls the variations: the ring flashes all pink.</p>
         <p><b>Turning right</b> only ever adds changed steps, and turning back takes the same ones away. Off-beats change first, downbeats and backbeat last. In order:</p>
         <p>1. <b>Shuffles:</b> a step swaps with its neighbour 1/16, slips one 1/16, or borrows the same spot a beat or half a bar away.<br>2. <b>Kicks</b> from about 11 o'clock: double kicks after kicks, then rolls of up to three kicks into a snare, using the sample's own kick slices.<br>3. <b>Jumps anywhere</b> from a Turing-style register, rising towards fully right, with changed steps snapping to snares (up to 40 %).</p>
         <p>Moving the knob shows the first 16 steps on the ring (see <a href="#leds">LEDs</a>). Samples with no kick and snare tags get no kick insertion and no snare snapping.</p>
-      </div>
-      <div>
-        <h3>The attenuverter is the mutation rate <span class="b ok">Tested</span></h3>
+        <h3>On other loops: the attenuverter is the mutation rate <span class="b ok">Tested</span></h3>
         <p><b>12 o'clock is locked:</b> the loop repeats forever. Turn either way and, at the start of each pass, one changed step may get a new move. Fully left or right is up to two per pass. Every pass between mutations repeats exactly.</p>
         <h3>Whole bars <span class="b ok">Tested</span></h3>
         <p>From 0.17.0, once AMEN is off its original loop the loop is the most whole bars of the CC 85/86 bar that fit in the sample. A 16-beat break loops 16 quarters in 4/4, 15 in 5/4 and 14 in 7/8. Shuffle moves stay inside the bar and treat the beat unit as a beat, so in 7/8 a beat is an 1/8. Fully left still plays the sample's own length. When the grouping has a three in it, the start of each group changes last and only swaps with another group's start (0.29.0 <span class="b new">Untested</span>).</p>
         <h3>Odd meters: every bar starts on a kick <span class="b ok">Tested</span></h3>
         <p>From 0.21.0, when the bar is not 4/4 and AMEN is off fully left, the first step of every bar plays a kick: the slice AMEN picked if it is a kick, otherwise the sample's kick slice nearest it. Nothing else changes. Samples without kick tags and 4/4 play as above.</p>
-        <h3>Invention <span class="b ok">Tested</span></h3>
-        <p>On loops with kick and snare markers, AMEN is how far the drumming goes from your loop. Short ideas, made of single hits of the loop, are laid over its bars, then repeated, answered and changed one thing at a time. The kick on the one and the backbeat snares mostly stay, and the hats go on underneath.</p>
-        <p>Up to about 10:30 an idea only takes the second half of a bar. At 12 o'clock about two bars in three carry an idea. Fully right, about one bar in six is still the loop's own. With BREAK up as well, both write the same phrases together.</p>
-        <p><b>The attenuverter sets how soon new themes come.</b> Two themes share a chapter, then one of them goes on with a new one, or an old one returns. At 12 o'clock a chapter is 64 bars, from about 2 o'clock 32, then 16, fully right 8. Fully left, the same chapter comes again and again. AMEN fully left starts over with new themes. The ring shows bar 4. Loops it cannot read (no kick or snare markers, slices of different lengths) play the shuffles, kicks and jumps described on the left.</p>
         <h3>With CV in the AMEN jack <span class="b up">Upstream</span></h3>
         <p>The knob and attenuverter change job: AMEN sets the start of the slice range the CV covers, the attenuverter its end, and left of 12 adds random spread to the CV. Jump, repeat or split behaviour is a sample manager setting.</p>
       </div>
@@ -319,7 +323,7 @@ footer.band{font-size:14px;color:var(--soft)}
     <div class="two">
       <div>
         <h2>Boot, save and flash</h2>
-        <p><b>Boot</b> <span class="b ok">Tested</span> (0.20.1): the fork version shows on the ring as MAJOR, MINOR and PATCH in turn, two seconds each with a dark gap, in red, green and blue, and the whole version plays twice; a 0 is skipped. Each number is counted on every other LED, so lit LEDs never touch: yellow = 10, white = 5, each LED in the number's colour = 1. So 0.19.1 is yellow, white, four green, then one blue, and 0.26.0 is two yellow (MINOR 20) then white and one green. The serial line (<code>[ectocore] fork fx-v0.26.0</code>) says the same.</p>
+        <p><b>Boot</b> <span class="b ok">Tested</span> (0.20.1): the fork version shows on the ring as MAJOR, MINOR and PATCH in turn, two seconds each with a dark gap, in red, green and blue, and the whole version plays twice; a 0 is skipped. Each number is counted on every other LED, so lit LEDs never touch: yellow = 10, white = 5, each LED in the number's colour = 1. So 0.19.1 is yellow, white, four green, then one blue, and 0.34.0 is three yellow (MINOR 30) then four green. The serial line (<code>[ectocore] fork fx-v0.34.0</code>) says the same.</p>
         <p><b>Saving:</b> TAP + MULT to stop saves the bank and sample to flash, and the module comes back to them at power-on. A MIDI stop does not save.</p>
         <p><b>Silent power-up:</b> set Startup playback to "Wait for clock or button" in the sample manager.</p>
         <p><b>Flashing:</b> hold the back-panel BOOTSEL button while resetting, then copy the .uf2 to the RPI-RP2 drive. Builds come from GitHub Actions.</p>
@@ -328,7 +332,7 @@ footer.band{font-size:14px;color:var(--soft)}
         <h2>Calibrate and reboot</h2>
         <p><b>Calibrate</b> when knobs feel off-centre: set every knob and attenuverter to 12 o'clock, hold BANK and TAP, and reset or power on. Keep holding for about 1.5 s until the ring flashes; the module saves the centres and reboots.</p>
         <p><b>Reboot:</b> press BANK, MODE and MULT together.</p>
-        <p><b>Debug builds:</b> the <code>_cpu</code> and <code>_clk</code> builds print over USB serial at 115200 and leave MIDI out. The normal build has MIDI and prints over UART only.</p>
+        <p><b>Debug builds:</b> the <code>_cpu</code>, <code>_clk</code> and <code>_jmp</code> builds print over USB serial at 115200 and leave MIDI out. The normal build has MIDI and prints over UART only.</p>
       </div>
     </div>
   </div>
@@ -350,7 +354,7 @@ footer.band{font-size:14px;color:var(--soft)}
 {
 const C={
  BREAK:{x:96,y:92,r:46,t:'knob',name:'BREAK',
-  play:['Effects','How often effects fire and how hard. Off below 9:30, jungle at 10, breakcore from 2.'],
+  play:['Energy','How dense the drumming is, and how often fills and effects come. Off below 9:30, jungle at 10, breakcore from 2.'],
   tap:['Volume / drive','Volume up to 12 o\'clock, then saturation, then fuzz from about 2:30.'],
   mode:['Wavefold','Digital wavefold, more to the right. Fully left is off.']},
  GRIM:{x:96,y:212,r:24,t:'knob',name:'BREAK atten',
@@ -358,11 +362,11 @@ const C={
   tap:['Stutter','Planned stutters: chance per 4 slices of a 1 to 16 slice stutter with random rate, pitch and volume. Ignores clean downbeats.'],
   mode:['Smear','Short delay smear that sweeps up and down; sets the sweep speed.']},
  AMEN:{x:264,y:92,r:46,t:'knob',name:'AMEN',
-  play:['Groove','Fully left: original loop, rerolled. Right: shuffles, then kicks from 11, then jumps.'],
+  play:['Invention','Fully left: your loop, and new themes next time. Right: further from it. Loops it cannot read: shuffles, kicks from 11, then jumps.'],
   tap:['Filter','DJ filter: low-pass left of 12, high-pass right, off at 12.'],
   mode:['8-bit','Amiga-style 8-bit sample and hold, from just before 8 o\'clock.']},
  ATTN:{x:264,y:212,r:24,t:'knob',name:'AMEN atten',
-  play:['Mutation','Locked at 12. Either way: how often the loop drifts, up to 2 steps a pass.'],
+  play:['New themes','How soon new themes come: 64 bars at 12, 8 fully right, never fully left. Loops it cannot read: mutation, locked at 12.'],
   tap:['Pitch','Pitch down left of 12, up right of 12.'],
   mode:['Jitter','Random sample slips, like an unstable clock.']},
  SAMPLE:{x:180,y:212,r:36,t:'knob',name:'SAMPLE',
@@ -402,7 +406,7 @@ let layer='play',pick=null;
 
 function draw(){
  const lc=col(layer);let s='<rect x="2" y="2" width="356" height="496" rx="10" fill="#202225" stroke="#2f3236"/>';
- s+='<text x="20" y="30" fill="#8d939a" font-family="Archivo,sans-serif" font-stretch="80%" font-size="13" font-weight="700">ECTOCORE v0.3 BETA · fx-v0.26.0</text>';
+ s+='<text x="20" y="30" fill="#8d939a" font-family="Archivo,sans-serif" font-stretch="80%" font-size="13" font-weight="700">ECTOCORE v0.3 BETA · fx-v0.34.0</text>';
  for(const [k,c] of Object.entries(C)){
   const f=c[layer],held=f&&f[0]==='held',on=!!f,sel=pick===k;
   const op=on?1:.28,st=on?(held?'#ffffff':lc):'#555a60';
