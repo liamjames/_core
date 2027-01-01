@@ -333,7 +333,7 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 
 ### BS-28 0.31.0 and 0.31.2: AMEN cut inside the slices
 
-- **Found:** the owner on the module. 0.31.0, 31 December 2026: "AMEN is too
+- **Found:** the owner. 0.31.0, 31 December 2026, on the module: "AMEN is too
   messy at 200bpm; loop slices have been kept deliberately large to avoid this".
   0.31.2, 1 January 2027: "not clean enough because the banks are only sliced
   into half bars, and slicing into quarters or eighths results in double
