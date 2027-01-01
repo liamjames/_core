@@ -11,6 +11,7 @@ static int random_integer_in_range(int lo, int hi) { return lo + rand() % (hi - 
 #include "break_bar.h"
 #include "sampleinfo.h"
 #include "groove_plan.h"
+#include "groove_form.h"
 
 static const char *LOOP = "K..oS.o.K.K.S..oKoooSoooK..KS.K.K...S.ooKoK.S.K.K..oS..SK.KoSoS."
                           "K.o.S..KK.oKSo..K..KSo.oK.K.S.o.K.ooS.oKK...S.KKKo.oS.o.K.K.SKSS";
@@ -63,13 +64,14 @@ int main(void) {
       }
       int bar = groove_map.bar, fast = tempos[y] > 150;
       int least = !fast ? 2 : bar % 2 ? 3 : 4;  // (7/16: 4 + 3)
-      for (unsigned seed = 1; seed <= 12; seed++) {
-        GroovePlan_reroll(seed, own);
+      for (unsigned seed = 1; seed <= 6; seed++) {
+        form_start(seed);
         for (int level = 1; level <= 32; level++) {
           int was = -1, brief = 0;
-          for (int b = 0; b < 8; b++) {
-            groove_own((uint16_t)b, own);
-            GroovePlan_amen((uint8_t)level, b & 3, b > 3 && groove_map.bars >= 8, own, cur);
+          for (int b = 0; b < 32; b++) {
+            groove_own((uint16_t)(b % groove_map.bars), own);
+            GrooveBar f = form_bar(b, (uint8_t)level);
+            GroovePlan_amen(&f, own, cur);
             plans++;
             for (int p = 0, from = 0; p < bar; p++) {
               int s = cur[p];
@@ -97,8 +99,8 @@ int main(void) {
               return 1;
             }
           }
-          if (!whole && bar == 16 && brief * 5 > 8 * bar * 2) {
-            printf("FAIL: %d BPM, slices of %d/16, AMEN %d: short pieces fill %d of 128 1/16s, more than two in five\n", tempos[y], per[x], level, brief);
+          if (!whole && bar == 16 && brief * 5 > 32 * bar * 2) {
+            printf("FAIL: %d BPM, slices of %d/16, AMEN %d: short pieces fill %d of 512 1/16s, more than two in five\n", tempos[y], per[x], level, brief);
             return 1;
           }
         }

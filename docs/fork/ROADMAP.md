@@ -477,6 +477,21 @@ start odds on the downbeat, and effects end at the barline.
       (as 0.20.0 was), is BREAK sparse enough at 10 and wild enough at 5
       o'clock?
 
+## 0.32.0: AMEN without end (test branch `test-amen-phrases`)
+
+- [x] Themes A and B, call and answer, mixed piece lengths on the bar's groups,
+      chapters of 32 bars, new themes in the background.
+- [x] Tied slices: 4 added to a slice's tag, no cut before it.
+- [x] Compared with 0.30.0 in the model on loops 4 to 8 of the owner's bank 1
+      (docs/fork/REVIEW.md).
+- [x] Host tests: 600 bars on a clock 1 % off, chapters that repeat or go on,
+      no cut at a tied slice.
+- [ ] On the module, BREAK off: AMEN at 10, 12, 2 o'clock and right, two minutes
+      each, in 4/4 at 200 BPM, then in 7/8 and 5/8; the attenuverter at 12, then
+      fully left and fully right.
+- [ ] Owner's verdict: more musical than 0.30.0? New themes too often or too
+      seldom? Merge, retune or drop.
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock

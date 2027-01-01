@@ -225,7 +225,7 @@ static void run(int ticks) {
 }
 static void reset(bool clocked) {
   memset(&groove, 0, sizeof groove);
-  groove.bank = 255, groove.stretch_to = groove.stop_to = -1, groove.tone = groove.hold = 255, groove.changed = groove.keep = groove.pulse = -1;
+  groove.bank = 255, groove.stretch_to = groove.stop_to = -1, groove.tone = groove.hold = 255, groove.keep = groove.pulse = -1;
   for (int i = 0; i < 3; i++) groove_plans[i].bar = -1;
   groove_on = false, clock_in_do = clocked, clock_in_bar_pulses = -1, bpm_timer_counter = -1, restart_ = true;
   now_f = block_f = play = 0, nhits = 0, tick_n = 0, retrig_vol = 1, retrig_pitch = PITCH_VAL_MID, phase_forward = true;
@@ -304,7 +304,7 @@ int main(int argc, char **argv) {
           }
         }
   // --- what gets in the way ---
-  static const int ways[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+  static const int ways[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
   for (unsigned k = 0; k < sizeof ways / sizeof *ways; k++)
     for (int l = 0; l < 4; l++)
       if (only < 0 || l == only)
@@ -317,7 +317,7 @@ int main(int argc, char **argv) {
           break_bar_set((uint8_t)sigs[g][0], (uint8_t)sigs[g][1], -1);
           reset(clocked);
           rng = (uint32_t)(way * 7919 + l * 100 + v);
-          grimoire_rune = 0, amen_turing_level = 16, depth = 256, drift = 1, service_every = 3, amen_turing_mutation = 0;
+          grimoire_rune = 0, amen_turing_level = 16, depth = 256, drift = 1, service_every = 3, amen_turing_turn = 0;
           char what[120];
           snprintf(what, sizeof what, "way %d, loop %d, %s, round %d", way, l, clocked ? "clock" : "own tempo", v);
           int bar = break_bar_ticks();
@@ -434,24 +434,36 @@ int main(int argc, char **argv) {
             CHECK(pl != NULL && pl->n == was.n && !memcmp(pl->phase, was.phase, sizeof was.phase), "%s: the bar playing changed", what);
             run(6 * bar);
             total += verify(what, (t / bar + 2) * bar, (t / bar + 5) * bar, 0, 0, false);
-          } else {  // the attenuverter: locked, the pass repeats; else it changes
+          } else if (way == 13) {  // no drift: 600 bars (17 minutes in 4/4) on a clock off the timer's tempo
+            if (!clocked) continue;
+            drift = v & 1 ? 1.01 : 0.99;
+            amen_turing_level = 32, depth = v & 2 ? 256 : -1;
+            int n = v < 4 ? 600 : 126;  // (the last bars inside one chapter)
+            run((int)((n - 6) * (double)bar / drift));
+            nhits = 0;
+            run((int)(6 * bar / drift));
+            total += verify(what, (n - 5) * bar, (n - 1) * bar, 0, 0, false);
+          } else {  // the attenuverter: left, the chapter repeats; right, it never does
             depth = -1;
-            uint16_t a[GROOVE_BAR_MAX * 8], z[GROOVE_BAR_MAX * 8];
-            int same = 0, n = groove_map.bars >= 8 ? 8 : 4;
-            amen_turing_mutation = v & 1 ? 200 : 0, amen_turing_level = 32;
-            for (int round = 0; round < 8; round++) {
-              run(round ? n * bar : bar);
-              n = groove_map.bars >= 8 ? 8 : 4;
-              for (int b = 0; b < n; b++) {
+            static uint16_t a[GROOVE_BAR_MAX * 32], z[GROOVE_BAR_MAX * 32];
+            int same = 0, n = 32;
+            amen_turing_turn = v & 1 ? 511 : -512, amen_turing_level = 32;
+            run(3 * bar);
+            for (int round = 0; round < 5; round++) {
+              for (int b = 0; b < n; b++) {  // each bar as it is planned for the next
+                int32_t t;
+                groove_now(&t);
                 uint8_t role;
-                groove_bar_source(b, groove.shift, 32, &role, true);
+                groove_bar_source(t / bar + 1, groove.shift, 32, &role, true);
                 memcpy(z + b * groove_map.bar, groove_cur, 2u * groove_map.bar);
+                run(bar);
               }
               same += round > 0 && !memcmp(a, z, 2u * (unsigned)(n * groove_map.bar));
               memcpy(a, z, sizeof a);
             }
-            CHECK(v & 1 ? same < 3 : same == 7, "%s: %d of 7 passes the same", what, same);
-            amen_turing_mutation = 0;
+            CHECK(v & 1 ? same == 0 : same == 4, "%s: %d of 4 passes the same", what, same);
+            CHECK(v & 1 ? groove.themes > 10 : groove.themes < 4, "%s: %d themes", what, groove.themes);
+            amen_turing_turn = 0;
           }
           CHECK(way == 10 || way == 5 || groove_on, "%s: not by the phrase", what);
         }

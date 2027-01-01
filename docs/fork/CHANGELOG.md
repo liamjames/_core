@@ -5,6 +5,45 @@ several days with no breaking issues (December 2026); no version is tagged
 yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
 
+## 0.32.0
+
+On its own test branch, `test-amen-phrases` (owner, 1 January 2027: "assemble
+bars in the same way as Long Break does, creating A and B phrases, call and
+response", and "a fast, intelligent break shuffling system like Long Break's
+endless mode"). 0.30.0 stays the current firmware until the owner finds this
+more musical.
+
+- **AMEN writes themes.** A theme is a call, an answer that begins the same and
+  ends its own way, each changed once, a call in threes, and two fills. Every
+  bar is put together from pieces of the loop of mixed length, cut where the
+  time signature's groups begin, and is the best of up to 150 tries: near the
+  loop but not a bar of it, its kick on the one and its backbeat kept, no hit
+  doubled at a cut, room at the end of a call, a push at the end of an answer.
+- **What comes back has changed.** The call returns as it was, so it is known
+  again. Every other bar of a theme has one thing changed each time its phrase
+  returns, and no bar of a theme says the same as another (tried on a clean
+  Amen break, where a four-bar loop left the themes too alike: 32 bars fully
+  right hold 15 to 18 different ones, 10 to 11 before this).
+- **The loop's own late snare may end a phrase.** From 2 o'clock on, bar 4 can
+  play the second half of a bar where the loop itself moves the backbeat, as the
+  Amen does in its bars 3 and 4. Before, every backbeat was held.
+- **The form goes on without end.** Two themes, A and B, share a chapter of 32
+  bars (A A B A, then B, then both together), with the energy rising and
+  falling below the knob's place. The next chapter keeps B and brings a new
+  theme, or now and then the first one back. Themes are written in the
+  background while the music plays.
+- **The Amen attenuverter sets how soon new themes come** (on loops AMEN plays
+  by the phrase): 12 o'clock every 32 bars, right of 2 o'clock every 16, fully
+  right every 8, fully left never: the 32 bars repeat exactly. It was the
+  mutation rate, and still is on other loops.
+- **Slices can be tied.** 4 added to a slice's tag in the `.info` file (4, 5 or
+  6) says the loop must not be cut before it, so even 1/8 slices act as a mix
+  of long and short ones and still keep to the clock.
+- The pieces' lengths are as before: no 1/8s above 150 BPM, never shorter than
+  the loop's slices.
+- Checked with 600 bars on a clock 1 % off the module's own tempo: every kick
+  and snare still on time.
+
 ## 0.31.3
 
 The test branch is open again (owner, 1 January 2027: loops need clean 1/8

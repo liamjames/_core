@@ -10,6 +10,28 @@ static int random_integer_in_range(int lo, int hi) { return lo + rand() % (hi - 
 #include "break_bar.h"
 #include "sampleinfo.h"
 #include "groove_plan.h"
+#ifdef GROOVE_THEMES  // 0.32.0: themes, in chapters of 32 bars
+static void plan_reroll(unsigned seed) {
+  for (int k = 0; k < 2; k++)
+    for (uint8_t s = 0; !GroovePlan_theme(&groove_theme[k], k ? &groove_theme[0] : NULL, seed + (unsigned)k * 40503u, s); s++) {
+    }
+}
+static void plan_bar(int level, int b, unsigned seed, uint16_t *own, uint16_t *cur) {
+  GrooveChapter c = {0, 1, 8, (uint8_t)seed, 0};
+  groove_own((uint16_t)(b % groove_map.bars), own);
+  GrooveBar f = GroovePlan_form(&c, b >> 2, b & 3, (uint8_t)level);
+  GroovePlan_amen(&f, own, cur);
+}
+#define BARS 32
+#else
+#define plan_reroll(seed) GroovePlan_reroll(seed, own)
+static void plan_bar(int level, int b, unsigned seed, uint16_t *own, uint16_t *cur) {
+  (void)seed;
+  groove_own((uint16_t)b, own);
+  GroovePlan_amen((uint8_t)level, b & 3, b > 3 && groove_map.bars >= 8, own, cur);
+}
+#define BARS 8
+#endif
 
 static const char *LOOP = "K..oS.o.K.K.S..oKoooSoooK..KS.K.K...S.ooKoK.S.K.K..oS..SK.KoSoS."
                           "K.o.S..KK.oKSo..K..KSo.oK.K.S.o.K.ooS.oKK...S.KKKo.oS.o.K.K.SKSS";
@@ -48,12 +70,11 @@ int main(void) {
         return 1;
       }
       for (unsigned seed = 1; seed <= 20; seed++) {
-        GroovePlan_reroll(seed, own);
+        plan_reroll(seed);
         for (int level = 1; level <= 32; level++) {
           int was = -1;
-          for (int b = 0; b < 8; b++) {
-            groove_own((uint16_t)b, own);
-            GroovePlan_amen((uint8_t)level, b & 3, b > 3 && groove_map.bars >= 8, own, cur);
+          for (int b = 0; b < BARS; b++) {
+            plan_bar(level, b, seed, own, cur);
             plans++;
             for (int p = 0; p < groove_map.bar; p++) {
               int s = cur[p];

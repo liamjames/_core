@@ -57,6 +57,21 @@ class Loop:
         k = int(k); s.n //= k; s.st *= k; s.start = s.start[::k]
         s.args = (s.size, s.st, s.n, s.ch, arr(s.start), arr(list(a[5])[k - 1::k]), arr(list(a[6])[::k]), a[7], a[8]); return s
 
+    def tie(s, seed):
+        """Tag three 1/8 slices of every eight "no cut before me" (4 added). What a
+        bank needs free: beats 1 and 3, beat 2 or 4, and two of the off-beats."""
+        r = random.Random(seed); ty = [x & 3 for x in s.args[6]]
+        for b in range(0, s.n, 8):
+            for i in [r.choice((2, 6))] + r.sample((1, 3, 5, 7), 2): ty[b + i] += 4
+        s.args = s.args[:6] + (arr(ty),) + s.args[7:]; s.ty = ty; return s
+
+    def torn(s, bars):
+        """Cuts where the loop is tied, and all cuts, in these bars one after the other."""
+        f = [x for b in bars for x in b]; c = s.st // 48
+        tied = lambda x: x % s.len % c == 0 and s.ty[x % s.len // c] > 3
+        cuts = [(x, y + 1) for x, y in zip(f[1:], f) if x != (y + 1) % s.len]
+        return sum(tied(x) or tied(y) for x, y in cuts), len(cuts)
+
     def use(s, meter=(4, 4, -1), bpm=0):
         C.g_tempo(60); C.g_tempo(bpm or s.bpm)  # (from below: the edge has some slack)
         s.len = C.g_load(*s.args); s.bar = C.g_meter(*meter)
@@ -100,7 +115,7 @@ def check(l, meter, rolls, bpm=0):
     st = dict(changed={}, jumps={}, notes={}, slots={}, short={})
     back = [p for p in range(32) if C.g_info(4) >> p & 1]
     strong = lambda x: l.kinds[x % l.len] in 'KS'
-    bars = 8 if l.bars >= 8 else 4
+    bars = 32  # a chapter
     for roll in range(rolls):
         C.g_reroll(roll + 1)
         own = [l.amen(0, b) for b in range(bars)]
@@ -167,13 +182,13 @@ def strong_gap(l, src, a, b):
 
 
 # --- sound -------------------------------------------------------------------
-def render(l, wav, meter, level, depth, seed, slots=ALL, bpm=0):
+def render(l, wav, meter, level, depth, seed, slots=ALL, bpm=0, bars=16, first=0):
     import numpy as np
     w = wave.open(str(wav)); x = np.frombuffer(w.readframes(w.getnframes()), '<i2').astype(float).reshape(-1, w.getnchannels())[:, 0] / 32768
     body = l.size // (2 * l.ch); x = x[(len(x) - body) // 2:][:body]; bpm = bpm or l.bpm; tick = 44100 * 60 / bpm / 192; fast = bpm / l.bpm
-    l.use(meter, bpm); C.g_reroll(seed); bars = 8 if l.bars >= 8 else 4; ev = []
+    l.use(meter, bpm); C.g_reroll(seed); ev = []
     for b in range(bars):
-        s = l.amen(level, b); e, fx = l.plan(s, l.amen(level, b + 1)[0], b % 4, depth, slots, False, seed * 100 + b); stop = [f for f in fx if f[0] == 15]
+        s = l.amen(level, first + b); e, fx = l.plan(s, l.amen(level, first + b + 1)[0], b % 4, depth, slots, False, seed * 100 + b); stop = [f for f in fx if f[0] == 15]
         ev += [(b * l.bar * 48 + q[0], q[1] // (2 * l.ch), fast * 2 ** ((q[2] - 48) / 24), (q[3] & 63) / 32, q[3] & REV, stop and stop[0][1] == q[0] and stop[0][2] - stop[0][1]) for q in e]
     n = int(bars * l.bar * 48 * tick); y = np.zeros(n + 9000); pre = 480
     for i, (t, ph, r, g, rev, stop) in enumerate(ev):
@@ -199,6 +214,17 @@ if __name__ == '__main__':
     one = lambda a, c: Loop(Path(a).stem + (f' slices {c}' if c else ''), info=a + '.info')
     loops = [(one(a, c).cut(c) if c else one(a, c), a) for a in args for c in cuts] or [(l, None) for l in LOOPS]
     print('changed: kick/snare rhythm against the bar AMEN starts from; jumps: most in a bar; short: time in the shorter pieces; notes: BREAK notes a bar\n')
+    if not args:  # slices that are tied to the one before: never a cut there while five in eight are free
+        for seed in range(6):
+            l = Loop('tied', HALF if seed & 1 else KS * 2, 2).tie(seed)
+            for m in METERS[:9]:
+                for tempo in (140, 200):
+                    if not l.use(m, tempo): continue
+                    for roll in range(4):
+                        C.g_reroll(roll + 1)
+                        for level in (9, 16, 22, 32):
+                            bad, cuts = l.torn([l.amen(level, b) for b in range(32)])
+                            assert bad == 0, (m, tempo, level, seed, f'{bad} of {cuts} cuts where the loop is tied')
     for l, wav in loops:
         for tempo in (bpm,) if bpm else (140, 200):
             for m in METERS:

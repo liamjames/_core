@@ -58,6 +58,14 @@ more than that (162,184 B). **0.31.3**: 162,180 B. A bank of 8 loops in 1/8 slic
 (64 each) needs about 6.4 KB of the detail arena, inside the 6.8 KB counted for the
 owner's card; 16 such loops in one bank would need about 12.5 KB and leave under 5 KB.
 
+**0.32.0** (1 January 2027, test branch), AMEN's themes: 1,336 B less heap
+(160,844 B), 1.2 KB of it themes and bars kept. The startup estimate (BS-02) leaves about
+8.7 KB, or 3 KB with a bank of 16 loops in 1/8 slices, over the 2 KB floor, so
+no effect had to go. Counted as for 0.31.0, in 4/4: a theme is written in
+7 steps of 1 to 8 ms, one each time the main loop comes round (up to
+12 ms in 12/8 and 16/4); a new sample, meter or reroll writes the first one at once,
+about 20 ms (28 in 16/4); a bar of AMEN 0.03 ms, 1 to 1.5 ms the first time its phrase returns (3.5 in 16/4). Nothing added to the timer or to core 1.
+
 ## Summary
 
 | Budget | Total | Used | Left | Limit to watch |

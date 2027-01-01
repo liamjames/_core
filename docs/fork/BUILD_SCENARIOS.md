@@ -49,7 +49,7 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 | H4 | Power on with the Performer connected and running: sound. Pull the MIDI cable: it stops, one tap of TAP plays on. Wiggle the plug while playing: no racing slices. | BS-08, BS-09 |
 | H5 | Send CC 18 (Amen) and CC 85 = 5 from the Performer: both act. | BS-07 |
 | H6 | Trig out into a drum or envelope, MODE on kick. With AMEN and BREAK fully left every kick triggers; then turn AMEN up, then BREAK: the triggers stay with the kicks you hear, also in repeats: none while a repeat has no kick in it. | BS-23, BS-24 |
-| H7 | WITCHLETS 0.9 RC2 with `timesig_cc`, `timesig_note_cc`, `timesig_group_cc` and `bar_cc` in `CONFIG.INI`, into the MIDI jack. Play 7/8 (2+2+3), BREAK and then AMEN at 2 o'clock, against its kick or metronome: beat 1 stays on beat 1. Change to 4/4 and back while playing: the loop starts over on the new beat 1. In 4/4 it sounds as before. | BS-25, BS-26, BS-27 |
+| H7 | WITCHLETS 0.9 RC2 with `timesig_cc`, `timesig_note_cc`, `timesig_group_cc` and `bar_cc` in `CONFIG.INI`, into the MIDI jack. Play 7/8 (2+2+3), BREAK and then AMEN at 2 o'clock, against its kick or metronome: beat 1 stays on beat 1, also after five minutes (any drift is a fail: owner, 1 January 2027). Change to 4/4 and back while playing: the loop starts over on the new beat 1. In 4/4 it sounds as before. | BS-25, BS-26, BS-27 |
 | H8 | A loop of half-bar slices at 200 BPM and again at 140, BREAK off: turn AMEN to 12, 2 o'clock and right. Then the same with a bank of clean 1/8 slices, in 4/4 and 7/8. Every hit is whole: none doubled, clipped or chopped. | BS-28 |
 
 ## Scenarios
@@ -354,12 +354,18 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
   branch `test-musical-amen-break`, 0.31.3 never cuts finer than the slices.
   Its finer pieces need a bank with 1/8 slices, and
   `dev/fork-slices/slices.py` makes one whose cuts are clean.
+- **Also** (found before 0.32.0 was built): with slices longer than a bar (1/1
+  in 2/4) AMEN changed theme in the middle of a slice and cut it. There the
+  theme and level now stay as they are; `amen_whole_slices.c` covers it over 32
+  bars.
+- **Also** (0.32.0): a slice whose tag has 4 added is tied to the one before,
+  and AMEN never cuts there.
 - **Lesson:** never cut a loop finer than it was sliced. Finer pieces need
   finer slices on the card, and a slice is only clean when nothing starts just
   before its line.
 - **Checks:** src, AMEN jumps to the start of a slice it picked; host,
   `test/build_scenarios/amen_whole_slices.c`, for a build that plans AMEN
-  itself; host, `test/slices`, no strike is left just before a cut the tool
+  itself; host, `test/groove`, no cut at a tied slice; host, `test/slices`, no strike is left just before a cut the tool
   makes; hw H8.
 
 ## Proof

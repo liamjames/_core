@@ -1603,6 +1603,7 @@ void __not_in_flash_func(input_handling)() {
         } else {
           probability_of_random_jump = 0;
           amen_turing_mutation = 0;
+          amen_turing_turn = 0;
           set_cv_start_stop(knob_val[KNOB_AMEN], knob_val[KNOB_AMEN_ATTEN]);
         }
       }

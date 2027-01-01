@@ -195,17 +195,31 @@ principles above still hold; this is another way to reach them.
   enough for the next audio block, so hits land without flams. The sequencer
   counts on underneath, so when anything takes over (stutter, tunnel, sample
   change, both knobs off) the loop is where it would have been.
-- **AMEN** picks one idea of two or three pieces of the loop that start on its
-  hits: uneven gaps, close to the loop but not the same. The knob
-  adds whole moves in one order, so a position always means the same: pick-ups,
-  the idea in bar 2, the fill, the answer in bar 4, bar 3 developed, threes,
-  the big fill, bar 1. Bar 1 states the loop, so the changes have something to
-  answer. Kicks on the one and backbeat snares stay.
+- **AMEN** writes themes (0.32.0, after the owner's Long Break). A theme is a
+  call of one bar and its answer, which begins the same and ends its own way.
+  Their pieces are of mixed length and begin where the bar's groups do. The
+  knob adds whole moves in one order, so a position always means the same:
+  pick-ups, the call in bar 2, the answer in bar 4, a second theme in the third
+  phrase, bar 3 (the call changed once), fills, threes, the big fill, bar 1.
+  Until then bar 1 states the loop, so the changes have something to answer.
+  Kicks on the one and backbeat snares stay; from 2 o'clock on the loop's own
+  late snare, in its own place, may end a phrase. A call comes back as it was,
+  and everything else changes in one thing each time.
+- **The form has no end** (0.32.0). Chapters of 8 phrases carry two themes, and
+  the second goes on into the next chapter, so there is always something known
+  beside something new. The first theme comes back now and then. The energy
+  rises and falls below the knob's place. The attenuverter says how soon new
+  themes come; fully left, never.
 - **The tempo sets the length of AMEN's pieces** (0.31.2, the owner's rule):
   above 150 BPM half bars with some quarter bars, never 1/8s; up to 150 quarter
   bars with some 1/8s. The short ones are the pick-ups and the fill. It is a
   safe rule for most drum loops, not for every one. Nothing is shorter than the
   loop's own slices (0.31.3): with half-bar slices AMEN moves half bars only.
+- **Mixed slice lengths are even slices, some of them tied** (0.32.0). Slices
+  that differ in length drift on an external clock. A 1/8 slice is one clock
+  pulse, so a loop keeps even 1/8s and a tag says where not to cut. In each
+  4/4 bar of the file these must stay free: beats 1 and 3, beat 2 or 4, and two
+  of the off-beat 1/8s (a bar of 5/8 or 7/8 ends on one).
 - **BREAK** puts effects in the gaps after the last kick or snare before the
   next one. More to the right means more notes, first at the end of bars 4 and
   2, then elsewhere, and harder versions. A kick or snare AMEN plays is never

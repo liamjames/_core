@@ -143,6 +143,8 @@ static AmenTuring amen_turing;
 volatile uint8_t amen_turing_level = 0;
 // expected mutations per pass of the loop, in hundredths (0..200)
 volatile uint8_t amen_turing_mutation = 0;
+// the attenuverter itself, -512 to 511, for lib/groove.h (0.32.0)
+volatile int16_t amen_turing_turn = 0;
 // counts rerolls, for lib/groove.h (0.31.0)
 static uint8_t amen_turing_gen = 0;
 static int16_t amen_turing_knob_last = -1;
@@ -302,6 +304,7 @@ static inline uint8_t AmenTuring_type(const int8_t *types, uint16_t i,
                                       uint16_t n) {
   if (types == NULL || i >= n) return 0;
   int8_t t = types[i];
+  if (t > 3 && t < 8) t &= 3;  // (4 added: no cut before it, 0.32.0)
   return (t > 0 && t <= 3) ? (uint8_t)t : 0;
 }
 
@@ -591,6 +594,7 @@ void AmenTuring_atten(int16_t val) {
                                : 0;
   int32_t m = d * 200 / (512 - 24);
   amen_turing_mutation = (uint8_t)(m > 200 ? 200 : m);
+  amen_turing_turn = (int16_t)(val - 512);
 }
 
 #endif  // INCLUDE_ECTOCORE

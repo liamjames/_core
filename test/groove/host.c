@@ -19,12 +19,16 @@ int g_load(int size, int st, int n, int ch, const int *starts, const int *stops,
 }
 int g_meter(int beats, int unit, int bits) { break_bar_set(beats, unit, bits); return GroovePlan_meter(own) ? groove_map.bar : 0; }
 int g_tempo(int bpm) { return GroovePlan_tempo((uint16_t)bpm); }
-void g_reroll(unsigned s) { GroovePlan_reroll(s, own); }
-void g_mutate(unsigned s, int level) { groove_seed(s); GroovePlan_mutate((uint8_t)level, own, cur); }
+// The form as the module plays it with the attenuverter at `turn`: g_reroll
+// starts it, g_amen gives bar 0, 1, 2, ... (any bar of the chapters so far).
+#include "groove_form.h"
+void g_reroll(unsigned s) { form_start(s); }
 int g_kind(int s) { return groove_kind(s); }
-int g_info(int what) { return what == 0 ? groove_map.bars : what == 1 ? groove_map.native : what == 2 ? groove_map.half : what == 3 ? groove_map.last : what == 4 ? (int)groove_map.back : what == 5 ? groove_map.backbeat : what == 6 ? groove_map.unit : what == 7 ? groove_map.fine : what == 8 ? groove_map.least : what == 9 ? groove_map.whole : groove_map.slots; }
+int g_info(int what) { return what == 0 ? groove_map.bars : what == 1 ? groove_map.native : what == 2 ? groove_map.half : what == 3 ? groove_map.last : what == 4 ? (int)groove_map.back : what == 5 ? groove_map.backbeat : what == 6 ? groove_map.unit : what == 7 ? groove_map.fine : what == 8 ? groove_map.least : groove_map.whole; }
 void g_amen(int level, int bar, int *out) {
-  groove_own(bar, own); GroovePlan_amen(level, bar % 4, groove_map.bars >= 8 && (bar / 4) % 2, own, cur);
+  groove_own(bar % groove_map.bars, own);
+  for (int p = 0; p < groove_map.bar; p++) cur[p] = own[p];
+  if (level > 0) { GrooveBar f = form_bar(bar, (uint8_t)level); GroovePlan_amen(&f, own, cur); }
   for (int p = 0; p < groove_map.bar; p++) out[p] = cur[p];
 }
 // events: at, phase, pitch, level, slice; fx: slot, from, to

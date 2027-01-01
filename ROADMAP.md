@@ -77,6 +77,7 @@ in [docs/fork/REVIEW.md](docs/fork/REVIEW.md).
 | 0.25.3 | 0.25.2 fix: the LED driver block is back as in 0.25.1; everything else from 0.25.2 stays. **Boots and plays on the module** (21 December 2026); the 0.25.2 stop checks are still open. |
 | 0.26.0 | One-shots in the slice tunnel (BREAK 8): with one-shots in the bank, the tunnel drops in the start of one for one or two slices, then the loop rejoins in time. **Untested.** |
 | 0.27.0 | Gap-free CC 89/90 changes to another bank: the new sample is read before beat 1 and takes over on it like a step change, effects keep running, the rest of the bank loads just after. **Untested.** |
+| 0.32.0 | Branch `test-amen-phrases`, **on test** (owner, 1 January 2027): AMEN writes themes A and B with calls and answers from pieces of mixed length, and goes on without end. Needs banks with even 1/8 slices; a tag says where not to cut. |
 | 0.31.3 | Branch `test-musical-amen-break`, **on test** with banks of clean 1/8 slices (owner, 1 January 2027). AMEN never cuts finer than a loop's slices. |
 | 0.31.0-0.31.2 | The same branch: AMEN and BREAK by the phrase. AMEN's cuts inside the half-bar slices doubled and clipped hits (BS-28), so the module went back to 0.30.0. |
 | 0.30.0 | Test branch `test-fills-and-groups`: BREAK fills in the last group of every 4th bar and thins out in bar 1; its regroup edit plays the bar's own groups (2+2+3 in 7/8). **The current firmware** (owner, 1 January 2027), not merged yet. |
