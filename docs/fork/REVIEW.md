@@ -64,6 +64,9 @@ o'clock and 13 to 52 % fully right. Swing is out (owner, 1 January 2027).
 **0.33.2:** jumps no longer begin inside their hit (BS-31); nothing else changed.
 **0.34.0:** nor do the slice tunnel (8), stutters, extreme retriggers (13, 14),
 rhythmic edits (9) and the old AMEN and BREAK (BS-32).
+**0.34.1:** the colours (0, 1, 2, 3, 6) start with a fill's first hit and end before the
+next beat 1; they were 20 to 33 ms late (BS-35). Listen again: a fill is a little more
+coloured than before.
 
 ## AMEN knob
 

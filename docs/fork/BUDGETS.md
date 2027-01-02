@@ -6,7 +6,8 @@ RAM code or SD work. How the parts fit together is in
 [ARCHITECTURE.md](ARCHITECTURE.md); ways to free room are in
 [OPTIMISATIONS.md](OPTIMISATIONS.md).
 
-Figures are from fork **0.25.2** (release build with MIDI, 19 December
+The summary is for **0.34.1** (local build, 2 January 2027). The sections under it are
+from fork **0.25.2** (release build with MIDI, 19 December
 2026; it frees 10.75 KB of sequencers, moves hot audio code into RAM and
 gives core 0 a 4 KB stack) unless a row says otherwise. 0.25.1 figures
 are given where they explain the history. Static figures come from a
@@ -86,16 +87,22 @@ moved out of `timer_step` into flash (-408 B), where the rest of the timer's wor
 is. Timer interrupt on core 0's stack: about 90 B deeper (`groove_visit`,
 `groove_switch`), some 0.5 KB in all. The startup estimate (BS-02) is as for 0.33.0.
 
+**0.34.1** (2 January 2027, test branch), what changes with a hit (BS-35 to BS-39): 88 B
+less heap (159,836 B): `TrigOut_block` in RAM +272 B, `timer_step` -324 B (the slice mute
+moved to flash), 20 B of state. The timer interrupt is 8 B deeper on core 0's stack. The
+startup estimate (BS-02) leaves 7.7 KB with the full card, and about 2 KB with a bank of
+16 loops in 1/8 slices.
+
 ## Summary
 
 | Budget | Total | Used | Left | Limit to watch |
 |---|---|---|---|---|
-| Flash | 2 MB | 479 KB image + 4 KB state sector | ~1.5 MB | not a constraint |
-| SRAM, static | 264 KB | 67.6 KB `.data` (mostly RAM code) + 28.9 KB `.bss` + 8 KB stacks | | RAM code comes out of the heap |
-| Heap | 161.5 KB | ~131 KB at the boot print (about 79 %), ~140 KB steady (256-sample card) | **~22 KB** (estimate; 0.25.1 had ~14 KB) | the detail arena and any new block must fit in one piece |
-| Core 0 stack | 4 KB (2 KB before 0.25.2) | worst static path ~3.3 KB + ~0.5 KB of IRQs | ~0.3 KB | past 4 KB it corrupts core 1's stack |
+| Flash | 2 MB | 537 KB image + 4 KB state sector | ~1.5 MB | not a constraint |
+| SRAM, static | 264 KB | 68.4 KB `.data` (mostly RAM code) + 31.2 KB `.bss` + 8 KB stacks | | RAM code comes out of the heap |
+| Heap | 156.1 KB | ~148 KB at startup with the 256-sample card, 8 KB of it held back until the details are read | **7.7 KB** at startup (estimate, BS-02; the floor is 2 KB), about 2 KB with a bank of 16 loops in 1/8 slices | the detail arena and any new block must fit in one piece |
+| Core 0 stack | 4 KB (2 KB before 0.25.2) | worst static path 3,348 B + ~0.5 KB of IRQs | ~0.2 KB | past 4 KB it corrupts core 1's stack |
 | Core 1 stack | 4 KB | worst static path ~1.9 KB | ~2 KB | |
-| Core 1 CPU | 10 ms per block (2.0 M cycles) | mean 38 %, max 75 % with no BREAK effect | 25 % in the worst block | over 100 % mutes the output |
+| Core 1 CPU | 10 ms per block (2.0 M cycles) | mean 38 %, max 75 % with no BREAK effect (0.21.1, not measured since) | 25 % in the worst block | over 100 % mutes the output |
 | SD | SDIO 4-bit, 25 MHz | 1.8-3.5 KB read per 10 ms block | most of each block | card latency spikes, slice-jump seeks |
 
 ## Flash

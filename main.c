@@ -473,10 +473,11 @@ bool __not_in_flash_func(timer_step)() {
 
 // ectocore clocking
 #ifdef INCLUDE_ECTOCORE
-  // a slice mute asked for over MIDI starts or ends with this step (0.28.0)
+  // a slice mute asked for over MIDI starts or ends with a step (0.28.0), as
+  // early as that step's slice is rendered (0.34.1)
   slice_mute_tick(transport_restarted_this_step, clock_in_do,
-                  clock_in_bar_pulses, sample_info->splice_trigger,
-                  do_splice_trigger, time_us_32());
+                  clock_in_bar_pulses, bpm_timer_counter, seek_lead_ticks(),
+                  sample_info->splice_trigger, time_us_32());
   if (!clock_output_stopped && clock_behavior_sync_slice) {
     if (bpm_timer_counter %
             (banks[sel_bank_cur]

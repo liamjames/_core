@@ -29,6 +29,11 @@ typedef struct {
 #include "trig_out.h"
 
 #define N SAMPLES_PER_BUFFER
+#ifdef WHOLE  // (0.34.0: a jump begins at its hit, not the read-ahead into it)
+#define AHEAD(frames) ((int32_t)lround((frames) * 2.8))
+#else
+#define AHEAD(frames) 0
+#endif
 #define SLICES 16
 #define BLOCKS 20000
 #define FRAMES (BLOCKS * N)
@@ -113,7 +118,7 @@ static void run(int mode, double bpm, int marker, int ch, double chance) {
   long n = 0;
   float vol = 1, pitch = 1;
   bool muted = false;
-  const int lead = N * 5 / 4;
+  const int lead = N * 5 / 4 + AHEAD(N);
   int next = 0;  // the slice the pre-roll lands before
   for (int b = 0; b < BLOCKS; b++) {
     const double now = (double)b * N;
@@ -125,7 +130,7 @@ static void run(int mode, double bpm, int marker, int ch, double chance) {
         // published early, a little before the slice's start
         next = rand() % SLICES;
         jump = starts[next] - lead * 2 * ch;
-        if (jump < 0) jump = 0;
+        if (jump < 0 && !AHEAD(N)) jump = 0;
         target = next;
         change = true;
         continue;
@@ -176,7 +181,7 @@ static void run(int mode, double bpm, int marker, int ch, double chance) {
       memset(o, 0, N * sizeof *o);
       int32_t none[N * 2] = {0};
       TripletRepeat_process_tail(tri, none, N);
-      if (change) p = jump, change = false;
+      if (change) p = jump - (mode == PREROLL ? 0 : AHEAD(N) * 2 * ch), change = false;
       continue;
     }
     bool jumped = false;
@@ -185,7 +190,7 @@ static void run(int mode, double bpm, int marker, int ch, double chance) {
       jumped = true;
     }
     if (change) {
-      p = jump;
+      p = jump - (mode == PREROLL ? 0 : AHEAD(N * pitch) * 2 * ch);
       change = false;
       jumped = true;
       TripletRepeat_phase_applied(tri);
@@ -204,7 +209,7 @@ static void run(int mode, double bpm, int marker, int ch, double chance) {
     int16_t v[N * 2];
     const int32_t ahead = (int32_t)lround(frames * 2.8);
     for (int i = 0; i < frames * ch; i++) {
-      v[i] = file[(p / (2 * ch) + ahead + i / ch) % file_frames];
+      v[i] = file[(p / (2 * ch) + ahead + i / ch + file_frames) % file_frames];
     }
 #ifndef OLD_TRIG_OUT
     TrigOut_repeat(&trig_out, beat, frames * ch, 1);

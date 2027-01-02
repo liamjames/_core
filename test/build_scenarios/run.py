@@ -24,6 +24,7 @@ so a build that fails a scenario never reaches the owner. Checks:
 catches the build it was written for).
 """
 import argparse
+import functools
 import os
 import re
 import shlex
@@ -44,7 +45,7 @@ HOST_SUITES = ["audio_source", "bank_metadata", "dsp_loops", "fatfs_seek", "groo
                "set_index", "slice_mute", "slice_tunnel", "slices", "start_tempo", "startup_playback",
                "trigger_out"]
 HOST_SKIP = {  # upstream tooling, not firmware
-    "module": "run by BS-32",
+    "module": "run by BS-32 and BS-35 to BS-39",
     "rack": "VCV Rack plugin (build-rack.yml)",
     "release": "release scripts",
     "sdk_upgrade": "pico-sdk upgrade check (build.yml)",
@@ -925,6 +926,72 @@ def _(root, a):
 
 
 listed("BS-32", "hw", "H11: stutters, the slice tunnel and Start: whole hits")
+
+
+# BS-35 to BS-39 --------------------------------------------------------
+@functools.lru_cache(maxsize=None)
+def onhit(root, what):
+    """This checkout's test/module/onhit.py on that one's firmware."""
+    r = run([sys.executable, str(ROOT / "test/module/onhit.py"), "--root", str(root), "--only", what], timeout=300)
+    return r.returncode, "\n".join(x for x in (r.stdout + r.stderr).splitlines() if not x.startswith("ok "))[-900:]
+
+
+def onhit_check(bs, what, text, why):
+    @check(bs, "host", f"test/module/onhit.py: {text}")
+    def _(root, a):
+        if not (root / "lib/groove.h").exists():
+            return
+        if a.quick:
+            raise Skip("--quick")
+        code, out = onhit(root, what)
+        need(code == 0, f"{why}\n{out}")
+
+
+@check("BS-35", "src", "the colour effects go by the place that is being rendered")
+def _(root, a):
+    if not (root / "lib/groove_fx.h").exists():
+        return
+    src = strip_comments(active(root, "lib/groove_fx.h"))
+    need("groove_plan((t + lead) / bar)" in src and "soon / 96 != groove.tone_step" in src,
+         "a colour effect is switched on its step, 20 to 33 ms after its first hit")
+
+
+onhit_check("BS-35", "colour", "BREAK's colours are on for a fill's first hit and off for the next",
+            "a colour effect misses the first hit of its fill, or is on in the next one")
+listed("BS-35", "hw", "H12: a rune with one colour (0, 1, 2, 3 or 6): a fill's first hit has it, the next beat 1 is clean")
+
+
+@check("BS-36", "src", "a slice mute is made as early as its step's slice is rendered")
+def _(root, a):
+    body = func_body(active(root, "main.c"), "timer_step")
+    need(re.search(r"slice_mute_tick\s*\([^;]*\bseek_lead_ticks\(\)", body),
+         "a mute is made on its step: about 25 ms of the hit is heard, or missing")
+
+
+onhit_check("BS-36", "mute", "CC 102 a 1/32 to a 1/16 early mutes and unmutes whole hits",
+            "a mute starts or ends inside a hit")
+listed("BS-36", "hw", "H13: CC 102 a 1/16 before beat 1: silence from beat 1, and back with a whole hit")
+
+onhit_check("BS-37", "trig", "every kick heard gives a trigger with BREAK fully right, each roll alone too",
+            "kicks in fast rolls give no trigger")
+listed("BS-37", "hw", "H6: BREAK fully right, a rune with only 5, 13 or 14: each roll of kicks triggers")
+
+onhit_check("BS-38", "older", "the older AMEN and BREAK keep one timing",
+            "the loop moves 28 ms to and fro")
+listed("BS-38", "hw", "H14: a loop with no kick or snare marks, AMEN at 10 o'clock: steady against a metronome")
+
+
+@check("BS-39", "src", "away in the slice tunnel, a loop that cannot be read stays with the older BREAK")
+def _(root, a):
+    if not (root / "lib/groove.h").exists():
+        return
+    src = strip_comments(active(root, "lib/groove.h"))
+    need(not re.search(r"groove_away\(\) && groove\.mapped\)\s*return true;", src),
+         "the phrase player comes on for a loop it cannot read, and divides by its length, 0")
+
+
+onhit_check("BS-39", "tunnel", "the slice tunnel on loops and bars the phrase player cannot read",
+            "the phrase player comes on in the slice tunnel")
 
 
 # BS-33 -----------------------------------------------------------------

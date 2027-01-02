@@ -24,9 +24,14 @@
 // its trigger was lost; and the lead fired the next slice's hit even when a
 // jump then went elsewhere (BS-23).
 //
-//   - Past its slice's end a block leaves the next slice's markers alone:
-//     the step that starts it, or jumps away, lands a block or so later. If
-//     none comes, playback goes on and they count.
+//   - An attack that is heard fires, `ahead` after it sounds, which is when its
+//     marker is reached if playback goes straight on. Until 0.34.1 it fired at
+//     the marker, so a jump in those 28 ms took the trigger with it: one kick in
+//     six had none in fast rolls (BS-37). If it is cut off under
+//     TRIG_OUT_CLICK it is no hit, and does not fire.
+//   - A landing behind an attack (0.33 and before, and a marker a touch before
+//     its slice) fires at the marker. Past its slice's end a block leaves the
+//     next slice's markers alone: the step that starts it lands a block later.
 //   - A marker up to TRIG_OUT_PRE frames before a slice belongs to it:
 //     onsets are often marked a touch early, and stored in steps of 16.
 //   - The rhythmic edits land a little before their slice (a pre-roll): the
@@ -41,7 +46,7 @@
 // where the loop closes), and landings, at the place they fire. A piece
 // shorter than TRIG_OUT_HEARD before the loop closes is a click: no hit.
 //
-// State 80 bytes, no buffers. Runs from RAM (it is on the audio path).
+// State 92 bytes, no buffers. Runs from RAM (it is on the audio path).
 
 #ifndef TRIG_OUT_H
 #define TRIG_OUT_H 1
@@ -49,6 +54,7 @@
 
 #define TRIG_OUT_PRE 88          // 2 ms at 44.1 kHz
 #define TRIG_OUT_HEARD 441       // 10 ms: less of a hit than this is a click
+#define TRIG_OUT_CLICK 661       // 15 ms: a jump comes up to a block late
 #define TRIG_OUT_GAP 1323        // 30 ms: faster hits are a buzz, not drums
 #define TRIG_OUT_PULSE_MS 50     // pulse length
 #define TRIG_OUT_VOL_MIN 0.3f    // quieter (-10 dB) does not fire
@@ -73,8 +79,12 @@ typedef struct TrigOut {
   int32_t ahead;           // read-ahead of the last block, in file frames
   int32_t at;              // this block's hit, in output frames, or -1
   int32_t attack;          // an attack that sounds in this block, or -1
+  int32_t wait;            // the read-ahead, in output frames
+  int32_t owed;            // output frames to an attack's trigger, or 0
+  int32_t sound;           // and how long the attack has sounded
   uint32_t last;           // when the last hit was, in output frames
   bool landed;
+  bool paid;       // `at` is an attack's trigger, at the level that had
   bool away;       // this block jumped to another part of the file
   bool looping;    // the beat repeat was looping in the last block
   uint8_t masked;  // blocks since a hit was covered by the repeat
@@ -90,7 +100,7 @@ static TrigOut trig_out = {.next = -1,
 
 static inline void TrigOut_begin(TrigOut *t) {
   t->at = t->attack = -1;
-  t->away = false;
+  t->away = t->paid = false;
 }
 
 // A jump landed on frame `p`, or playback went on into another slice: which
@@ -131,34 +141,39 @@ static TRIG_OUT_ONCE void __not_in_flash_func(TrigOut_block)(
     bool jumped, uint8_t slice, bool forward, int32_t ahead, uint8_t lane) {
   if (!forward || si == NULL || si->transients == NULL || frames <= 0) {
     t->next = -1;
+    t->owed = 0;
     return;
   }
   const int32_t scale = si->oversampling + 1;
   const int32_t frame_bytes = 2 * (si->num_channels + 1);
   const int32_t pre = TRIG_OUT_PRE * scale;
   const int32_t p = phase / frame_bytes;
-  if (jumped && si == t->si && t->next >= 0 &&
-      p == t->next - (int32_t)(si->size / frame_bytes)) {
-    // the audio core wrapped at the end of the file, a little before the
-    // step that starts the next slice: wait for that step
-    t->from = -pre;
-    trig_out_land(t, si, p, frame_bytes, pre, false, 0);
-    t->next = p + frames;
-    return;
-  }
   const int32_t size = (int32_t)(si->size / frame_bytes);
+  bool wrapped = false;
   if (si != t->si || t->next < 0) {
     t->away = true;
   } else if (jumped) {
     // (a jump to where playback was anyway skips nothing)
     int32_t off = p - t->next;
-    if (off < -size / 2) off += size;
+    wrapped = off == -size;
+    if (off < -size / 2) {
+      off += size;
+      t->skipped -= size;
+    }
     t->away = off > 2 * frames || off < -2 * frames;
-    if (!t->away) t->skipped = 0;
   }
-  if (t->away) t->skipped = p + ahead;
+  // (also where playback was anyway: a step sets it right by a few frames. And
+  // the read-ahead is made up just after Start, with no jump)
+  if (t->away || (jumped && !wrapped) || ahead > t->ahead + frames)
+    t->skipped = p + ahead;
+  if (t->away && t->sound <= TRIG_OUT_CLICK) t->owed = 0;
   t->ahead = ahead;
-  if (jumped || si != t->si || p != t->next) {
+  if (wrapped) {
+    // the audio core wrapped at the end of the file, a little before the
+    // step that starts the next slice
+    t->from = -pre;
+    trig_out_land(t, si, p, frame_bytes, pre, false, 0);
+  } else if (jumped || si != t->si || p != t->next) {
     t->from = jumped ? p - pre : p;
     trig_out_land(t, si, p, frame_bytes, pre, jumped, slice);
   } else if (p >= t->stop && p - t->stop >= frames + frames / 2) {
@@ -180,18 +195,38 @@ static TRIG_OUT_ONCE void __not_in_flash_func(TrigOut_block)(
       if (m[i] == 0 && (i > 0 || (n > 1 && m[1] == 0))) continue;
       int32_t at = (int32_t)m[i] * 16 * scale;
       int32_t o = at - p - ahead;  // in the audio of this block
+      // (marked a touch before the place a jump begins at: heard from there)
+      if (jumped && o < 0 && o >= -pre) o = 0;
       if (o < 0) o += size;
       if (t->attack < 0 && o >= 0 && o < frames) {
         t->attack = o * SAMPLES_PER_BUFFER / frames;
       }
       // one pulse a block is all the output can show
-      if (t->at < 0 && at >= t->from && at < end) {
+      if (t->at < 0 && at >= t->from && at < end && at < t->skipped) {
         t->at = (at > p ? at - p : 0) * SAMPLES_PER_BUFFER / frames;
-        t->landed = at < t->skipped;
+        t->landed = true;
       }
     }
   }
   if (end > t->from) t->from = end;
+  t->wait = ahead * SAMPLES_PER_BUFFER / frames;
+  // (one at a time: a second within the 28 ms would come under TRIG_OUT_GAP)
+  if (t->owed > 0) {
+    t->sound += SAMPLES_PER_BUFFER;
+  } else if (t->attack >= 0) {
+    t->owed = t->attack + t->wait + 1;
+    t->sound = SAMPLES_PER_BUFFER - t->attack;
+  }
+  if (t->owed > SAMPLES_PER_BUFFER) {
+    t->owed -= SAMPLES_PER_BUFFER;
+  } else if (t->owed > 0) {
+    if (t->at < 0 || t->owed <= t->at) {
+      t->at = t->owed - 1;
+      t->landed = false;
+      t->paid = true;
+    }
+    t->owed = 0;
+  }
 }
 
 static TRIG_OUT_ONCE void __not_in_flash_func(trig_out_keep)(TrigOutLoop *l,
@@ -286,6 +321,7 @@ static TRIG_OUT_ONCE void __not_in_flash_func(TrigOut_repeat)(
       t->landed = false;
     }
     t->looping = true;
+    t->attack = -1;
     if (at < 0) {
       at = trig_out_play(t, &t->beat, b->repeat_index, start, end,
                          b->pending_end, BEATREPEAT_RINGBUFFER_SIZE, n, ahead,
@@ -335,9 +371,10 @@ static TRIG_OUT_ONCE void __not_in_flash_func(TrigOut_repeat)(
 // has no hit to hear.
 static inline void TrigOut_level(TrigOut *t, bool fade_out, float vol,
                                  float pitch) {
-  if (fade_out || vol < TRIG_OUT_VOL_MIN || pitch < TRIG_OUT_PITCH_MIN) {
-    t->at = -1;
-  }
+  const bool low = vol < TRIG_OUT_VOL_MIN || pitch < TRIG_OUT_PITCH_MIN;
+  if (fade_out || (low && !t->paid)) t->at = -1;
+  if (fade_out || (low && t->attack >= 0)) t->owed = 0;
+  if (fade_out || low) t->attack = -1;
 }
 
 // Just after TripletRepeat_process() on `n` frames; `state`, `write` and
@@ -357,7 +394,12 @@ static TRIG_OUT_ONCE void __not_in_flash_func(TrigOut_finish)(
       live = len - (int32_t)write;
       if (live > n) live = n;
       read = 0;
-      if (t->at >= 0 && t->at < live) {
+      // (0.34.1: an attack by its own place, as a short window has closed
+      // before its trigger comes)
+      if (t->attack >= 0 && t->attack < live) {
+        trig_out_keep(&t->triplet, (int32_t)write + t->attack, false);
+      }
+      if (t->at >= 0 && t->at < live && (t->landed || t->looping)) {
         trig_out_keep(&t->triplet, (int32_t)write + t->at, true);
       }
     }
@@ -365,7 +407,7 @@ static TRIG_OUT_ONCE void __not_in_flash_func(TrigOut_finish)(
     if (t->at < 0 && live < n) {
       int32_t at =
           trig_out_play(t, &t->triplet, (int32_t)read, 0, len, -1,
-                        TRIPLETREPEAT_MAX_FRAMES, n - live, 0, TRIG_OUT_HEARD);
+                        TRIPLETREPEAT_MAX_FRAMES, n - live, t->wait, TRIG_OUT_HEARD);
       if (at >= 0) t->at = live + at;
     }
   }

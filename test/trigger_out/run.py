@@ -28,6 +28,10 @@ old = not trig.exists()  # before 0.28.0
 flags = ["-DOLD_DETECTOR"] if old else []
 if not old and "TrigOut_finish" not in trig.read_text():
     flags = ["-DOLD_TRIG_OUT"]  # 0.28.0
+if "PHASE_WHOLE" in (root / "lib/globals.h").read_text():
+    # jumps begin right at their hit, or are published the read-ahead early;
+    # before 0.34.0 they began 28 ms into it
+    flags.append("-DWHOLE")
 
 
 def cut(first, last):

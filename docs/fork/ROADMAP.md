@@ -519,6 +519,18 @@ start odds on the downbeat, and effects end at the barline.
 - [x] Owner's verdict: 0.34.0 takes the place of 0.30.0 and is merged.
 - [ ] Decide whether the OTT, the old AMEN and BREAK or anything else can go.
 
+## 0.34.1: what changes with a hit, changes before it (test branch)
+
+- [x] Review of 0.34.0 in simulation, and a check for each of five faults that fails on
+      0.34.0 (BS-35 to BS-39).
+- [x] Fixes: BREAK's colours, the slice mute, triggers in rolls, one timing for the
+      older AMEN and BREAK, the slice tunnel on loops that cannot be read.
+- [ ] On the module: H6, H12 and H13, and H14 if such a loop is at hand; then H10 and H11
+      again, as the jumps' code is next to what changed.
+- [ ] Owner's verdict, then merge into the working branch and `main`.
+- [ ] The older AMEN and BREAK on the clock, not 28 ms after it (only if the owner uses
+      loops without marks, or CV into AMEN).
+
 ## 1.0.0: hardware-verified
 
 - [ ] A listening pass on the module for every effect at 10, 12, 2 o'clock

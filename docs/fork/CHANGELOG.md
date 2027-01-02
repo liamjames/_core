@@ -1,9 +1,35 @@
 # Changelog
 
 All versions are on core 8.1.0. 0.12.0 was played on the module for
-several days with no breaking issues (December 2026); no version is tagged
-yet (no `fx-v*` tags). Versions before 0.7.0 were assigned after the fact, so their
+several days with no breaking issues (December 2026). Tagged, so tested on the
+module and released: `fx-v0.13.3`, `fx-v0.17.1` and `fx-v0.21.0`. 0.34.0 passed on
+the module too and is in `main`, without a tag. Versions before 0.7.0 were assigned after the fact, so their
 builds carry the old name `ectocore_beta_hardware_v8.1.0`.
+
+## 0.34.1
+
+On a test branch of its own, `test-0.34.1-timing`, from 0.34.0. A review of 0.34.0 in
+the desktop simulation (`test/module`) found five faults (BS-35 to BS-39); four come
+from the same 28 ms the file is read ahead. None was heard on the module first, and
+the fixes have not been played on it yet.
+
+- **BREAK's colours (distortion, loss, bitcrush, filter, comb) start with a fill's first
+  hit and end before the next one.** They came 20 to 33 ms late: the first attack was
+  dry, and the first 30 ms of the next beat 1 still had the effect.
+- **CC 102 mutes and unmutes whole hits** when it is sent a 1/16 early. About 25 ms of
+  the first muted hit was heard, and the first hit back had no attack. It has to come
+  about 45 ms before its step now; a later one still acts at once.
+- **Trig out follows every kick in fast rolls.** With BREAK fully right, one kick in six
+  to nine of the rolls (5, 13 and 14 alone on a rune) gave no trigger. Nor did one in a
+  triplet repeat of less than 30 ms.
+- **The older AMEN and BREAK keep one timing.** On loops the new ones cannot read (no
+  kick or snare marks, mixed slices, bars in 3 or 6), with CV into AMEN and with random
+  jumps, the loop moved between on the clock and 28 ms after it, 16 times a minute with
+  AMEN at 10 o'clock. It now stays 28 ms after the clock from the first jump until both
+  knobs are fully left again.
+- **The slice tunnel on such loops, and in such bars,** no longer switches the new BREAK
+  on by mistake, which cut other effects short and came back to the tunnel 1.4 to 3.6
+  times too often (since 0.31.0).
 
 ## 0.34.0
 

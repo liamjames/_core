@@ -48,12 +48,15 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
 | H3 | Start and stop the Performer 20 times, some quick pairs. Stop with TAP+MULT 5 times while playing. No hang, no freeze. | BS-03, BS-06 |
 | H4 | Power on with the Performer connected and running: sound. Pull the MIDI cable: it stops, one tap of TAP plays on. Wiggle the plug while playing: no racing slices. | BS-08, BS-09 |
 | H5 | Send CC 18 (Amen) and CC 85 = 5 from the Performer: both act. | BS-07 |
-| H6 | Trig out into a drum or envelope, MODE on kick. With AMEN and BREAK fully left every kick triggers; then turn AMEN up, then BREAK: the triggers stay with the kicks you hear, also in repeats: none while a repeat has no kick in it. | BS-23, BS-24 |
+| H6 | Trig out into a drum or envelope, MODE on kick. With AMEN and BREAK fully left every kick triggers; then turn AMEN up, then BREAK: the triggers stay with the kicks you hear, also in repeats: none while a repeat has no kick in it. Then BREAK fully right on a rune with only 5, 13 or 14: the rolls of kicks trigger too. | BS-23, BS-24, BS-37 |
 | H7 | WITCHLETS 0.9 RC2 with `timesig_cc`, `timesig_note_cc`, `timesig_group_cc` and `bar_cc` in `CONFIG.INI`, into the MIDI jack. Play 7/8 (2+2+3), BREAK and then AMEN at 2 o'clock, against its kick or metronome: beat 1 stays on beat 1, also after five minutes (any drift is a fail: owner, 1 January 2027). Change to 4/4 and back while playing: the loop starts over on the new beat 1. In 4/4 it sounds as before. | BS-25, BS-26, BS-27 |
 | H8 | A loop of half-bar slices at 200 BPM and again at 140, BREAK off: turn AMEN to 12, 2 o'clock and right. Then the same with a bank of clean 1/8 slices, in 4/4 and 7/8. From 0.33.0 also with BREAK at 2 o'clock. Outside the rolls every hit is whole: none doubled, clipped or chopped. | BS-28 |
 | H9 | BREAK at 12 o'clock, then 2. Turn the BREAK attenuverter through runes that have few effects on: each is heard within a few 4-bar phrases. | BS-30 |
 | H10 | A bank of clean 1/8 slices at 140 BPM, AMEN at 12 o'clock, BREAK off, then BREAK at 12: every kick and snare has its attack where the slices jump, and no scrap of another hit comes just before. With the `_jmp` build in a serial terminal: key `n`, then the `[sum]` lines count no jumps inside a hit. | BS-31 |
 | H11 | The same bank at 140 BPM, AMEN at 12 o'clock. Turn the stutter chance up (TAP + BREAK attenuverter): each repeat has its attack, then turn it down. Turn BREAK to a rune with only the slice tunnel (8): the other loop comes in and goes out on a whole hit. Stop and start the clock five times: the first kick is whole. | BS-32 |
+| H12 | BREAK at 2 o'clock, a rune with one colour only (0, 1, 2, 3 or 6). Listen to the fills at the end of a phrase: their first hit has the effect, and the next beat 1 is clean from its attack. | BS-35 |
+| H13 | From the Performer, CC 102 = 127 a 1/16 before beat 1 and CC 102 = 0 a 1/16 before a later beat 1: silent from beat 1, with no click of the kick, and back with the whole kick. AMEN at 12 o'clock and fully left. | BS-36 |
+| H14 | A loop whose kicks and snares are not marked (or CV into AMEN), against a metronome: AMEN at 10 o'clock for a minute. It sounds a little late (28 ms) once it jumps, and stays so. | BS-38 |
 
 ## Scenarios
 
@@ -481,6 +484,77 @@ definitions applied to `#if` blocks; **host** compiles and runs a host test;
   every firmware build; pr, `build.yml` on the working branch before a merge into `main`:
   `gh workflow run build.yml --repo liamjames/_core --ref ectocore-fx-triplet-tunnel`.
 
+### BS-35 0.31.0 to 0.34.0: BREAK's colours came after their hit
+
+- **Found:** in simulation, 2 January 2027, in a review of 0.34.0 (`test/module`). Not
+  reported from the module.
+- **Cause:** the main loop switched distortion, loss, bitcrush, the filter and the comb
+  on the tick where the plan has them (`groove_service`). The hits of that tick are
+  rendered 20 to 28 ms before it, since the file is read ahead (BS-31). So every fill
+  began with a dry attack, and the next beat 1 began with the effect still on.
+- **Fix:** 0.34.1. The colours go by the place that is being rendered,
+  `groove_lead()` ticks on, and over the barline into the next bar's plan. Held notes
+  and tape stops keep their timing: they start with their own jump and end early.
+- **Lesson:** when a jump's timing changes, everything that is switched with it has to
+  move too: effects, mutes and triggers (BS-36, BS-37).
+- **Checks:** src; host, `test/module/onhit.py --only colour`: each colour alone on a
+  rune, every change next to a hit comes before it, and under 32 ms before; hw H12.
+
+### BS-36 0.28.0 to 0.34.0: a slice mute began and ended inside a hit
+
+- **Found:** in simulation, 2 January 2027, in the same review. CC 102 has no module test
+  on record.
+- **Cause:** the mute is a gain on the finished output, changed on the loop's step. The
+  step's slice was rendered 20 to 28 ms before, so the start of the first muted hit
+  was heard and the first hit back had lost its attack, however early the CC came. Its
+  host test drew the slice on its step, without the read-ahead.
+- **Fix:** 0.34.1. `slice_mute_tick()` is told how early a step is rendered
+  (`seek_lead_ticks()`) and foresees the next clock pulse. Steps that sound late (the
+  older AMEN) are still muted on the step.
+- **Checks:** src; host, `test/module/onhit.py --only mute`: CC 102 sent a 1/16 and a 1/32
+  early at four settings of the knobs, 60 changes each, and `test/slice_mute` with the
+  read-ahead; hw H13.
+
+### BS-37 0.28.0 to 0.34.0: kicks in fast rolls gave no trigger
+
+- **Found:** in simulation, 2 January 2027, in the same review: BREAK fully right, one
+  kick in six (rune 5), nine (13) or nine (14) without a trigger; none missed up to 12
+  o'clock.
+- **Cause:** a trigger fired when the play position reached the kick's marker, 28 ms
+  after the kick sounds. A roll jumps on before that. The same in a triplet repeat with a
+  window under 28 ms. The host test's jumps began 28 ms into the hit, as before 0.34.0,
+  so it did not show; with the jumps of 0.34.0 it fails.
+- **Fix:** 0.34.1. An attack that sounds for over 15 ms is owed its trigger, at the same
+  moment as before, whatever playback does meanwhile (`owed` in `lib/trig_out.h`).
+- **Checks:** host, `test/module/onhit.py --only trig`: all effects and six runes, fewer
+  than 1 in 100 kicks without a trigger and no trigger without a kick, and
+  `test/trigger_out`; hw H6.
+
+### BS-38 0.34.0: the older AMEN and BREAK went to and fro by 28 ms
+
+- **Found:** in simulation, 2 January 2027, in the same review, on loops without kick or
+  snare marks: 16 changes a minute with AMEN at 10 o'clock.
+- **Cause:** 0.34.0 plays a jump that is only known on its step whole but 28 ms late, and
+  caught up after 16 steps straight on, or where a jump happened to land on the right
+  place. With a few jumps in each pass that is a loop that moves against the clock.
+- **Fix:** 0.34.1. While something jumps on the step (`steps_jump()` in `lib/globals.h`),
+  the steps stay late. Publishing these jumps ahead of time would put them on the clock;
+  that is not done yet, as the owner's banks do not need it.
+- **Checks:** host, `test/module/onhit.py --only older`: the timing changes once at most in 40
+  s, at seven settings; hw H14.
+
+### BS-39 0.31.0 to 0.34.0: the slice tunnel switched the phrase player on
+
+- **Found:** in simulation, 2 January 2027, in the same review: the firmware stopped on
+  the desktop with a division by zero. The RP2040's division returns a number instead,
+  so the module plays on.
+- **Cause:** while another loop answers, `Groove_ready()` said yes without asking if the
+  loop, or the bar (in 3 or 6), could be read at all. AMEN and BREAK by the phrase came
+  on with a loop of length 0, and ended the older BREAK's effects.
+- **Fix:** 0.34.1. Away from the loop the answer is the one it had before.
+- **Checks:** src; host, `test/module/onhit.py --only tunnel`: unmarked loops, 4/3 and
+  7/6, where a division by zero stops the test.
+
 ## Proof
 
 Each check was run on a checkout of the build it was written for
@@ -517,6 +591,8 @@ and passes on 0.26.0 (`570388c`):
 | BS-32 | 0.33.2 `cbea6e5`, 0.33.1 `9cb7acd` | src and host fail |
 | BS-33 | 0.34.0 `a56283d` | src fails |
 | BS-34 | 0.34.0 `45d945b` | elf fails (zeptocore, zeptoboard) |
+| BS-35, BS-36, BS-39 | 0.34.0 `399d705` | src and host fail |
+| BS-37, BS-38 | 0.34.0 `399d705` | host fails |
 | BS-29 | 0.32.0 `e0d31d0` | src fails; host fails with 0.33.0's test on 0.32.0's code |
 
 BS-11 and BS-13 are process checks (a fresh build, the PR checks into

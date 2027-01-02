@@ -104,6 +104,11 @@ static const char *names[] = {"straight", "jumps", "retrigger", "reverse"};
 static double step_at[STEPS];
 static int step_slice[STEPS];
 static int failures;
+#ifdef WHOLE  // (0.34.0: a jump begins at its hit, not the read-ahead into it)
+#define AHEAD(mode, frames) ((mode) == JUMPS || (mode) == RETRIG ? (frames) * 14 / 5 : 0)
+#else
+#define AHEAD(mode, frames) 0
+#endif
 
 static int total_missed, total_stray;
 
@@ -145,7 +150,7 @@ static void run(int mode, int offset, double bpm, int ticks, int channels, int o
   const double tick = 60000.0 / bpm / 192;
   const int frames = (int)lround(441 * scale * drift);
   double block = 3, rendered = -1, loop = 0;
-  bool change = false;
+  bool change = false, step_jump = false;
   int32_t phase_new = 0;
   int slice = 0, step = 0;
   for (long n = 0; step < STEPS; n++) {
@@ -162,10 +167,11 @@ static void run(int mode, int offset, double bpm, int ticks, int channels, int o
         if (!change && phases[0] > (int32_t)info.size) {
           change = true;
           phase_new = phases[0] - (int32_t)info.size;
+          step_jump = false;
         }
         if (change) {
           phases[1] = phases[0];
-          phases[0] = phase_new;
+          phases[0] = phase_new - (step_jump ? AHEAD(mode, frames) * fb : 0);
           change = false;
           jumped = true;
         }
@@ -178,7 +184,7 @@ static void run(int mode, int offset, double bpm, int ticks, int channels, int o
         block += 10;
       } else if (what == 1) {  // and has been rendered
         phases[0] += frames * fb * (forward ? 1 : -1);
-        if (phases[0] < 0) phases[0] = 0;
+        if (phases[0] < 0 && !forward) phases[0] = 0;
         rendered = -1;
       } else {
 #ifdef OLD_DETECTOR
@@ -209,7 +215,7 @@ static void run(int mode, int offset, double bpm, int ticks, int channels, int o
                                                   : 8;
       if (mode == REVERSE) slice = SLICES - 1 - slice;
       phase_new = forward ? starts[slice] : stops[slice];
-      change = true;
+      change = step_jump = true;
       step_at[step] = now;
       step_slice[step++] = slice;
     }
@@ -221,18 +227,19 @@ static void run(int mode, int offset, double bpm, int ticks, int channels, int o
   static bool used[MAX_EDGES];
   memset(used, 0, sizeof used);
   int played = 0, missed = 0, stray = 0, first = 0;
-  for (int i = 0; i + 1 < STEPS; i++) {
+  const double late = AHEAD(mode, 441) / 44.1;  // the marker is reached so much later
+  for (int i = 0; i + 2 < STEPS; i++) {  // (the last one's may still be to come)
     if (!is_kick[step_slice[i]] || mode == REVERSE) continue;
     played++;
-    double hi = step_at[i] + (offset > 0 ? offset / 44.1 : 0) + 10 + 10 + 2 * tick;
+    double hi = late + step_at[i] + (offset > 0 ? offset / 44.1 : 0) + 10 + 10 + 2 * tick;
     bool got = false;
-    while (first < edges && edge[first] < step_at[i] - 12) first++;
+    while (first < edges && edge[first] < late + step_at[i] - 12) first++;
     for (int e = first; e < edges && edge[e] <= hi && !got; e++) {
       if (!used[e]) used[e] = got = true;
     }
     if (!got) missed++;
   }
-  for (int e = 0; e < edges; e++) stray += !used[e] && edge[e] < step_at[STEPS - 1];
+  for (int e = 0; e < edges; e++) stray += !used[e] && edge[e] < step_at[STEPS - 2];
   total_missed += missed;
   total_stray += stray;
   bool bad = missed || stray || longest_high > 53;

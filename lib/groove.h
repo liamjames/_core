@@ -531,7 +531,10 @@ static bool Groove_ready(void) {
 #endif
   groove_ahead_q8 = ahead;
   if (!groove_same_sample()) {
-    if (groove_away() && groove.mapped) return true;  // back in a moment
+    // back in a moment: as before, which for a loop or a bar that cannot be read
+    // is not by the phrase (0.34.1, BS-39: it came on, and divided by its length, 0)
+    if (groove_away() && groove.mapped)
+      return groove_map.len != 0 && groove_map.bar != 0;
     uint32_t irq = save_and_disable_interrupts();
     for (uint8_t i = 0; i < 3; i++) groove_plans[i].bar = -1;
     groove.mapped = false;

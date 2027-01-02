@@ -34,7 +34,8 @@ def build(root, out):
     subprocess.run([sys.executable, str(HERE / "engine.py"), str(root), str(out)], check=True, stdout=subprocess.DEVNULL)
     lib = ROOT / "lib/core_engine"
     subprocess.run([clang, "-std=gnu11", "-O1", "-fwrapv", "-ffp-contract=off", "-w", f"-I{lib}", f"-I{ROOT / 'lib'}",
-                    '-DENGINE="%s"' % (out / "engine.c"), str(HERE / "drive.c"), str(lib / "card_format.c"),
+                    '-DENGINE="%s"' % (out / "engine.c"),
+                    *(["-DSINCE_0_34"] if "seek_late" in (Path(root) / "lib/globals.h").read_text() else []), str(HERE / "drive.c"), str(lib / "card_format.c"),
                     str(ROOT / PCG), "-lm", "-o", str(out / "drive")], check=True)
     return out / "drive"
 
@@ -120,7 +121,7 @@ def play(drive, folder, out, slot, bpm=140, amen=.5, brk=0, sec=12, seed=1, jitt
     os.remove(o + ".pcm")
     r = {"jumps": 0, "late": [], "skips": 0, "changes": 0, "show": []}
     end = last = None
-    for t, head, now, off, n, cross, jumped, fin, fout, repeat, phase, level in rows:
+    for t, head, now, off, n, cross, jumped, fin, fout, repeat, phase, level, *_ in rows:
         if head:
             continue
         at, n = off // bpf % size, n // bpf

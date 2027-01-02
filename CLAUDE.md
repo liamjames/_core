@@ -22,6 +22,7 @@ specific to the owner's v0.3 BETA module. For status and next steps, read
 | Branch | What it is |
 |---|---|
 | `ectocore-fx-triplet-tunnel` | **The working branch, and the current firmware:** 0.34.0 since 1 January 2027 ("Tests pass, we can merge"). All fork work since 0.7.0. Commit here. |
+| `test-0.34.1-timing` | 0.34.1, from the working branch: five timing faults of 0.34.0 (BS-35 to BS-39). Waits for the owner's test on the module; merge it into the working branch after that. |
 | `test-fills-and-groups`, `test-musical-amen-break`, `test-amen-phrases`, `test-long-break-compose` | Merged: the steps from 0.30.0 to 0.34.0, each in the one after it. `test-fills-and-groups` is 0.30.0, the build to go back to. Nothing new goes here; only the owner deletes them. |
 | `main` | Since `fx-v0.17.1` (12 December 2026): the fork's tested releases, merged from the working branch, on top of upstream's commits after v8.1.0 (VCV Rack toolchain, sample manager fixes; none touch the firmware sources). Merge the working branch in after each approved release. To take later upstream work, merge `upstream/main` into the working branch first. |
 
@@ -145,7 +146,7 @@ files; fork headers say "Ectocore fork" at the top.
 | `dev/fork-slices/slices.py` | Copies a bank with even, clean 1/8 slices: strikes just before a 1/8 line are taken away or moved onto it (its docstring); host test `test/slices/` |
 | `dev/fork-oneshot/oneshot.py` | Puts a sound on the SD card as a one-shot for the slice tunnel, tagged as the sample manager does (its README); checked against the firmware parser by `test/oneshot/` |
 | `test/build_scenarios/` | Checks every build against the recorded build bugs (`docs/fork/BUILD_SCENARIOS.md`); CI runs it after each firmware build |
-| `test/module/` | The module's own firmware (renderer, timer, control loop) on the desktop, on a clock: `run.py` checks where every slice jump really begins to read, on made-up loops or a bank folder (`--bank`), for this or another checkout (`--root`) (0.34.0) |
+| `test/module/` | The module's own firmware (renderer, timer, control loop) on the desktop, on a clock: `run.py` checks where every slice jump really begins to read, on made-up loops or a bank folder (`--bank`), for this or another checkout (`--root`) (0.34.0); `onhit.py` whether effects, the slice mute and triggers change with the hit (0.34.1) |
 | `docs/fork/` | Design, effects review, release checklist, versioning, changelog; `SETS.md` sample sets; `ARCHITECTURE.md` how the firmware runs; `BUDGETS.md` RAM/flash/CPU/SD figures; `OPTIMISATIONS.md` candidates; `BUILD_SCENARIOS.md` past build bugs every build is checked against |
 
 BREAK effect slots are numbered 0–15; the slot number is also the grimoire

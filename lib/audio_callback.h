@@ -199,7 +199,8 @@ static __attribute__((noinline)) bool seek_ahead_set(uint32_t block, uint8_t how
           banks[sel_bank_cur]->sample[sel_sample_cur].snd[FILEZERO]->size;
       if (d > size / 2) d -= size;
       if (d < -size / 2) d += size;
-      late = switched || abs(d) > abs(seek_ahead) / 2;
+      // (and not while more such jumps are to come, 0.34.1, BS-38)
+      late = switched || abs(d) > abs(seek_ahead) / 2 || (seek_late && steps_jump());
     }
     seek_late = late;
     if (late) how = PHASE_WHOLE;

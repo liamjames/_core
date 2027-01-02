@@ -33,7 +33,8 @@ This is a fork of the upstream `_core` firmware. Fork work lives on branch
 - **Audio path:** integer DSP only (the RP2040 has no FPU). Work runs at
   control rate where possible. Note the RAM cost of any new buffer in its
   header.
-- **Memory:** the heap has about 22 KB free with a full card (0.25.2), and a failed
+- **Memory:** about 8 KB of heap is left with a full card, about 2 KB with a
+  bank of 16 loops in 1/8 slices (0.34.1), and a failed
   boot allocation means silence (0.25.0). Before adding a buffer, table or
   RAM code (`__not_in_flash_func` costs heap too), check
   [docs/fork/BUDGETS.md](docs/fork/BUDGETS.md), allocate at boot or on core
@@ -67,7 +68,7 @@ This is a fork of the upstream `_core` firmware. Fork work lives on branch
   a scenario with a check in `test/build_scenarios/run.py` in the same
   commit as the fix, and show the check fails on the broken commit
   (`--root`). The message that sends a build lists the hardware smoke test
-  steps (H1-H10) that apply.
+  steps (H1-H14) that apply.
 - **Versioning:** every behaviour change bumps `FORK_VERSION` and adds an
   entry to `docs/fork/CHANGELOG.md` in the same commit. `FORK_VERSION` is
   compiled in (boot LEDs, serial), so it must stay `MAJOR.MINOR.PATCH`.

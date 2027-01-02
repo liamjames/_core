@@ -8,16 +8,22 @@
 // quiet with the slices (ecto_emit_trigger in main.c).
 //
 // Whole slices: a change waits for the loop's next step, so a slice is heard
-// from its attack or not at all. A sequencer that sends the CC on the same
-// step as the clock is a little late: the byte follows the clock, and the
-// owner's Performer sends CCs up to 20 ms after it. A CC within
-// SLICE_MUTE_LATE_US of a step therefore still counts for that step, at once,
-// which clips the start of that slice (or lets it through). Sent up to a step
-// early it is exact.
+// from its attack or not at all. The file is read about 28 ms ahead, so a
+// step's slice is rendered that long before the step, and the change is made
+// `lead` ticks early (seek_lead_ticks in lib/globals.h; 0 while the steps sound
+// late). Until 0.34.1 it was made on the step: the start of a muted slice was
+// still heard, and the first slice back had lost its attack (BS-36).
+//
+// So a CC has to come about 45 ms before its step; sent a 1/16 early it is
+// exact. A later one, up to SLICE_MUTE_LATE_US after the step, still counts for
+// that step, at once, and clips its slice (or lets the start through): a
+// sequencer that sends it on the step is late, as the byte follows the clock,
+// and the owner's Performer sends CCs up to 20 ms after it.
 //
 // Step grid: the clock's pulses (96 ticks) in slices on an external clock,
 // the timer's slice grid otherwise. It is counted apart from the published
 // steps, so a retrigger, time stretch or slice tunnel cannot hold a mute up.
+// The next pulse is foreseen from the time since the last one.
 //
 // The OTT delays the output by OTT_LOOK frames, so a slice published for a
 // block is heard from frame SLICE_MUTE_AT on: muting fades the old slice out
@@ -27,7 +33,7 @@
 // starting from the panel clears it, so the module can always be heard
 // without a sequencer.
 //
-// Host test: test/slice_mute. RAM: 16 B of state, no buffers.
+// Host test: test/slice_mute. RAM: 28 B of state, no buffers.
 
 #ifndef SLICE_MUTE_LIB
 #define SLICE_MUTE_LIB 1
@@ -46,8 +52,10 @@
 
 volatile bool slice_mute_want = false;  // asked for (main loop)
 volatile bool slice_mute_on = false;    // in force, read by the audio core
-volatile uint32_t slice_mute_step_us = 0;  // when the last step started
-int32_t slice_mute_step_seen = -1;         // timer: last step on the clock
+volatile uint32_t slice_mute_step_us = 0;  // when a step last was due or began
+int32_t slice_mute_step_seen = -1;         // timer: the last step
+int32_t slice_mute_pulse = -1;             // the last clock pulse, and when
+int64_t slice_mute_pulse_at = 0;
 
 // Main loop: a mute or unmute was asked for.
 static inline void slice_mute_request(bool on, bool stopped, uint32_t now) {
@@ -63,20 +71,32 @@ static inline void slice_mute_clear(void) {
 }
 
 // Timer, each tick while playing, before the tick's slice is published.
-// `pulses` counts external clock pulses since the start, `slice` is the
-// loop's slice in ticks, `grid` is true on the timer's own slice grid.
-static inline void slice_mute_tick(bool restarted, bool clocked,
-                                   int32_t pulses, int32_t slice, bool grid,
-                                   uint32_t now) {
-  bool step = grid;
+// `pulses` counts external clock pulses since the start, `tick` the timer's
+// ticks, `slice` is the loop's slice in ticks, `lead` how many ticks before a
+// step its slice is on the way to the output.
+static __attribute__((noinline)) void slice_mute_tick(
+    bool restarted, bool clocked, int32_t pulses, int64_t tick, int32_t lead,
+    int32_t slice, uint32_t now) {
+  int32_t seen = -1, soon = -1;
+  if (slice < 1) slice = 1;
   if (clocked) {
     // the slice this pulse falls in, as the clocked step in main.c
-    int32_t seen = -1;
-    if (pulses >= 0) seen = (int32_t)break_bar_step((int64_t)pulses * 96, slice);
-    step = seen >= 0 && seen != slice_mute_step_seen;
-    slice_mute_step_seen = seen;
+    if (pulses != slice_mute_pulse || restarted) {
+      slice_mute_pulse = pulses;
+      slice_mute_pulse_at = tick;
+    }
+    if (pulses >= 0) {
+      const bool due = tick - slice_mute_pulse_at + lead >= 96;
+      seen = (int32_t)break_bar_step((int64_t)pulses * 96, slice);
+      soon = due ? (int32_t)break_bar_step(((int64_t)pulses + 1) * 96, slice) : seen;
+    }
+  } else if (tick >= 0) {
+    seen = (int32_t)(tick / slice);
+    soon = (int32_t)((tick + lead) / slice);
   }
-  if (step || restarted) {
+  const bool step = seen >= 0 && seen != slice_mute_step_seen;
+  slice_mute_step_seen = seen;
+  if (step || soon != seen || restarted) {
     slice_mute_on = slice_mute_want;
     slice_mute_step_us = now;
   }

@@ -90,11 +90,27 @@ static bool groove_service(int32_t depth) {
     groove_on = true;
     return true;
   }
-  // what is switched on at this tick
+  // what is switched on at this tick. 0.34.1 (BS-35): the hits of the next
+  // `lead` ticks are on their way already (a jump is published that early), so
+  // the colour effects go by the place that is being rendered, over the barline
+  // too. On the tick itself they missed the first hit of a fill, and were still
+  // on in the first 30 ms of the next one.
+  const int32_t lead = groove_lead();
   int32_t bar = break_bar_ticks(), in = t % bar;
+  int32_t soon = (t + lead) % bar;
   uint8_t tone = 255, hold = 255;
   int32_t tone_from = 0, tone_to = 0, from = 0, to = 0;
   GroovePlan *pl = here ? groove_plan(t / bar) : NULL;
+  GroovePlan *next = here ? groove_plan((t + lead) / bar) : NULL;
+  for (uint8_t i = 0; next != NULL && i < GROOVE_FX; i++) {
+    const GrooveFx *f = &next->fx[i];
+    if (f->slot == 255 || f->slot == 8 || f->slot == 4 || f->slot == 15 ||
+        soon < f->from || soon >= f->to)
+      continue;
+    tone = f->slot;
+    tone_from = f->from;
+    tone_to = f->to;
+  }
   bool free = !groove_away() && slice_tunnel_state == SLICE_TUNNEL_IDLE;
   for (uint8_t i = 0; pl != NULL && i < GROOVE_FX; i++) {
     const GrooveFx *f = &pl->fx[i];
@@ -102,7 +118,7 @@ static bool groove_service(int32_t depth) {
     if (f->slot == 8) {
       // asked for in the 1/4 before it starts; Groove_tick goes and comes back
       // (0.34.0: early enough for a whole first hit)
-      if (free && groove.visit_to < 0 && in < f->from - groove_lead() &&
+      if (free && groove.visit_to < 0 && in < f->from - lead &&
           in >= f->from - 192) {
         groove.visit_from = t - in + f->from;
         groove.visit_to = t - in + f->to;
@@ -111,26 +127,21 @@ static bool groove_service(int32_t depth) {
     }
     // held notes start with their hit and stops let go a block early
     int32_t end = f->to;
-    if (f->slot == 15) end -= groove_lead();
+    if (f->slot != 4 && f->slot != 15) continue;
+    if (f->slot == 15) end -= lead;
     if (in < f->from || in >= end) continue;
-    if (f->slot == 4 || f->slot == 15) {
-      hold = f->slot;
-      from = f->from;
-      to = f->to;
-    } else {
-      tone = f->slot;
-      tone_from = f->from;
-      tone_to = f->to;
-    }
+    hold = f->slot;
+    from = f->from;
+    to = f->to;
   }
   if (retrig_beat_num > 0 || planned_retrig_beat_num > 0 || groove_away())
     hold = 255;
   if (tone != groove.tone) {
     groove_tone(tone, (uint8_t)((tone_to - tone_from) / 96));
-    groove.tone_step = in / 96;
-  } else if (tone != 255 && in / 96 != groove.tone_step) {
+    groove.tone_step = soon / 96;
+  } else if (tone != 255 && soon / 96 != groove.tone_step) {
     // the setting moves on every 1/8
-    groove.tone_step = in / 96;
+    groove.tone_step = soon / 96;
     if (break_fx_beat_activated[tone] > 1) {
       break_fx_beat_activated[tone]--;
       break_fx_modulate(tone);

@@ -398,7 +398,8 @@ float latency_factor = 5.6f;
 //     into AMEN, a slice button) begins right at its hit as well. It and the
 //     steps after it then sound 28 ms after the clock, but whole, until a jump
 //     made ahead catches up (`seek_late`, kept by the audio core), or 16 steps
-//     in a row go straight on (PHASE_STRAIGHT: the slice after the last one).
+//     in a row go straight on (PHASE_STRAIGHT: the slice after the last one)
+//     with nothing on that jumps so (steps_jump, 0.34.1).
 // (PHASE_KEEP: the audio core's own, such as the end of a loop.)
 enum {
   PHASE_AHEAD = 0,
@@ -796,6 +797,29 @@ __attribute__((noinline)) int32_t seek_ahead_ticks(void) {
                              sf->bpm_tempo + 0.5f)
              : 0;
 }
+
+// How long before a step what goes with its hit has to change, for a change that
+// the audio core takes up with its next block: the read-ahead, 1.25 blocks and a
+// tick, as groove_lead() (0.34.1, BS-36). 0 while the steps sound late.
+__attribute__((noinline)) int32_t seek_lead_ticks(void) {
+  const int32_t ahead = seek_ahead_ticks();
+  return ahead > 0 ? ahead + 1 +
+                         (int32_t)(1.25f * SAMPLES_PER_BUFFER * 192 / (60 * 44100) *
+                                   sf->bpm_tempo + 1)
+                   : 0;
+}
+
+// Do steps jump on the moment now: the older AMEN or BREAK, CV into AMEN, random
+// jumps? Then they stay late, all of them (0.34.1, BS-38). Catching up after 16
+// steps straight on moved the loop 28 ms to and fro, many times a minute.
+extern uint16_t break_knob_set_point;
+static bool steps_jump(void) {
+  const uint32_t k = break_knob_set_point;
+  return !groove_on && (amen_turing_level > 0 || random_sequence_length > 0 ||
+                        probability_of_random_jump > 0 ||
+                        (cv_plugged[CV_AMEN] && cv_reset_override != CV_AMEN) ||
+                        k * k / 1024 * k / 1024 >= 15);  // (as break_fx_update)
+}
 #endif
 
 bool do_update_phase_from_beat_current() {
@@ -891,9 +915,10 @@ bool do_update_phase_from_beat_current() {
                     slice == (phase_slice_last + (phase_forward ? 1 : n - 1)) % n;
     phase_straight = !on || whole ? 0 : phase_straight < 16 ? phase_straight + 1 : 16;
     phase_slice_last = slice;
-    phase_how = whole                                   ? PHASE_WHOLE
-                : on && (!seek_late || phase_straight > 15) ? PHASE_STRAIGHT
-                                                        : PHASE_ON_STEP;
+    phase_how = whole ? PHASE_WHOLE
+                : on && (!seek_late || (phase_straight > 15 && !steps_jump()))
+                    ? PHASE_STRAIGHT
+                    : PHASE_ON_STEP;
   }
 #endif
 #ifdef FORK_JUMP_REPORT
